@@ -5,6 +5,12 @@ name: App screenshots
 # playback check), and pushes everything to the app-screens branch, because a chat can't download artifacts.
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: Which apps to run
+        type: choice
+        options: [both, apple, android]
+        default: both
 
 permissions:
   contents: write
@@ -12,6 +18,7 @@ permissions:
 jobs:
   apple:
     name: iPhone and iPad
+    if: inputs.only != 'android'
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -90,6 +97,7 @@ jobs:
 
   android:
     name: Android phone
+    if: inputs.only != 'apple'
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
@@ -126,7 +134,11 @@ jobs:
           yes | "$sdk/sdkmanager" --licenses > /dev/null 2>&1 || true
           yes | "$sdk/sdkmanager" --install "emulator" "platform-tools" "system-images;android-34;default;x86_64" > "$RUNNER_TEMP/sdk.log" 2>&1 || { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
           tail -2 "$RUNNER_TEMP/sdk.log"
-          echo no | "$sdk/avdmanager" create avd -n phone -k "system-images;android-34;default;x86_64" -d pixel_6 2>&1 | tail -2
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          ls "$ANDROID_HOME/system-images/android-34/default/x86_64" | head -3
+          echo no | "$sdk/avdmanager" create avd --force -n phone -k "system-images;android-34;default;x86_64" -d pixel
+          "$ANDROID_HOME/emulator/emulator" -list-avds
           "$ANDROID_HOME/emulator/emulator" -accel-check || true
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect \
             -no-snapshot -camera-back none -camera-front none -memory 3072 > "$RUNNER_TEMP/emulator.log" 2>&1 &
