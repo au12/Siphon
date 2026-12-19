@@ -71,6 +71,7 @@ object Demo {
     @Volatile var server: String? = null
     @Volatile var screen: String? = null
     @Volatile var queue = false
+    @Volatile var play: String? = null
 
     fun load(prefs: Prefs) { if (BuildConfig.DEBUG) server = prefs.string("demoServer") }
 
@@ -79,6 +80,7 @@ object Demo {
         intent.getStringExtra("demoServer")?.let { server = it; prefs.set("demoServer", it) }
         screen = intent.getStringExtra("screen")
         queue = intent.getBooleanExtra("demoQueue", false)
+        play = intent.getStringExtra("demoPlay")
         return server != null
     }
 

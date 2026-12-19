@@ -92,6 +92,14 @@ class MainActivity : ComponentActivity() {
             app.scope.launch {
                 app.session.ensureDemoSignIn()
                 if (com.au12.siphon.Demo.queue) com.au12.siphon.Demo.queueSamples(app)
+                com.au12.siphon.Demo.play?.let { which ->
+                    // End-to-end runs: open a ready download in the player ("native", "mpv" or "any").
+                    repeat(60) {
+                        if (app.downloads.records.value.none { r -> r.state == com.au12.siphon.core.DownloadState.READY && (which == "any" || r.engine == which) }) kotlinx.coroutines.delay(500)
+                    }
+                    app.downloads.records.value.firstOrNull { r -> r.state == com.au12.siphon.core.DownloadState.READY && (which == "any" || r.engine == which) }
+                        ?.let { com.au12.siphon.player.PlayerActivity.start(this@MainActivity, it.id) }
+                }
             }
         }
         setContent { SiphonTheme { Root() } }

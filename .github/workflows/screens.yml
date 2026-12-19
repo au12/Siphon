@@ -69,6 +69,10 @@ jobs:
             xcrun simctl io "$dev" screenshot "$out/$prefix-downloads-later.png"
             shoot "$dev" settings -screen settings; sleep 8
             xcrun simctl io "$dev" screenshot "$out/$prefix-settings.png"
+            for engine in native mpv; do
+              shoot "$dev" play -screen downloads -demoPlay $engine; sleep 12
+              xcrun simctl io "$dev" screenshot "$out/$prefix-player-$engine.png"
+            done
             data=$(xcrun simctl get_app_container "$dev" com.au12.siphon data)
             cp "$data/Library/Application Support/Logs/siphon-log.txt" "$out/$kind-log.txt" 2>/dev/null || echo "no log" > "$out/$kind-log.txt"
             ls -laR "$data/Library/Application Support/Siphon/Downloads" > "$out/$kind-downloads.txt" 2>&1 || true
@@ -141,6 +145,12 @@ jobs:
           "$adb" exec-out screencap -p > "$out/android-downloads-later.png"
           launch settings false; sleep 10
           "$adb" exec-out screencap -p > "$out/android-settings.png"
+          for engine in native mpv; do
+            "$adb" shell am force-stop com.au12.siphon
+            "$adb" shell am start -n com.au12.siphon/.ui.MainActivity --es demoServer http://10.0.2.2:32400 --es screen downloads --es demoPlay $engine > /dev/null
+            sleep 14
+            "$adb" exec-out screencap -p > "$out/android-player-$engine.png"
+          done
           "$adb" logcat -d -s Siphon:V AndroidRuntime:E > "$out/android-log.txt" || true
           "$adb" shell "ls -laR /sdcard/Android/data/com.au12.siphon/files/Downloads" > "$out/android-downloads.txt" 2>&1 || true
           cp "$RUNNER_TEMP/mock.log" "$out/android-mock.log"

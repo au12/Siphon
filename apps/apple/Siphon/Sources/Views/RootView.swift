@@ -25,6 +25,14 @@ struct RootView: View {
             #endif
         }
         .animation(.easeInOut(duration: 0.3), value: session.phase)
+        .task {
+            // End-to-end runs: open a ready download in the player ("native", "mpv" or "any").
+            guard Demo.server != nil, let which = UserDefaults.standard.string(forKey: "demoPlay") else { return }
+            for _ in 0..<60 where !app.downloads.ready.contains(where: { which == "any" || $0.engine == which }) {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+            app.playing = app.downloads.ready.first { which == "any" || $0.engine == which }
+        }
         .overlay(alignment: .bottom) {
             if let toast = app.toast {
                 Text(toast).font(.subheadline.weight(.medium)).foregroundStyle(theme.text)
