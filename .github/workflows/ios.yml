@@ -1,0 +1,143 @@
+name: iOS app
+
+# Only for releases (called by build.yml) and runs started by hand, never on pull requests or pushes.
+on:
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: Also upload to TestFlight
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+
+concurrency:
+  group: ios-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build unsigned IPA
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/apple
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Version
+        run: |
+          v="${{ inputs.version }}"
+          if [ -z "$v" ]; then v="$(tr -d '[:space:]' < ../../VERSION)"; fi
+          echo "APP_VERSION=$v" >> "$GITHUB_ENV"
+
+      - name: Xcode 26
+        run: bash scripts/select-xcode.sh
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild -project Siphon.xcodeproj -scheme Siphon -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" MARKETING_VERSION="$APP_VERSION" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            build 2>&1 | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build.log
+
+      - name: Show errors
+        if: failure()
+        run: grep -E "error:" -B2 -A6 build.log | head -400 || true
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Siphon.app Payload/
+          zip -qry "Siphon-$APP_VERSION-unsigned.ipa" Payload
+          ls -la Siphon-*-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Siphon-iOS
+          path: apps/apple/Siphon-*-unsigned.ipa
+          retention-days: 30
+
+  # Signed build to TestFlight with the App Store Connect API key (needs the Admin role). Siphon has no
+  # entitlements, so it archives unsigned and signs at export with Apple's cloud-managed certificate.
+  testflight:
+    name: Upload to TestFlight
+    if: inputs.version != '' || (github.event_name == 'workflow_dispatch' && inputs.testflight)
+    continue-on-error: true
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/apple
+    env:
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+      APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+      APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+      BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v5
+        if: env.APPLE_API_KEY_P8 != ''
+      - name: Xcode 26
+        if: env.APPLE_API_KEY_P8 != ''
+        run: bash scripts/select-xcode.sh
+      - name: Generate Xcode project
+        if: env.APPLE_API_KEY_P8 != ''
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Archive, sign and upload
+        if: env.APPLE_API_KEY_P8 != ''
+        run: |
+          set -euo pipefail
+          v="${{ inputs.version }}"
+          if [ -z "$v" ]; then v="$(tr -d '[:space:]' < ../../VERSION)"; fi
+          key="$RUNNER_TEMP/AuthKey_$APPLE_API_KEY_ID.p8"
+          printf '%s' "$APPLE_API_KEY_P8" | base64 --decode > "$key"
+          auth=(-allowProvisioningUpdates -authenticationKeyPath "$key"
+                -authenticationKeyID "$APPLE_API_KEY_ID" -authenticationKeyIssuerID "$APPLE_API_ISSUER_ID")
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild archive -project Siphon.xcodeproj -scheme Siphon -configuration Release \
+            -destination generic/platform=iOS -archivePath "$RUNNER_TEMP/Siphon.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            MARKETING_VERSION="$v" 2>&1 | tee archive.log | grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)" || true
+          grep -q "ARCHIVE SUCCEEDED" archive.log
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Siphon.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export" "${auth[@]}" 2>&1 | tee export.log
+          grep -qE "Upload succeeded|EXPORT SUCCEEDED" export.log
+          echo "::notice::Siphon $v (build $BUILD_NUMBER) is uploaded. TestFlight shows it once Apple has processed it."
+      - name: Why it failed
+        if: failure()
+        run: |
+          grep -hE "error:|No profiles|Provisioning|bundle identifier|App Store Connect" archive.log export.log 2>/dev/null | sort -u | head -40 || true
+          echo "::error::If the app record can't be found, create Siphon in App Store Connect (bundle ID com.au12.siphon). If it can't make a certificate or profile, the API key needs the Admin role."
+      - name: No signing secrets
+        if: env.APPLE_API_KEY_P8 == ''
+        working-directory: .
+        run: echo "No APPLE_* secrets, so nothing goes to TestFlight."

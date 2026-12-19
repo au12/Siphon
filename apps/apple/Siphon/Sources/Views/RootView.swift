@@ -1,0 +1,335 @@
+import SwiftUI
+import SiphonCore
+
+struct RootView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Session.self) private var session
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        @Bindable var app = app
+        ZStack {
+            theme.bg.ignoresSafeArea()
+            switch session.phase {
+            case .loading:
+                BrandMark(size: 72)
+            case .signedOut:
+                SignInView().transition(.opacity)
+            case .signedIn:
+                MainView().transition(.opacity)
+            }
+            #if os(macOS)
+            if let r = app.playing {
+                PlayerScreen(record: r).transition(.opacity).zIndex(10)
+            }
+            #endif
+        }
+        .animation(.easeInOut(duration: 0.3), value: session.phase)
+        .overlay(alignment: .bottom) {
+            if let toast = app.toast {
+                Text(toast).font(.subheadline.weight(.medium)).foregroundStyle(theme.text)
+                    .padding(.horizontal, 16).padding(.vertical, 11)
+                    .background(theme.surface3, in: Capsule())
+                    .overlay(Capsule().stroke(theme.line))
+                    .padding(.bottom, 90)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(duration: 0.35), value: app.toast)
+        #if os(iOS)
+        .fullScreenCover(item: $app.playing) { r in
+            PlayerScreen(record: r)
+        }
+        #endif
+    }
+}
+
+enum NavItem: Hashable {
+    case home
+    case library(PlexDirectory)
+    case downloads
+    case settings
+}
+
+struct MainView: View {
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var size
+    #endif
+    var body: some View {
+        #if os(iOS)
+        if size == .compact { PhoneTabs() } else { SplitNav() }
+        #else
+        SplitNav()
+        #endif
+    }
+}
+
+struct PhoneTabs: View {
+    @Environment(DownloadManager.self) private var downloads
+    @Environment(Session.self) private var session
+    @Environment(\.theme) private var theme
+    @State private var tab = 0
+    var body: some View {
+        TabView(selection: $tab) {
+            NavigationStack { HomeView().withBrowseDestinations() }
+                .tabItem { Label("Browse", systemImage: "rectangle.stack") }.tag(0)
+            NavigationStack { DownloadsView().withBrowseDestinations() }
+                .tabItem { Label("Downloads", systemImage: "arrow.down.circle") }.tag(1)
+                .badge(downloads.records.filter { $0.state.isActive }.count)
+            NavigationStack { SettingsView() }
+                .tabItem { Label("Settings", systemImage: "gearshape") }.tag(2)
+        }
+        .onAppear {
+            // Open on Downloads when there's no connection: that's what can be watched.
+            if case .offline = session.link, !downloads.ready.isEmpty { tab = 1 }
+        }
+    }
+}
+
+struct SplitNav: View {
+    @Environment(Session.self) private var session
+    @Environment(DownloadManager.self) private var downloads
+    @Environment(\.theme) private var theme
+    @State private var selection: NavItem? = .home
+
+    var body: some View {
+        NavigationSplitView {
+            List(selection: $selection) {
+                Section {
+                    Label("Home", systemImage: "house").tag(NavItem.home)
+                    ForEach(session.sections) { s in
+                        Label(s.title, systemImage: s.type == "show" ? "tv" : "film").tag(NavItem.library(s))
+                    }
+                } header: {
+                    Text(session.server?.name ?? "Plex")
+                }
+                Section {
+                    Label("Downloads", systemImage: "arrow.down.circle").tag(NavItem.downloads)
+                        .badge(downloads.records.filter { $0.state.isActive }.count)
+                    Label("Settings", systemImage: "gearshape").tag(NavItem.settings)
+                }
+            }
+            .navigationSplitViewColumnWidth(min: 200, ideal: 230)
+            .scrollContentBackground(.hidden)
+            .background(theme.surface)
+        } detail: {
+            NavigationStack {
+                Group {
+                    switch selection ?? .home {
+                    case .home: HomeView()
+                    case .library(let s): LibraryView(section: s)
+                    case .downloads: DownloadsView()
+                    case .settings: SettingsView()
+                    }
+                }
+                .withBrowseDestinations()
+            }
+            .id(selection)
+        }
+    }
+}
+
+extension View {
+    func withBrowseDestinations() -> some View {
+        self.navigationDestination(for: PlexMetadata.self) { ItemRouter(item: $0) }
+            .navigationDestination(for: PlexDirectory.self) { LibraryView(section: $0) }
+            .navigationDestination(for: DownloadRecord.self) { DownloadDetailView(id: $0.id) }
+    }
+
+    func screenBackground(_ theme: Theme) -> some View {
+        self.scrollContentBackground(.hidden).background(theme.bg.ignoresSafeArea())
+    }
+}
+
+// MARK: - Home
+
+struct HomeView: View {
+    @Environment(Session.self) private var session
+    @Environment(DownloadManager.self) private var downloads
+    @Environment(\.theme) private var theme
+    @State private var hubs: [PlexHub] = []
+    @State private var loadError: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 26) {
+                header
+                if case .offline(let why) = session.link {
+                    Banner(kind: .warning, icon: "wifi.slash", text: why + (downloads.ready.isEmpty ? "" : " Everything in Downloads plays without a connection."))
+                }
+                if !session.canConvert && session.account != nil {
+                    Banner(icon: "sparkles", text: "Converting downloads to smaller sizes needs Plex Pass. You can still download originals.")
+                }
+                let resuming = downloads.ready.filter { $0.viewOffsetMs > 0 && !$0.watched }.sorted { ($0.lastPlayedAt ?? .distantPast) > ($1.lastPlayedAt ?? .distantPast) }
+                if !resuming.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        SectionTitle(text: "Keep watching offline")
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(spacing: 14) {
+                                ForEach(resuming) { r in OfflineCard(record: r).frame(width: 260) }
+                            }
+                        }
+                    }
+                }
+                if session.isOnline {
+                    ForEach(hubs.filter { !$0.metadata.isEmpty }, id: \.title) { hub in
+                        HubRow(hub: hub)
+                    }
+                    if hubs.isEmpty && loadError == nil {
+                        ProgressView().frame(maxWidth: .infinity).padding(40)
+                    }
+                    if !session.sections.isEmpty && Device.isPhone {
+                        VStack(alignment: .leading, spacing: 12) {
+                            SectionTitle(text: "Libraries")
+                            ForEach(session.sections) { s in
+                                NavigationLink(value: s) {
+                                    HStack {
+                                        Image(systemName: s.type == "show" ? "tv" : "film").foregroundStyle(theme.accent).frame(width: 28)
+                                        Text(s.title).foregroundStyle(theme.text)
+                                        Spacer()
+                                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(theme.text3)
+                                    }
+                                    .card(theme, padding: 14)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                } else if downloads.ready.isEmpty, session.link != .connecting {
+                    EmptyState(icon: "arrow.down.circle", title: "Nothing downloaded yet",
+                               message: "Connect to your Plex server to pick movies and shows to take with you.")
+                }
+                if let loadError { Banner(kind: .error, icon: "exclamationmark.triangle", text: loadError) }
+            }
+            .padding(20)
+        }
+        .screenBackground(theme)
+        .navigationTitle("Home")
+        .iOSOnly { $0.navigationBarTitleDisplayMode(.inline) }
+        .refreshable { await session.refresh(); await load() }
+        .task(id: session.client?.base) { await load() }
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            BrandMark(size: 34)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Siphon").font(.display(26)).foregroundStyle(theme.text)
+                HStack(spacing: 6) {
+                    Circle().fill(statusColor).frame(width: 7, height: 7)
+                    Text(statusText).font(.caption).foregroundStyle(theme.text2)
+                }
+            }
+            Spacer()
+            if session.servers.count > 1 {
+                Menu {
+                    ForEach(session.servers) { s in
+                        Button { Task { await session.select(s.id) } } label: {
+                            if s.id == session.server?.id { Label(s.name, systemImage: "checkmark") } else { Text(s.name) }
+                        }
+                    }
+                } label: {
+                    Label(session.server?.name ?? "Server", systemImage: "server.rack").labelStyle(.titleAndIcon)
+                }
+                .buttonStyle(SecondaryButtonStyle())
+            }
+        }
+    }
+
+    private var statusColor: Color {
+        switch session.link { case .online: theme.success; case .connecting, .idle: theme.accentLight; case .offline: theme.danger }
+    }
+
+    private var statusText: String {
+        switch session.link {
+        case .online: return "Connected to \(session.server?.name ?? "Plex")"
+        case .connecting: return "Connecting to \(session.server?.name ?? "Plex")…"
+        case .idle: return "Starting…"
+        case .offline: return "Offline"
+        }
+    }
+
+    private func load() async {
+        guard let client = session.client else { return }
+        do {
+            hubs = try await client.hubs()
+            loadError = nil
+        } catch {
+            loadError = "Couldn't load your server's home screen: \(error.localizedDescription)"
+        }
+    }
+}
+
+struct HubRow: View {
+    var hub: PlexHub
+    @Environment(Session.self) private var session
+    @Environment(DownloadManager.self) private var downloads
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionTitle(text: hub.title)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    ForEach(hub.metadata) { item in
+                        NavigationLink(value: item) { PosterCell(item: item).frame(width: Device.isPhone ? 118 : 150) }
+                            .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct PosterCell: View {
+    var item: PlexMetadata
+    @Environment(Session.self) private var session
+    @Environment(DownloadManager.self) private var downloads
+    @Environment(\.theme) private var theme
+    var body: some View {
+        let poster = item.type == "episode" ? (item.grandparentThumb ?? item.thumb) : item.thumb
+        let record = session.server.flatMap { downloads.record(serverId: $0.id, ratingKey: item.ratingKey) }
+        VStack(alignment: .leading, spacing: 6) {
+            PosterView(request: session.imageRequest(poster, width: 300, height: 450), title: item.title)
+                .overlay(alignment: .topTrailing) {
+                    DownloadBadge(record: record, fraction: record.map { downloads.fraction($0) } ?? 0).padding(6)
+                }
+                .overlay(alignment: .bottom) {
+                    if let offset = item.viewOffset, let d = item.duration, d > 0, offset > 0 {
+                        GeometryReader { g in
+                            Capsule().fill(theme.accent).frame(width: g.size.width * Double(offset) / Double(d), height: 3)
+                        }
+                        .frame(height: 3).padding(.horizontal, 8).padding(.bottom, 6)
+                    }
+                }
+            Text(item.type == "episode" ? (item.grandparentTitle ?? item.title) : item.title)
+                .font(.footnote.weight(.medium)).foregroundStyle(theme.text).lineLimit(1)
+            Text(item.type == "episode" ? (item.episodeLabel ?? "") : item.year.map(String.init) ?? "")
+                .font(.caption2).foregroundStyle(theme.text3).lineLimit(1)
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+struct OfflineCard: View {
+    var record: DownloadRecord
+    @Environment(AppModel.self) private var app
+    @Environment(DownloadManager.self) private var downloads
+    @Environment(\.theme) private var theme
+    var body: some View {
+        Button { app.playing = record } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                PosterView(request: nil, file: record.backdropFile.map { downloads.directory(record).appendingPathComponent($0) },
+                           title: record.title, ratio: 16 / 9)
+                    .overlay {
+                        Image(systemName: "play.circle.fill").font(.system(size: 40)).foregroundStyle(theme.accentLight)
+                            .shadow(radius: 6)
+                    }
+                    .overlay(alignment: .bottom) {
+                        GeometryReader { g in Capsule().fill(theme.accent).frame(width: g.size.width * record.resumeFraction, height: 3) }
+                            .frame(height: 3).padding(.horizontal, 8).padding(.bottom, 6)
+                    }
+                Text(record.displayTitle).font(.footnote.weight(.medium)).foregroundStyle(theme.text).lineLimit(1)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}

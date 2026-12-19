@@ -1,0 +1,111 @@
+# Siphon for iPhone, iPad and Mac, generated with XcodeGen:
+#   brew install xcodegen && xcodegen generate     (in apps/apple; the .xcodeproj isn't kept in git)
+#
+# One set of SwiftUI sources (Siphon/Sources) builds both apps. The rules that decide what to download and
+# how big it will be live in Packages/SiphonCore, which also builds and tests on its own (`swift test`).
+name: Siphon
+options:
+  bundleIdPrefix: com.au12
+  deploymentTarget:
+    iOS: "18.0"
+    macOS: "15.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+packages:
+  SiphonCore:
+    path: Packages/SiphonCore
+  MPVKit:
+    url: https://github.com/mpvkit/MPVKit
+    exactVersion: 1.1.1
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+    DEAD_CODE_STRIPPING: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+targets:
+  Siphon:
+    type: application
+    platform: iOS
+    sources:
+      - path: Siphon/Sources
+      - path: Siphon/Resources
+    dependencies:
+      - package: SiphonCore
+      - package: MPVKit
+        product: MPVKit
+    info:
+      path: Siphon/iOS/Info.plist
+      properties:
+        CFBundleDisplayName: Siphon
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.entertainment
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UIBackgroundModes: [audio, fetch, processing]
+        BGTaskSchedulerPermittedIdentifiers: [com.au12.siphon.refresh, com.au12.siphon.verify]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIApplicationSupportsIndirectInputEvents: true
+        # The traditional look on iOS 26 (no Liquid Glass); Siphon draws its own flat chrome anyway.
+        UIDesignRequiresCompatibility: true
+        UIUserInterfaceStyle: Dark
+        ITSAppUsesNonExemptEncryption: false
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: Siphon connects to your Plex server on your home network to download and convert your movies and shows.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.au12.siphon
+        PRODUCT_NAME: Siphon
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+  SiphonMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: Siphon/Sources
+      - path: Siphon/Resources
+    dependencies:
+      - package: SiphonCore
+      - package: MPVKit
+        product: MPVKit
+    entitlements:
+      path: Siphon/Mac/Siphon.entitlements
+    info:
+      path: Siphon/Mac/Info.plist
+      properties:
+        CFBundleDisplayName: Siphon
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.entertainment
+        LSMinimumSystemVersion: "15.0"
+        NSHumanReadableCopyright: "MIT licence. Not affiliated with Plex, Inc."
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.au12.siphon
+        PRODUCT_NAME: Siphon
+        ENABLE_HARDENED_RUNTIME: YES
+        COMBINE_HIDPI_IMAGES: YES
+schemes:
+  Siphon:
+    build:
+      targets:
+        Siphon: all
+    run:
+      config: Debug
+  SiphonMac:
+    build:
+      targets:
+        SiphonMac: all
+    run:
+      config: Debug

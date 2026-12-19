@@ -1,0 +1,274 @@
+import SwiftUI
+import SiphonCore
+
+struct DownloadsView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(DownloadManager.self) private var downloads
+    @Environment(Session.self) private var session
+    @Environment(\.theme) private var theme
+    @State private var showPreflight = false
+    @State private var confirmDelete: DownloadRecord?
+
+    var body: some View {
+        let inProgress = downloads.records.filter { [.downloading, .converting, .waitingForServer, .verifying].contains($0.state) }
+        let queue = downloads.records.filter { $0.state == .queued || $0.state == .paused }.sorted { $0.order < $1.order }
+        let failed = downloads.failed
+        let ready = downloads.ready
+        List {
+            Section {
+                StorageSummary(showPreflight: $showPreflight)
+            }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
+
+            if downloads.records.isEmpty {
+                EmptyState(icon: "arrow.down.circle", title: "No downloads yet",
+                           message: "Pick a movie or episode and choose Download. Siphon checks every file plays before calling it ready.")
+                    .listRowBackground(Color.clear)
+            }
+            if !failed.isEmpty {
+                Section("Needs attention") { ForEach(failed) { row($0) } }
+            }
+            if !inProgress.isEmpty {
+                Section("In progress") { ForEach(inProgress) { row($0) } }
+            }
+            if !queue.isEmpty {
+                Section {
+                    ForEach(queue) { row($0) }
+                        .onMove { from, to in downloads.move(queue, from: from, to: to) }
+                } header: {
+                    HStack {
+                        Text("Up next")
+                        Spacer()
+                        Text("Drag to reorder").font(.caption2).foregroundStyle(theme.text3).textCase(nil)
+                    }
+                }
+            }
+            if !ready.isEmpty {
+                Section("Ready to watch · \(ready.count)") {
+                    ForEach(ready) { row($0) }
+                }
+            }
+        }
+        .listStyle(.inset)
+        .scrollContentBackground(.hidden)
+        .background(theme.bg.ignoresSafeArea())
+        .navigationTitle("Downloads")
+        .animation(.snappy, value: downloads.records.map(\.state))
+        .sheet(isPresented: $showPreflight) { PreflightView() }
+        .confirmationDialog("Remove this download?", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }),
+                            titleVisibility: .visible, presenting: confirmDelete) { r in
+            Button("Remove \(r.title)", role: .destructive) { Task { await downloads.remove(r.id) } }
+        } message: { r in
+            Text("\(Format.bytes(r.bytesDone)) will be freed. It stays on \(r.serverName).")
+        }
+        .refreshable { await downloads.syncWatchState() }
+    }
+
+    private func row(_ r: DownloadRecord) -> some View {
+        NavigationLink(value: r) { DownloadRow(record: r) }
+            .listRowBackground(theme.surface)
+            .listRowSeparatorTint(theme.line)
+            .swipeActions(edge: .trailing) {
+                Button(role: .destructive) { confirmDelete = r } label: { Label("Remove", systemImage: "trash") }
+                if r.state.isActive && r.state != .verifying {
+                    Button { downloads.pause(r.id) } label: { Label("Pause", systemImage: "pause") }.tint(theme.accentDeep)
+                }
+            }
+            .swipeActions(edge: .leading) {
+                if r.state == .ready {
+                    Button { downloads.setWatched(r.id, !r.watched) } label: {
+                        Label(r.watched ? "Unwatched" : "Watched", systemImage: r.watched ? "eye.slash" : "eye")
+                    }.tint(theme.accent)
+                }
+            }
+            .contextMenu { RecordActions(record: r, confirmDelete: $confirmDelete) }
+    }
+}
+
+struct RecordActions: View {
+    var record: DownloadRecord
+    @Binding var confirmDelete: DownloadRecord?
+    @Environment(AppModel.self) private var app
+    @Environment(DownloadManager.self) private var downloads
+    var body: some View {
+        if record.state == .ready {
+            Button { app.playing = record } label: { Label("Play", systemImage: "play") }
+            Button { downloads.setWatched(record.id, !record.watched) } label: {
+                Label(record.watched ? "Mark unwatched" : "Mark watched", systemImage: record.watched ? "eye.slash" : "eye")
+            }
+        }
+        if record.state == .failed { Button { downloads.retry(record.id) } label: { Label("Retry", systemImage: "arrow.clockwise") } }
+        if record.state == .paused { Button { downloads.resume(record.id) } label: { Label("Resume", systemImage: "play") } }
+        if record.state.isActive && record.state != .verifying { Button { downloads.pause(record.id) } label: { Label("Pause", systemImage: "pause") } }
+        Button(role: .destructive) { confirmDelete = record } label: { Label("Remove download", systemImage: "trash") }
+    }
+}
+
+struct DownloadRow: View {
+    var record: DownloadRecord
+    @Environment(AppModel.self) private var app
+    @Environment(DownloadManager.self) private var downloads
+    @Environment(\.theme) private var theme
+    @State private var justFinished = false
+
+    var body: some View {
+        let fraction = downloads.fraction(record)
+        HStack(spacing: 12) {
+            PosterView(request: nil, file: record.posterFile.map { downloads.directory(record).appendingPathComponent($0) }, title: record.title)
+                .frame(width: 46)
+                .overlay(alignment: .bottomTrailing) {
+                    if record.state == .ready {
+                        Image(systemName: "checkmark.circle.fill").font(.system(size: 16)).foregroundStyle(theme.accent)
+                            .background(Circle().fill(theme.bg)).offset(x: 5, y: 5)
+                            .scaleEffect(justFinished ? 1.25 : 1)
+                    }
+                }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(record.isEpisode ? (record.showTitle ?? record.title) : record.title)
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(theme.text).lineLimit(1)
+                if record.isEpisode {
+                    Text([record.episodeLabel, record.title].compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(theme.text2).lineLimit(1)
+                }
+                switch record.state {
+                case .converting, .waitingForServer: StripeBar(fraction: record.serverProgress.map { $0 / 100 }, height: 5)
+                case .verifying: SweepBar(height: 5)
+                case .downloading, .paused, .queued: LiquidBar(fraction: fraction, height: 5)
+                default: EmptyView()
+                }
+                Text(record.statusLine(fraction: fraction, bytesDone: downloads.bytesDone(record)))
+                    .font(.caption2).foregroundStyle(record.state == .failed ? theme.danger : theme.text3).lineLimit(2)
+            }
+            Spacer(minLength: 4)
+            if record.state == .ready {
+                Button { app.playing = record } label: {
+                    Image(systemName: "play.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(theme.onAccent)
+                        .frame(width: 34, height: 34).background(theme.brassGradient, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Play")
+            } else if record.state == .failed {
+                Button { downloads.retry(record.id) } label: { Image(systemName: "arrow.clockwise").foregroundStyle(theme.accent) }
+                    .buttonStyle(.plain).accessibilityLabel("Retry")
+            } else if record.state == .paused {
+                Button { downloads.resume(record.id) } label: { Image(systemName: "play.circle").font(.title3).foregroundStyle(theme.accent) }
+                    .buttonStyle(.plain).accessibilityLabel("Resume")
+            }
+        }
+        .padding(.vertical, 4)
+        .onChange(of: record.state) { old, new in
+            guard new == .ready, old != .ready else { return }
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.45)) { justFinished = true }
+            Task { try? await Task.sleep(nanoseconds: 450_000_000); withAnimation(.spring) { justFinished = false } }
+        }
+    }
+}
+
+struct StorageSummary: View {
+    @Binding var showPreflight: Bool
+    @Environment(DownloadManager.self) private var downloads
+    @Environment(\.theme) private var theme
+    var body: some View {
+        let free = DiskSpace.available(at: downloads.root) ?? 0
+        let used = downloads.usedBytes
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(Format.bytes(used)).font(.display(22)).foregroundStyle(theme.text)
+                Text("used · \(Format.bytes(free)) free").font(.caption).foregroundStyle(theme.text3)
+            }
+            Spacer()
+            Button { showPreflight = true } label: { Label("Preflight", systemImage: "airplane.departure") }
+                .buttonStyle(SecondaryButtonStyle())
+                .disabled(downloads.ready.isEmpty)
+        }
+        .card(theme, padding: 14)
+    }
+}
+
+/// "Will all of this play on the plane?" Checks every Ready download is still complete.
+struct PreflightView: View {
+    @Environment(DownloadManager.self) private var downloads
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    @State private var problems: [(DownloadRecord, String)]?
+    @State private var appear = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 22) {
+                Spacer()
+                if let problems {
+                    ZStack {
+                        Circle().fill((problems.isEmpty ? theme.accent : theme.danger).opacity(0.15)).frame(width: 140, height: 140)
+                            .scaleEffect(appear ? 1 : 0.6)
+                        Image(systemName: problems.isEmpty ? "checkmark" : "exclamationmark")
+                            .font(.system(size: 54, weight: .bold)).foregroundStyle(problems.isEmpty ? theme.accent : theme.danger)
+                            .scaleEffect(appear ? 1 : 0.3)
+                    }
+                    .onAppear { withAnimation(.spring(response: 0.45, dampingFraction: 0.55)) { appear = true } }
+                    Text(problems.isEmpty ? "Ready for takeoff" : "\(problems.count) need\(problems.count == 1 ? "s" : "") attention")
+                        .font(.display(26)).foregroundStyle(theme.text)
+                    Text(problems.isEmpty
+                         ? "All \(downloads.ready.count) downloads are complete and were checked to play. \(Format.bytes(downloads.ready.reduce(0) { $0 + $1.bytesTotal })) on this device."
+                         : problems.map { "\($0.0.displayTitle): \($0.1)" }.joined(separator: "\n"))
+                        .font(.subheadline).foregroundStyle(theme.text2).multilineTextAlignment(.center).padding(.horizontal, 30)
+                } else {
+                    ProgressView()
+                    Text("Checking your downloads…").foregroundStyle(theme.text2)
+                }
+                Spacer()
+                Button("Done") { dismiss() }.buttonStyle(PrimaryButtonStyle()).padding(20)
+            }
+            .frame(maxWidth: .infinity)
+            .background(theme.bg.ignoresSafeArea())
+            .navigationTitle("Preflight")
+            .iOSOnly { $0.navigationBarTitleDisplayMode(.inline) }
+        }
+        .frame(minWidth: 420, minHeight: 480)
+        .task {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            problems = await downloads.preflight()
+        }
+    }
+}
+
+/// A download's own page, which works offline.
+struct DownloadDetailView: View {
+    var id: String
+    @Environment(AppModel.self) private var app
+    @Environment(DownloadManager.self) private var downloads
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        if let r = downloads.record(id) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Hero(art: nil, poster: nil, title: r.isEpisode ? r.title : r.title,
+                         meta: [r.showTitle, r.episodeLabel, r.year.map(String.init), r.contentRating, Format.duration(ms: r.source.durationMs)].compactMap { $0 },
+                         summary: r.summary,
+                         localBackdrop: r.backdropFile.map { downloads.directory(r).appendingPathComponent($0) },
+                         localPoster: r.posterFile.map { downloads.directory(r).appendingPathComponent($0) })
+                    DownloadStatusCard(record: r)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("File").font(.caption.weight(.semibold)).foregroundStyle(theme.text3)
+                        Text(Format.detail(r.plan, source: r.source)).font(.footnote).foregroundStyle(theme.text2)
+                        Text("Plays in \(r.engine == "native" ? "the built-in player" : "mpv")").font(.footnote).foregroundStyle(theme.text2)
+                        if let v = r.verify {
+                            Label(v.detail, systemImage: v.ok ? "checkmark.seal" : "xmark.seal")
+                                .font(.footnote).foregroundStyle(v.ok ? theme.accent : theme.danger)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .card(theme)
+                }
+                .padding(20)
+                .frame(maxWidth: 900, alignment: .leading)
+            }
+            .screenBackground(theme)
+            .navigationTitle(r.isEpisode ? (r.showTitle ?? r.title) : r.title)
+            .iOSOnly { $0.navigationBarTitleDisplayMode(.inline) }
+        } else {
+            EmptyState(icon: "trash", title: "Removed", message: "This download is gone.")
+        }
+    }
+}

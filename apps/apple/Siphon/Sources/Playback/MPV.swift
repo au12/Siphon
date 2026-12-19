@@ -1,0 +1,246 @@
+import Foundation
+import QuartzCore
+import Metal
+import Libmpv
+#if os(iOS)
+import UIKit
+#else
+import AppKit
+#endif
+
+/// A small, safe wrapper over one libmpv instance. All calls are serialised on its own queue.
+final class MPVHandle: @unchecked Sendable {
+    private(set) var mpv: OpaquePointer?
+    let queue = DispatchQueue(label: "siphon.mpv", qos: .userInitiated)
+
+    init?(options: [(String, String)], wid: CAMetalLayer? = nil) {
+        guard let m = mpv_create() else { return nil }
+        mpv = m
+        for (k, v) in options { mpv_set_option_string(m, k, v) }
+        if let wid {
+            var layer = wid
+            mpv_set_option(m, "wid", MPV_FORMAT_INT64, &layer)
+        }
+        guard mpv_initialize(m) >= 0 else {
+            mpv_terminate_destroy(m)
+            mpv = nil
+            return nil
+        }
+    }
+
+    deinit { destroy() }
+
+    func destroy() {
+        guard let m = mpv else { return }
+        mpv = nil
+        mpv_set_wakeup_callback(m, nil, nil)
+        mpv_terminate_destroy(m)
+    }
+
+    @discardableResult
+    func command(_ args: [String]) -> Int32 {
+        guard let m = mpv else { return -1 }
+        var cargs: [UnsafePointer<CChar>?] = args.map { UnsafePointer(strdup($0)) }
+        cargs.append(nil)
+        defer { for p in cargs where p != nil { free(UnsafeMutablePointer(mutating: p)) } }
+        return cargs.withUnsafeMutableBufferPointer { mpv_command(m, $0.baseAddress) }
+    }
+
+    func set(_ name: String, _ value: String) {
+        guard let m = mpv else { return }
+        mpv_set_property_string(m, name, value)
+    }
+
+    func string(_ name: String) -> String? {
+        guard let m = mpv, let c = mpv_get_property_string(m, name) else { return nil }
+        defer { mpv_free(c) }
+        return String(cString: c)
+    }
+
+    func double(_ name: String) -> Double? {
+        guard let m = mpv else { return nil }
+        var v = Double()
+        return mpv_get_property(m, name, MPV_FORMAT_DOUBLE, &v) >= 0 ? v : nil
+    }
+
+    func int(_ name: String) -> Int? {
+        guard let m = mpv else { return nil }
+        var v = Int64()
+        return mpv_get_property(m, name, MPV_FORMAT_INT64, &v) >= 0 ? Int(v) : nil
+    }
+
+    func flag(_ name: String) -> Bool {
+        guard let m = mpv else { return false }
+        var v = Int32()
+        return mpv_get_property(m, name, MPV_FORMAT_FLAG, &v) >= 0 && v != 0
+    }
+
+    func observe(_ name: String, _ format: mpv_format) {
+        guard let m = mpv else { return }
+        mpv_observe_property(m, 0, name, format)
+    }
+
+    struct Track: Identifiable, Hashable {
+        var id: Int
+        var type: String
+        var title: String
+        var lang: String?
+        var codec: String?
+        var selected: Bool
+        var external: Bool
+    }
+
+    func tracks() -> [Track] {
+        let n = int("track-list/count") ?? 0
+        return (0..<n).compactMap { i in
+            guard let id = int("track-list/\(i)/id"), let type = string("track-list/\(i)/type") else { return nil }
+            let lang = string("track-list/\(i)/lang")
+            let title = string("track-list/\(i)/title")
+            let codec = string("track-list/\(i)/codec")
+            let name = [title, lang.map { Locale.current.localizedString(forLanguageCode: $0) ?? $0 }].compactMap { $0 }.first ?? "Track \(id)"
+            return Track(id: id, type: type, title: name, lang: lang, codec: codec, selected: flag("track-list/\(i)/selected"),
+                         external: flag("track-list/\(i)/external"))
+        }
+    }
+}
+
+/// Opens a file in a headless mpv and decodes a little at 2 %, 50 % and 95 %: the check behind "Ready".
+enum MPVProbe {
+    struct Outcome { var ok: Bool; var detail: String; var duration: Double }
+
+    static func run(_ files: [URL], expectVideo: Bool, expectAudio: Bool) async -> Outcome {
+        await withCheckedContinuation { cont in
+            DispatchQueue.global(qos: .utility).async {
+                cont.resume(returning: runSync(files, expectVideo: expectVideo, expectAudio: expectAudio))
+            }
+        }
+    }
+
+    private static func runSync(_ files: [URL], expectVideo: Bool, expectAudio: Bool) -> Outcome {
+        guard let h = MPVHandle(options: [("vo", "null"), ("ao", "null"), ("hwdec", "no"), ("config", "no"), ("terminal", "no"),
+                                          ("load-scripts", "no"), ("sub-auto", "no"), ("keep-open", "yes"), ("pause", "yes"),
+                                          ("idle", "yes"), ("cache", "no"), ("msg-level", "all=error")]) else {
+            return Outcome(ok: false, detail: "mpv couldn't start", duration: 0)
+        }
+        defer { h.destroy() }
+        guard let m = h.mpv else { return Outcome(ok: false, detail: "mpv couldn't start", duration: 0) }
+        mpv_request_log_messages(m, "error")
+        let target = files.count == 1 ? files[0].path : "edl://" + files.map { "%\($0.path.utf8.count)%\($0.path)" }.joined(separator: ";")
+        h.command(["loadfile", target, "replace"])
+
+        var decodeErrors = 0
+        func wait(for wanted: mpv_event_id, timeout: Double) -> (Bool, String?) {
+            let deadline = Date().addingTimeInterval(timeout)
+            while Date() < deadline {
+                guard let ev = mpv_wait_event(m, 0.25) else { continue }
+                let id = ev.pointee.event_id
+                if id == wanted { return (true, nil) }
+                if id == MPV_EVENT_END_FILE, let data = ev.pointee.data {
+                    let end = data.assumingMemoryBound(to: mpv_event_end_file.self).pointee
+                    if end.reason == MPV_END_FILE_REASON_ERROR {
+                        return (false, String(cString: mpv_error_string(end.error)))
+                    }
+                }
+                if id == MPV_EVENT_LOG_MESSAGE, let data = ev.pointee.data {
+                    let msg = data.assumingMemoryBound(to: mpv_event_log_message.self).pointee
+                    let text = msg.text.map { String(cString: $0) } ?? ""
+                    if text.localizedCaseInsensitiveContains("error") { decodeErrors += 1 }
+                }
+                if id == MPV_EVENT_SHUTDOWN { return (false, "mpv stopped") }
+            }
+            return (false, "timed out")
+        }
+
+        let (loaded, why) = wait(for: MPV_EVENT_FILE_LOADED, timeout: 20)
+        guard loaded else { return Outcome(ok: false, detail: "mpv couldn't open the file: \(why ?? "?")", duration: 0) }
+        let duration = h.double("duration") ?? 0
+        let tracks = h.tracks()
+        if expectVideo && !tracks.contains(where: { $0.type == "video" }) { return Outcome(ok: false, detail: "No video track", duration: duration) }
+        if expectAudio && !tracks.contains(where: { $0.type == "audio" }) { return Outcome(ok: false, detail: "No audio track", duration: duration) }
+        guard duration > 0 else { return Outcome(ok: false, detail: "The file reports no length", duration: 0) }
+
+        for fraction in [0.02, 0.5, 0.95] {
+            h.command(["seek", String(format: "%.2f", fraction * 100), "absolute-percent"])
+            let (restarted, err) = wait(for: MPV_EVENT_PLAYBACK_RESTART, timeout: 15)
+            guard restarted else { return Outcome(ok: false, detail: "Seeking to \(Int(fraction * 100)) % failed: \(err ?? "?")", duration: duration) }
+            let start = h.double("time-pos") ?? 0
+            h.set("pause", "no")
+            let deadline = Date().addingTimeInterval(8)
+            var advanced = false
+            while Date() < deadline {
+                _ = mpv_wait_event(m, 0.1)
+                if let t = h.double("time-pos"), t > start + 0.25 { advanced = true; break }
+                if h.flag("eof-reached") { advanced = true; break }
+            }
+            h.set("pause", "yes")
+            guard advanced else { return Outcome(ok: false, detail: "Playback stalled at \(Int(fraction * 100)) %", duration: duration) }
+            if expectVideo, (h.int("video-params/w") ?? 0) <= 0 {
+                return Outcome(ok: false, detail: "No picture decoded at \(Int(fraction * 100)) %", duration: duration)
+            }
+        }
+        if decodeErrors > 25 { return Outcome(ok: false, detail: "\(decodeErrors) decoding errors", duration: duration) }
+        return Outcome(ok: true, detail: "Decoded at 2 %, 50 % and 95 % in mpv", duration: duration)
+    }
+}
+
+/// The layer mpv draws into. Works around MoltenVK briefly setting a 1x1 drawable, and enables EDR from any thread.
+final class MPVMetalLayer: CAMetalLayer {
+    override var drawableSize: CGSize {
+        get { super.drawableSize }
+        set { if Int(newValue.width) > 1 && Int(newValue.height) > 1 { super.drawableSize = newValue } }
+    }
+
+    override var wantsExtendedDynamicRangeContent: Bool {
+        get { super.wantsExtendedDynamicRangeContent }
+        set {
+            if Thread.isMainThread { super.wantsExtendedDynamicRangeContent = newValue } else {
+                DispatchQueue.main.sync { super.wantsExtendedDynamicRangeContent = newValue }
+            }
+        }
+    }
+}
+
+#if os(iOS)
+final class MPVHostView: UIView {
+    let metalLayer = MPVMetalLayer()
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .black
+        metalLayer.framebufferOnly = true
+        metalLayer.backgroundColor = UIColor.black.cgColor
+        metalLayer.contentsScale = UIScreen.main.nativeScale
+        layer.addSublayer(metalLayer)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        metalLayer.frame = bounds
+        CATransaction.commit()
+    }
+}
+#else
+final class MPVHostView: NSView {
+    let metalLayer = MPVMetalLayer()
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.black.cgColor
+        metalLayer.framebufferOnly = true
+        metalLayer.backgroundColor = NSColor.black.cgColor
+        metalLayer.contentsScale = NSScreen.main?.backingScaleFactor ?? 2
+        layer?.addSublayer(metalLayer)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func layout() {
+        super.layout()
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        metalLayer.frame = bounds
+        CATransaction.commit()
+    }
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        metalLayer.contentsScale = window?.backingScaleFactor ?? 2
+    }
+}
+#endif

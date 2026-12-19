@@ -1,0 +1,72 @@
+name: Mac app
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+
+concurrency:
+  group: mac-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Test and build the Mac app
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/apple
+    env:
+      DEVELOPER_ID_APP_P12: ${{ secrets.DEVELOPER_ID_APP_P12 }}
+      DEVELOPER_ID_INSTALLER_P12: ${{ secrets.DEVELOPER_ID_INSTALLER_P12 }}
+      DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+      APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+      APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Version
+        run: |
+          v="${{ inputs.version }}"
+          if [ -z "$v" ]; then v="$(tr -d '[:space:]' < ../../VERSION)"; fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=${{ github.run_number }}" >> "$GITHUB_ENV"
+
+      - name: Xcode 26
+        run: bash scripts/select-xcode.sh
+
+      - name: Core tests
+        working-directory: apps/apple/Packages/SiphonCore
+        run: |
+          brew list ffmpeg >/dev/null 2>&1 || echo "(no ffmpeg: the mock server uses placeholder media)"
+          swift test 2>&1 | tail -25
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Developer ID certificates
+        run: bash scripts/apple-sign.sh setup
+
+      - name: Build the app
+        id: build
+        run: sh scripts/build-mac.sh
+
+      - name: Show errors
+        if: failure()
+        run: grep -E "error:" -B2 -A6 "$RUNNER_TEMP/mac-build.log" | head -400 || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Siphon-macOS
+          path: apps/apple/Siphon-*-mac.zip
+          retention-days: 30

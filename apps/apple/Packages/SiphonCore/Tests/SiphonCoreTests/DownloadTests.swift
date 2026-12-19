@@ -72,6 +72,8 @@ final class DownloadTests: XCTestCase {
         var rec = DownloadRecord(serverId: "srv:1", serverName: "Unraid", item: item, presetId: "original", plan: plan, source: source, mediaIndex: 0, order: 3)
         XCTAssertEqual(rec.id, "srv_1-1234")
         XCTAssertEqual(rec.parts.map(\.fileName), ["media.mkv"])
+        XCTAssertEqual(rec.parts[0].remotePath, "/library/parts/9012/1700000000/file.mkv")
+        XCTAssertEqual(rec.parts[0].total, 55_300_000_000)
         rec.parts[0].reset(total: 1000)
         let store = LibraryStore(root: root)
         _ = await store.load()

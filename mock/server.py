@@ -387,10 +387,10 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("X-Plex-Container-Size") or q.get("X-Plex-Container-Size", ["50"])[0])
             page = items[start:start + size]
             return self.send_json(self.mc(size=len(page), totalSize=len(items), offset=start, Metadata=page))
-        m = re.match(r"^/library/metadata/(\d+)$", p)
+        m = re.match(r"^/library/metadata/([\d,]+)$", p)
         if m and method == "GET":
-            item = CAT.items.get(m.group(1))
-            return self.send_json(self.mc(size=1, allowSync=True, Metadata=[item])) if item else self.send_status(404)
+            found = [CAT.items[k] for k in m.group(1).split(",") if k in CAT.items]
+            return self.send_json(self.mc(size=len(found), allowSync=True, Metadata=found)) if found else self.send_status(404)
         m = re.match(r"^/library/metadata/(\d+)/children$", p)
         if m:
             kids = [CAT.items[k] for k in CAT.children.get(m.group(1), [])]

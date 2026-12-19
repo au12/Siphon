@@ -27,6 +27,8 @@ public enum DownloadState: String, Codable, Sendable, CaseIterable {
 public struct DownloadPart: Codable, Hashable, Sendable {
     public var index: Int
     public var fileName: String
+    /// The part's path on the server (`/library/parts/…`) for an original download.
+    public var remotePath: String?
     /// The server's Downloads queue item converting this part, when converting.
     public var queueItem: Int?
     public var total: Int64?
@@ -36,8 +38,8 @@ public struct DownloadPart: Codable, Hashable, Sendable {
     /// ETag or Last-Modified of the file when the first chunk arrived; a change means the file was replaced.
     public var validator: String?
 
-    public init(index: Int, fileName: String) {
-        self.index = index; self.fileName = fileName; self.done = []
+    public init(index: Int, fileName: String, remotePath: String? = nil) {
+        self.index = index; self.fileName = fileName; self.remotePath = remotePath; self.done = []
     }
 
     public var bytesDone: Int64 {
@@ -93,6 +95,8 @@ public struct VerifyResult: Codable, Hashable, Sendable {
 /// Everything Siphon knows about one downloaded (or downloading) item. Self-contained so it plays offline.
 public struct DownloadRecord: Codable, Hashable, Sendable, Identifiable {
     public var id: String
+    /// New for every time this item is added, so work left over from an earlier download of it is ignored.
+    public var nonce: String
     public var serverId: String
     public var serverName: String
     public var ratingKey: String
@@ -132,6 +136,7 @@ public struct DownloadRecord: Codable, Hashable, Sendable, Identifiable {
     public init(serverId: String, serverName: String, item: PlexMetadata, presetId: String, plan: DownloadPlan,
                 source: SourceMedia, mediaIndex: Int, order: Double) {
         id = DownloadRecord.makeId(serverId: serverId, ratingKey: item.ratingKey)
+        nonce = UUID().uuidString
         self.serverId = serverId; self.serverName = serverName; ratingKey = item.ratingKey; type = item.type
         title = item.title; showTitle = item.grandparentTitle; showRatingKey = item.grandparentRatingKey
         seasonIndex = item.parentIndex; episodeIndex = item.index; year = item.year; summary = item.summary
@@ -142,7 +147,14 @@ public struct DownloadRecord: Codable, Hashable, Sendable, Identifiable {
         let ext = plan.kind == .original ? (item.media.indices.contains(mediaIndex) ? item.media[mediaIndex].parts.first?.fileExtension : nil) ?? source.container
             : (plan.container ?? "mkv")
         let partCount = max(1, source.partCount)
-        parts = (0..<partCount).map { DownloadPart(index: $0, fileName: partCount == 1 ? "media.\(ext)" : "media-\($0 + 1).\(ext)") }
+        let remote = item.media.indices.contains(mediaIndex) ? item.media[mediaIndex].parts : []
+        parts = (0..<partCount).map { i in
+            var p = DownloadPart(index: i, fileName: partCount == 1 ? "media.\(ext)" : "media-\(i + 1).\(ext)",
+                                 remotePath: plan.kind == .original && remote.indices.contains(i) ? remote[i].key : nil)
+            // An original's size is known up front; a conversion's once the server has made it.
+            if plan.kind == .original, remote.indices.contains(i), let size = remote[i].size, size > 0 { p.reset(total: size) }
+            return p
+        }
         subtitles = []
         state = .queued
         self.order = order
