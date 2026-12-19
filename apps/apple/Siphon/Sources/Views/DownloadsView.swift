@@ -222,7 +222,7 @@ struct PreflightView: View {
             .frame(maxWidth: .infinity)
             .background(theme.bg.ignoresSafeArea())
             .navigationTitle("Preflight")
-            .iOSOnly { $0.navigationBarTitleDisplayMode(.inline) }
+            .inlineTitle()
         }
         .frame(minWidth: 420, minHeight: 480)
         .task {
@@ -266,7 +266,7 @@ struct DownloadDetailView: View {
             }
             .screenBackground(theme)
             .navigationTitle(r.isEpisode ? (r.showTitle ?? r.title) : r.title)
-            .iOSOnly { $0.navigationBarTitleDisplayMode(.inline) }
+            .inlineTitle()
         } else {
             EmptyState(icon: "trash", title: "Removed", message: "This download is gone.")
         }

@@ -205,7 +205,7 @@ struct HomeView: View {
         }
         .screenBackground(theme)
         .navigationTitle("Home")
-        .iOSOnly { $0.navigationBarTitleDisplayMode(.inline) }
+        .inlineTitle()
         .refreshable { await session.refresh(); await load() }
         .task(id: session.client?.base) { await load() }
     }

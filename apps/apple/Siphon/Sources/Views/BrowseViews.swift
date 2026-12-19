@@ -135,7 +135,7 @@ struct ShowView: View {
         }
         .screenBackground(theme)
         .navigationTitle(show.type == "season" ? (show.parentTitle ?? show.title) : show.title)
-        .iOSOnly { $0.navigationBarTitleDisplayMode(.inline) }
+        .inlineTitle()
         .sheet(item: Binding(get: { sheetItems.map(ItemBatch.init) }, set: { sheetItems = $0?.items })) { batch in
             QualitySheet(items: batch.items)
         }
@@ -268,7 +268,7 @@ struct DetailView: View {
         }
         .screenBackground(theme)
         .navigationTitle(m.type == "episode" ? (m.grandparentTitle ?? m.title) : m.title)
-        .iOSOnly { $0.navigationBarTitleDisplayMode(.inline) }
+        .inlineTitle()
         .sheet(isPresented: $showSheet) { QualitySheet(items: [full ?? item]) }
         .task {
             guard let client = session.client else { return }

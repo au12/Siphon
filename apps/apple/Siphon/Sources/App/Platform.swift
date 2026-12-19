@@ -122,10 +122,10 @@ enum DeviceProfile {
 }
 
 extension View {
-    /// `.toolbarBackground` and friends exist on iOS only; this keeps call sites clean.
-    @ViewBuilder func iOSOnly<V: View>(_ transform: (Self) -> V) -> some View {
+    /// A compact navigation title on iPhone and iPad; the Mac has no such mode.
+    @ViewBuilder func inlineTitle() -> some View {
         #if os(iOS)
-        transform(self)
+        self.navigationBarTitleDisplayMode(.inline)
         #else
         self
         #endif

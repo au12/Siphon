@@ -80,6 +80,10 @@ public struct LocalSubtitle: Codable, Hashable, Sendable {
     public var language: String?
     public var title: String?
     public var forced: Bool
+
+    public init(streamId: Int, fileName: String, codec: String, language: String?, title: String?, forced: Bool) {
+        self.streamId = streamId; self.fileName = fileName; self.codec = codec; self.language = language; self.title = title; self.forced = forced
+    }
 }
 
 public struct VerifyResult: Codable, Hashable, Sendable {

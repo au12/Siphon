@@ -68,7 +68,7 @@ struct QualitySheet: View {
                 .background(theme.bg.opacity(0.95))
             }
             .navigationTitle("Download")
-            .iOSOnly { $0.navigationBarTitleDisplayMode(.inline) }
+            .inlineTitle()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
         .presentationDetents([.large])
