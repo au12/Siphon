@@ -124,7 +124,8 @@ jobs:
           ls -la /dev/kvm || echo "no /dev/kvm"
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$sdk/sdkmanager" --licenses > /dev/null 2>&1 || true
-          "$sdk/sdkmanager" --install "emulator" "platform-tools" "system-images;android-34;default;x86_64" 2>&1 | tail -3
+          yes | "$sdk/sdkmanager" --install "emulator" "platform-tools" "system-images;android-34;default;x86_64" > "$RUNNER_TEMP/sdk.log" 2>&1 || { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
+          tail -2 "$RUNNER_TEMP/sdk.log"
           echo no | "$sdk/avdmanager" create avd -n phone -k "system-images;android-34;default;x86_64" -d pixel_6 2>&1 | tail -2
           "$ANDROID_HOME/emulator/emulator" -accel-check || true
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect \
