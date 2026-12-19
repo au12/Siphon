@@ -118,6 +118,7 @@ jobs:
           ./gradlew --no-daemon -q :app:assembleDebug
 
       - name: Emulator
+        timeout-minutes: 20
         run: |
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$sdk/sdkmanager" --licenses > /dev/null || true
@@ -125,7 +126,7 @@ jobs:
           echo no | "$sdk/avdmanager" create avd -n phone -k "system-images;android-35;google_apis;x86_64" -d pixel_7 > /dev/null
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot > "$RUNNER_TEMP/emulator.log" 2>&1 &
           adb="$ANDROID_HOME/platform-tools/adb"
-          "$adb" wait-for-device
+          timeout 600 "$adb" wait-for-device || { tail -50 "$RUNNER_TEMP/emulator.log"; exit 1; }
           for i in $(seq 1 180); do [ "$("$adb" shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done
           "$adb" shell settings put global window_animation_scale 0
           "$adb" shell settings put global transition_animation_scale 0
