@@ -89,12 +89,12 @@ object Demo {
         val state = app.session.state.value
         val client = state.client ?: run { AppLog.error("Demo: no connection to queue samples"); return }
         val server = state.server ?: return
-        val movies = runCatching { client.items("1", 0, 20).first }.getOrNull() ?: return
+        val movies = runCatching { client.items("1", 0, 20).first }.onFailure { AppLog.error("Demo: couldn't list movies: $it") }.getOrNull() ?: return
         val caps = DeviceInfo.profile(app)
         for ((title, preset) in listOf("Field Notes" to "original", "Low Tide Radio" to "original", "The Quiet Meridian" to "720",
             "Northbound" to "1080", "Paper Comets" to "480")) {
             val m = movies.firstOrNull { it.title == title } ?: continue
-            val full = runCatching { client.metadata(m.ratingKey) }.getOrNull() ?: continue
+            val full = runCatching { client.metadata(m.ratingKey) }.onFailure { AppLog.error("Demo: metadata failed: $it") }.getOrNull() ?: continue
             val source = full.sourceMedia(full.bestMediaIndex) ?: continue
             val plan = com.au12.siphon.core.Planner.plan(source, preset, caps, state.serverCaps, app.prefs.policy) ?: continue
             app.downloads.add(full, preset, plan, source, full.bestMediaIndex, server)

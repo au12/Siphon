@@ -1,6 +1,8 @@
 package com.au12.siphon.core
 
 import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -85,8 +87,9 @@ class PlexHttp(val client: ClientInfo, val ok: OkHttpClient = defaultClient()) {
         return b.build()
     }
 
+    /** Runs on the IO dispatcher: reading a body is network work, which Android refuses on the main thread. */
     suspend fun send(method: String, url: String, token: String?, headers: Map<String, String> = emptyMap(),
-                     timeoutSeconds: Long = 20, accept: Set<Int> = emptySet()): Pair<ByteArray, Response> {
+                     timeoutSeconds: Long = 20, accept: Set<Int> = emptySet()): Pair<ByteArray, Response> = withContext(Dispatchers.IO) {
         val call = try {
             ok.newBuilder().callTimeout(timeoutSeconds, TimeUnit.SECONDS).build().newCall(request(method, url, token, headers))
         } catch (e: IllegalArgumentException) {
@@ -94,8 +97,8 @@ class PlexHttp(val client: ClientInfo, val ok: OkHttpClient = defaultClient()) {
         }
         val response = try { call.await() } catch (e: IOException) { throw PlexException.Unreachable(e.message ?: "network error") }
         response.use { r ->
-            val body = r.body?.bytes() ?: ByteArray(0)
-            if (r.isSuccessful || r.code in accept) return body to r
+            val body = try { r.body?.bytes() ?: ByteArray(0) } catch (e: IOException) { throw PlexException.Unreachable(e.message ?: "the connection dropped.") }
+            if (r.isSuccessful || r.code in accept) return@withContext body to r
             throw when (r.code) {
                 401 -> PlexException.Unauthorized
                 403 -> PlexException.Forbidden
@@ -105,8 +108,10 @@ class PlexHttp(val client: ClientInfo, val ok: OkHttpClient = defaultClient()) {
         }
     }
 
-    suspend fun json(method: String, url: String, token: String?, headers: Map<String, String> = emptyMap(), timeoutSeconds: Long = 20) =
-        try { plexJson.parseToJsonElement(String(send(method, url, token, headers, timeoutSeconds).first)) } catch (e: PlexException) { throw e } catch (e: Exception) { throw PlexException.BadResponse }
+    suspend fun json(method: String, url: String, token: String?, headers: Map<String, String> = emptyMap(), timeoutSeconds: Long = 20): kotlinx.serialization.json.JsonElement {
+        val body = send(method, url, token, headers, timeoutSeconds).first
+        return try { plexJson.parseToJsonElement(String(body)) } catch (e: Exception) { throw PlexException.BadResponse }
+    }
 }
 
 @Serializable
