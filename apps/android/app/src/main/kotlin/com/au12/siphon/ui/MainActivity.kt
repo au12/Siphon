@@ -87,6 +87,13 @@ class MainActivity : ComponentActivity() {
             }
             if (e == Lifecycle.Event.ON_STOP) app.downloads.appVisible = false
         })
+        if (com.au12.siphon.Demo.fromIntent(intent, app.prefs)) {
+            app.prefs.set("debugLog", true)
+            app.scope.launch {
+                app.session.ensureDemoSignIn()
+                if (com.au12.siphon.Demo.queue) com.au12.siphon.Demo.queueSamples(app)
+            }
+        }
         setContent { SiphonTheme { Root() } }
     }
 
@@ -147,6 +154,7 @@ fun MainScreen() {
     val wide = LocalConfiguration.current.screenWidthDp >= 720
     LaunchedEffect(Unit) {
         if (session.link is Session.Link.Offline && records.any { it.state == com.au12.siphon.core.DownloadState.READY }) nav.tab = 1
+        when (com.au12.siphon.Demo.screen) { "downloads" -> nav.tab = 1; "settings" -> nav.tab = 2 }
     }
     BackHandler(enabled = nav.stacks[nav.tab].size > 1) { nav.pop() }
     val active = records.count { it.state.isActive }

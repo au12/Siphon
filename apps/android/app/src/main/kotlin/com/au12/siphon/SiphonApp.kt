@@ -47,6 +47,8 @@ class SiphonApp : Application() {
         instance = this
         prefs = Prefs(this)
         AppLog.init(this, prefs)
+        Demo.load(prefs)
+        if (Demo.server != null) prefs.set("debugLog", true)
         session = Session(this, prefs)
         downloads = DownloadEngine(this, session, prefs)
         scope.launch {
@@ -58,6 +60,43 @@ class SiphonApp : Application() {
     companion object {
         lateinit var instance: SiphonApp
             private set
+    }
+}
+
+/**
+ * Hooks for screenshots and end-to-end runs against mock/server.py. Debug builds only: started with
+ * `am start ... --es demoServer http://10.0.2.2:32400 [--es screen downloads] [--ez demoQueue true]`.
+ */
+object Demo {
+    @Volatile var server: String? = null
+    @Volatile var screen: String? = null
+    @Volatile var queue = false
+
+    fun load(prefs: Prefs) { if (BuildConfig.DEBUG) server = prefs.string("demoServer") }
+
+    fun fromIntent(intent: android.content.Intent?, prefs: Prefs): Boolean {
+        if (!BuildConfig.DEBUG || intent == null) return false
+        intent.getStringExtra("demoServer")?.let { server = it; prefs.set("demoServer", it) }
+        screen = intent.getStringExtra("screen")
+        queue = intent.getBooleanExtra("demoQueue", false)
+        return server != null
+    }
+
+    suspend fun queueSamples(app: SiphonApp) {
+        repeat(40) { if (app.session.state.value.client == null) kotlinx.coroutines.delay(500) }
+        val state = app.session.state.value
+        val client = state.client ?: run { AppLog.error("Demo: no connection to queue samples"); return }
+        val server = state.server ?: return
+        val movies = runCatching { client.items("1", 0, 20).first }.getOrNull() ?: return
+        val caps = DeviceInfo.profile(app)
+        for ((title, preset) in listOf("Field Notes" to "original", "Low Tide Radio" to "original", "The Quiet Meridian" to "720",
+            "Northbound" to "1080", "Paper Comets" to "480")) {
+            val m = movies.firstOrNull { it.title == title } ?: continue
+            val full = runCatching { client.metadata(m.ratingKey) }.getOrNull() ?: continue
+            val source = full.sourceMedia(full.bestMediaIndex) ?: continue
+            val plan = com.au12.siphon.core.Planner.plan(source, preset, caps, state.serverCaps, app.prefs.policy) ?: continue
+            app.downloads.add(full, preset, plan, source, full.bestMediaIndex, server)
+        }
     }
 }
 

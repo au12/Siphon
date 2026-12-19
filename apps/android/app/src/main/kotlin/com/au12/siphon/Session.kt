@@ -53,7 +53,7 @@ class Session(private val context: Context, private val prefs: Prefs) {
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
     val http by lazy { PlexHttp(DeviceInfo.clientInfo(context, prefs)) }
-    val tv get() = PlexTv(http)
+    val tv get() = Demo.server?.let { PlexTv(http, it, it) } ?: PlexTv(http)
     private var token: String? = null
     private val json = Json { ignoreUnknownKeys = true }
     private val clients = java.util.concurrent.ConcurrentHashMap<String, Pair<PlexServerClient, Long>>()
@@ -69,6 +69,12 @@ class Session(private val context: Context, private val prefs: Prefs) {
         val servers = prefs.string("servers")?.let { runCatching { json.decodeFromString(ListSerializer(PlexServer.serializer()), it) }.getOrNull() } ?: emptyList()
         update { it.copy(phase = Phase.SIGNED_IN, account = account, servers = servers, serverId = prefs.string("serverId")) }
         refresh()
+    }
+
+    /** Screenshots and end-to-end runs against mock/server.py sign in by themselves. */
+    suspend fun ensureDemoSignIn() {
+        if (token != null) return
+        runCatching { complete("mock-token") }.onFailure { AppLog.error("Demo sign-in failed: ${it.message}") }
     }
 
     suspend fun createPin(strong: Boolean): PlexPin = tv.createPin(strong)

@@ -78,14 +78,97 @@ jobs:
           cp "$RUNNER_TEMP/mock.log" "$out/mock.log"
           ls -la "$out"
 
-      - name: Push to the app-screens branch
-        env:
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screens-apple
+          path: ${{ runner.temp }}/out
+          retention-days: 7
+
+  android:
+    name: Android phone
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Tools and KVM
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - name: Mock Plex server
+        run: |
+          MOCK_THROTTLE=0.6 nohup python3 mock/server.py --port 32400 --host 0.0.0.0 --convert-seconds 30 > "$RUNNER_TEMP/mock.log" 2>&1 &
+          for i in $(seq 1 180); do curl -sf http://127.0.0.1:32400/identity >/dev/null && break; sleep 1; done
+          curl -sf http://127.0.0.1:32400/identity
+
+      - name: Build
+        working-directory: apps/android
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          ./gradlew --no-daemon -q :app:assembleDebug
+
+      - name: Emulator
+        run: |
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$sdk/sdkmanager" --licenses > /dev/null || true
+          "$sdk/sdkmanager" "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64" > /dev/null
+          echo no | "$sdk/avdmanager" create avd -n phone -k "system-images;android-35;google_apis;x86_64" -d pixel_7 > /dev/null
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb="$ANDROID_HOME/platform-tools/adb"
+          "$adb" wait-for-device
+          for i in $(seq 1 180); do [ "$("$adb" shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done
+          "$adb" shell settings put global window_animation_scale 0
+          "$adb" shell settings put global transition_animation_scale 0
+
+      - name: Screenshots and logs
+        run: |
+          adb="$ANDROID_HOME/platform-tools/adb"
+          out="$RUNNER_TEMP/out"; mkdir -p "$out"
+          "$adb" install -r apps/android/app/build/outputs/apk/debug/app-debug.apk
+          "$adb" shell pm grant com.au12.siphon android.permission.POST_NOTIFICATIONS || true
+          launch() { "$adb" shell am force-stop com.au12.siphon; "$adb" shell am start -n com.au12.siphon/.ui.MainActivity --es demoServer http://10.0.2.2:32400 --es screen "$1" --ez demoQueue "$2" > /dev/null; }
+          launch home false; sleep 20
+          "$adb" exec-out screencap -p > "$out/android-home.png"
+          launch downloads true; sleep 30
+          "$adb" exec-out screencap -p > "$out/android-downloads.png"
+          sleep 70
+          "$adb" exec-out screencap -p > "$out/android-downloads-later.png"
+          launch settings false; sleep 10
+          "$adb" exec-out screencap -p > "$out/android-settings.png"
+          "$adb" logcat -d -s Siphon:V AndroidRuntime:E > "$out/android-log.txt" || true
+          "$adb" shell "ls -laR /sdcard/Android/data/com.au12.siphon/files/Downloads" > "$out/android-downloads.txt" 2>&1 || true
+          cp "$RUNNER_TEMP/mock.log" "$out/android-mock.log"
+          ls -la "$out"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screens-android
+          path: ${{ runner.temp }}/out
+          retention-days: 7
+
+  publish:
+    name: Push to the app-screens branch
+    needs: [apple, android]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: screens-*
+          path: out
+          merge-multiple: true
+      - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          out="$RUNNER_TEMP/out"
-          cd "$RUNNER_TEMP" && rm -rf screens && mkdir screens && cd screens
+          ls -la out
+          cd out
           git init -q -b app-screens
-          cp "$out"/* .
           git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" add -A
           git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "Screenshots and logs from run ${{ github.run_id }}"
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" app-screens
