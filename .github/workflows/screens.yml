@@ -120,16 +120,22 @@ jobs:
       - name: Emulator
         timeout-minutes: 20
         run: |
+          set -x
+          ls -la /dev/kvm || echo "no /dev/kvm"
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
-          yes | "$sdk/sdkmanager" --licenses > /dev/null || true
-          "$sdk/sdkmanager" "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64" > /dev/null
-          echo no | "$sdk/avdmanager" create avd -n phone -k "system-images;android-35;google_apis;x86_64" -d pixel_7 > /dev/null
-          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          yes | "$sdk/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$sdk/sdkmanager" --install "emulator" "platform-tools" "system-images;android-34;default;x86_64" 2>&1 | tail -3
+          echo no | "$sdk/avdmanager" create avd -n phone -k "system-images;android-34;default;x86_64" -d pixel_6 2>&1 | tail -2
+          "$ANDROID_HOME/emulator/emulator" -accel-check || true
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect \
+            -no-snapshot -camera-back none -camera-front none -memory 3072 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           adb="$ANDROID_HOME/platform-tools/adb"
           timeout 600 "$adb" wait-for-device || { tail -50 "$RUNNER_TEMP/emulator.log"; exit 1; }
-          for i in $(seq 1 180); do [ "$("$adb" shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done
+          for i in $(seq 1 240); do [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
+          "$adb" shell getprop sys.boot_completed
           "$adb" shell settings put global window_animation_scale 0
           "$adb" shell settings put global transition_animation_scale 0
+          "$adb" shell settings put global animator_duration_scale 0
 
       - name: Screenshots and logs
         run: |
