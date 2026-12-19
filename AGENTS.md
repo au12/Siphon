@@ -38,7 +38,8 @@ Read this before changing anything. `docs/development.md` has the build commands
 ## Testing without devices
 
 - `screens.yml` (by hand) runs the iPhone and iPad apps in the simulator against `mock/server.py`, queues a download in each quality (`-demoQueue YES`), and pushes screenshots plus the app's debug log to the `app-screens` branch. Read the log there: it is the end-to-end check of sign-in, conversions, transfers and the playback check. Clone that branch to read it (`git clone --branch app-screens --depth 1`).
-- Demo mode is only on when the environment has `SIPHON_DEMO=<mock url>`; it signs in to the mock by itself. Launch arguments `-screen downloads|settings` pick the first screen.
+- Demo mode is only on when the environment has `SIPHON_DEMO=<mock url>` (Apple) or a debug build gets `--es demoServer <url>` in its launch intent (Android); it signs in to the mock by itself. See `docs/development.md` for the other switches.
+- The Android job of `screens.yml` reads `adb logcat` (tag `Siphon`, plus `AndroidRuntime` for crashes). Network reads must stay off the main thread: `PlexHttp.send` runs on the IO dispatcher for that reason.
 - Both core suites start the mock server themselves; the Gradle test task declares `spec/` as an input, or Gradle would skip the tests after a spec change.
 
 ## Things to avoid

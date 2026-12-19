@@ -43,7 +43,12 @@ The core test suites start `mock/server.py` themselves (set `SIPHON_MOCK=0` to s
 MOCK_THROTTLE=0.3 python3 mock/server.py --port 32400 --convert-seconds 20
 ```
 
-On Apple platforms, launch with the environment variable `SIPHON_DEMO=http://127.0.0.1:32400`: the app signs in to the mock by itself. Launch arguments `-screen downloads|settings` pick the first screen and `-demoQueue YES` queues a download in each quality. `MOCK_THROTTLE` (seconds per MiB) slows transfers so progress is visible.
+On Apple platforms, launch with the environment variable `SIPHON_DEMO=http://127.0.0.1:32400`: the app signs in to the mock by itself. Launch arguments `-screen downloads|settings` pick the first screen, `-demoQueue YES` queues a download in each quality and `-demoPlay native|mpv` opens a ready download in that player.
+
+On Android (debug builds only), the same comes from the launch intent:
+`adb shell am start -n com.au12.siphon/.ui.MainActivity --es demoServer http://10.0.2.2:32400 --es screen downloads --ez demoQueue true --es demoPlay mpv`.
+
+`MOCK_THROTTLE` (seconds per MiB) slows transfers so progress is visible.
 
 ## CI
 
@@ -51,7 +56,7 @@ On Apple platforms, launch with the environment variable `SIPHON_DEMO=http://127
 |---|---|---|
 | `build.yml` | A push to `main` that changes `VERSION` or `CHANGELOG.md`, or by hand | Spec check and both core suites, then the three apps, then the tag and GitHub release (only when `VERSION` has no tag yet and `CHANGELOG.md` has its section) |
 | `ios.yml`, `mac.yml`, `android.yml` | Called by `build.yml`, or by hand to try a build | One app each; the package is a run artifact |
-| `screens.yml` | By hand | iPhone and iPad simulators against the mock server: screenshots plus the app's debug log, pushed to the `app-screens` branch |
+| `screens.yml` | By hand (choose both, apple or android) | iPhone and iPad simulators and an Android emulator against the mock server: sign-in, a download in every quality, both players; screenshots plus each app's log, pushed to the `app-screens` branch |
 
 Apple builds use Xcode 26 on `macos-26` so iOS keeps the traditional look (`UIDesignRequiresCompatibility`).
 
