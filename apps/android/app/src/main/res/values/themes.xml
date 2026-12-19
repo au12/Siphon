@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Siphon" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/forest_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+    <style name="Theme.Siphon.Player" parent="Theme.Siphon">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+    <color name="forest_bg">#0B1612</color>
+    <color name="ic_bg_top">#21402F</color>
+</resources>

@@ -1,0 +1,176 @@
+package com.au12.siphon
+
+import android.content.Context
+import com.au12.siphon.core.ConnectionPicker
+import com.au12.siphon.core.NetworkPolicy
+import com.au12.siphon.core.PlexAccount
+import com.au12.siphon.core.PlexDirectory
+import com.au12.siphon.core.PlexException
+import com.au12.siphon.core.PlexHttp
+import com.au12.siphon.core.PlexPin
+import com.au12.siphon.core.PlexServer
+import com.au12.siphon.core.PlexServerClient
+import com.au12.siphon.core.PlexServerInfo
+import com.au12.siphon.core.PlexTv
+import com.au12.siphon.core.ServerCaps
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+
+/** Sign-in, the account's servers and the connection to the chosen one. */
+class Session(private val context: Context, private val prefs: Prefs) {
+    enum class Phase { LOADING, SIGNED_OUT, SIGNED_IN }
+    sealed class Link {
+        object Idle : Link()
+        object Connecting : Link()
+        object Online : Link()
+        data class Offline(val why: String) : Link()
+    }
+
+    data class State(
+        val phase: Phase = Phase.LOADING,
+        val account: PlexAccount? = null,
+        val servers: List<PlexServer> = emptyList(),
+        val serverId: String? = null,
+        val link: Link = Link.Idle,
+        val info: PlexServerInfo? = null,
+        val hevcEncoding: Boolean? = null,
+        val client: PlexServerClient? = null,
+        val sections: List<PlexDirectory> = emptyList(),
+    ) {
+        val server: PlexServer? get() = servers.firstOrNull { it.id == serverId } ?: servers.firstOrNull()
+        val isOnline: Boolean get() = link == Link.Online
+        val downloadsAllowed: Boolean get() = server?.owned == true || info?.allowSync != false
+        val canConvert: Boolean get() = (account?.hasPlexPass ?: false) && downloadsAllowed
+        val serverCaps: ServerCaps get() = ServerCaps(canConvert, hevcEncoding)
+    }
+
+    private val _state = MutableStateFlow(State())
+    val state: StateFlow<State> = _state.asStateFlow()
+    val http by lazy { PlexHttp(DeviceInfo.clientInfo(context, prefs)) }
+    val tv get() = PlexTv(http)
+    private var token: String? = null
+    private val json = Json { ignoreUnknownKeys = true }
+    private val clients = HashMap<String, Pair<PlexServerClient, Long>>()
+    private val connecting = HashMap<String, CompletableDeferred<PlexServerClient?>>()
+    private val mutex = Mutex()
+
+    private fun update(change: (State) -> State) { _state.value = change(_state.value) }
+
+    suspend fun start() {
+        token = TokenStore.load(context)
+        if (token == null) { update { it.copy(phase = Phase.SIGNED_OUT) }; return }
+        val account = prefs.string("account")?.let { runCatching { json.decodeFromString(PlexAccount.serializer(), it) }.getOrNull() }
+        val servers = prefs.string("servers")?.let { runCatching { json.decodeFromString(ListSerializer(PlexServer.serializer()), it) }.getOrNull() } ?: emptyList()
+        update { it.copy(phase = Phase.SIGNED_IN, account = account, servers = servers, serverId = prefs.string("serverId")) }
+        refresh()
+    }
+
+    suspend fun createPin(strong: Boolean): PlexPin = tv.createPin(strong)
+    fun authUrl(pin: PlexPin) = tv.authUrl(pin, "siphon://signed-in")
+    suspend fun waitForToken(pin: PlexPin) = tv.waitForToken(pin)
+
+    suspend fun complete(token: String) {
+        val account = tv.account(token)
+        TokenStore.save(context, token)
+        this.token = token
+        prefs.set("account", json.encodeToString(PlexAccount.serializer(), account))
+        update { it.copy(account = account, phase = Phase.SIGNED_IN) }
+        AppLog.info("Signed in as ${account.username}, Plex Pass: ${account.hasPlexPass}")
+        refresh()
+    }
+
+    fun signOut() {
+        TokenStore.clear(context)
+        token = null
+        clients.clear()
+        prefs.remove("account"); prefs.remove("servers"); prefs.remove("serverId")
+        _state.value = State(phase = Phase.SIGNED_OUT)
+    }
+
+    suspend fun refresh() {
+        val token = token ?: return
+        try {
+            val account = tv.account(token)
+            val servers = tv.servers(token)
+            var serverId = _state.value.serverId
+            if (serverId == null || servers.none { it.id == serverId }) serverId = servers.firstOrNull { it.owned }?.id ?: servers.firstOrNull()?.id
+            serverId?.let { prefs.set("serverId", it) }
+            prefs.set("account", json.encodeToString(PlexAccount.serializer(), account))
+            prefs.set("servers", json.encodeToString(ListSerializer(PlexServer.serializer()), servers))
+            update { it.copy(account = account, servers = servers, serverId = serverId) }
+        } catch (e: PlexException.Unauthorized) {
+            update { it.copy(link = Link.Offline("Your Plex sign-in has expired. Sign in again in Settings.")) }
+            return
+        } catch (e: Exception) {
+            AppLog.info("Couldn't refresh servers: ${e.message}")
+        }
+        connect()
+    }
+
+    suspend fun select(id: String) {
+        prefs.set("serverId", id)
+        update { it.copy(serverId = id, client = null, info = null, hevcEncoding = null, sections = emptyList()) }
+        connect()
+    }
+
+    suspend fun connect() {
+        val server = _state.value.server ?: run { update { it.copy(link = Link.Offline("No Plex server on this account.")) }; return }
+        update { it.copy(link = Link.Connecting) }
+        val c = client(server.id, fresh = true)
+        if (c == null) {
+            update { it.copy(client = null, link = Link.Offline("${server.name} isn't reachable from this network right now.")) }
+            return
+        }
+        val sections = runCatching { c.sections() }.getOrDefault(emptyList()).filter { it.type == "movie" || it.type == "show" }
+        val info = runCatching { c.info() }.getOrNull()
+        val hevc = if (server.owned) c.hevcEncoding() else null
+        update { it.copy(client = c, link = Link.Online, sections = sections, info = info, hevcEncoding = hevc) }
+        AppLog.info("Connected to ${server.name} (downloads allowed: ${info?.allowSync})")
+    }
+
+    /** A working connection to any of the account's servers, reused for ten minutes. */
+    suspend fun client(serverId: String, fresh: Boolean = false): PlexServerClient? {
+        val waiter: CompletableDeferred<PlexServerClient?>
+        val mine: Boolean
+        mutex.withLock {
+            val cached = clients[serverId]
+            if (!fresh && cached != null && System.currentTimeMillis() - cached.second < 600_000) return cached.first
+            val running = connecting[serverId]
+            if (running != null) { waiter = running; mine = false } else { waiter = CompletableDeferred(); connecting[serverId] = waiter; mine = true }
+        }
+        if (!mine) return waiter.await()
+        val server = _state.value.servers.firstOrNull { it.id == serverId }
+        val result = server?.let { s -> ConnectionPicker.pick(s, http)?.let { PlexServerClient(it, s.accessToken, http) } }
+        mutex.withLock {
+            connecting.remove(serverId)
+            if (result != null) clients[serverId] = result to System.currentTimeMillis() else clients.remove(serverId)
+        }
+        waiter.complete(result)
+        return result
+    }
+
+    /** "lan" when the connection is on the home network (also plex.direct names that carry a private address). */
+    fun location(client: PlexServerClient): String {
+        val host = runCatching { java.net.URI(client.base).host }.getOrNull() ?: return "wan"
+        if (NetworkPolicy.isPrivate(host)) return "lan"
+        if (host.endsWith(".plex.direct")) {
+            val ip = host.substringBefore('.').replace('-', '.')
+            if (NetworkPolicy.isPrivate(ip)) return "lan"
+        }
+        return "wan"
+    }
+
+    fun imageUrl(path: String?, width: Int, height: Int): String? {
+        if (path.isNullOrEmpty()) return null
+        if (path.startsWith("http")) return path
+        return _state.value.client?.imageUrl(path, width, height)
+    }
+
+    val imageToken: String? get() = _state.value.client?.token
+}

@@ -1,0 +1,211 @@
+package com.au12.siphon.ui
+
+import android.view.SurfaceView
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.au12.siphon.SiphonApp
+import com.au12.siphon.core.DownloadRecord
+import com.au12.siphon.core.Format
+import com.au12.siphon.player.PlayerModel
+import kotlinx.coroutines.delay
+
+@Composable
+fun PlayerScreen(model: PlayerModel, next: DownloadRecord?, onClose: () -> Unit, onNext: () -> Unit, onPip: () -> Unit) {
+    val t = LocalSiphon.current
+    val prefs = SiphonApp.instance.prefs
+    val autoplay by prefs.autoplayNext.collectAsState()
+    val skipButtons by prefs.showSkipButtons.collectAsState()
+    var controls by remember { mutableStateOf(true) }
+    var poked by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var scrub by remember { mutableStateOf<Float?>(null) }
+    var countdown by remember { mutableStateOf<Int?>(null) }
+    fun poke() { controls = true; poked = System.currentTimeMillis() }
+
+    LaunchedEffect(poked, model.paused) {
+        delay(3500)
+        if (!model.paused && scrub == null) controls = false
+    }
+    LaunchedEffect(model.ended) {
+        if (model.ended && autoplay && next != null) {
+            countdown = 5
+            while ((countdown ?: 0) > 0) { delay(1000); countdown = countdown?.minus(1) }
+            if (countdown == 0) { countdown = null; onNext() }
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        AndroidView(factory = { ctx -> SurfaceView(ctx).also { model.attach(it) } }, modifier = Modifier.fillMaxSize()
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { if (controls) controls = false else poke() },
+                    onDoubleTap = { o ->
+                        when {
+                            o.x < size.width / 3 -> model.skip(-10.0)
+                            o.x > size.width * 2 / 3 -> model.skip(10.0)
+                            else -> model.togglePause()
+                        }
+                    })
+            })
+        if (model.cues.isNotEmpty() || model.cueBitmaps.isNotEmpty()) {
+            Column(Modifier.align(Alignment.BottomCenter).padding(bottom = if (controls) 110.dp else 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                model.cueBitmaps.forEach { Image(it.asImageBitmap(), null, Modifier.widthIn(max = 640.dp)) }
+                model.cues.forEach { line ->
+                    Text(line, color = Color.White, fontSize = (18 * prefs.subtitleScale.value).sp, textAlign = TextAlign.Center,
+                        modifier = Modifier.background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
+                }
+            }
+        }
+        if (model.buffering && !model.paused) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
+
+        AnimatedVisibility(!model.inPip && (controls || model.paused), enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent)))
+                    .safeDrawingPadding().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RoundIcon({ Icon(Icons.Filled.Close, "Close", tint = Color.White) }, onClose)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(if (model.record.isEpisode) model.record.showTitle ?: model.record.title else model.record.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        if (model.record.isEpisode) Text(listOfNotNull(model.record.episodeLabel, model.record.title).joinToString(" · "), color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, maxLines = 1)
+                    }
+                    RoundIcon({ Icon(SiphonIcons.Pip, "Picture in picture", tint = Color.White) }, onPip)
+                    Spacer(Modifier.width(8.dp))
+                    TrackMenu(model)
+                }
+                Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(44.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { model.skip(-10.0); poke() }) { Icon(SiphonIcons.Back10, "Back 10 seconds", tint = Color.White, modifier = Modifier.size(34.dp)) }
+                    IconButton(onClick = { model.togglePause(); poke() }, modifier = Modifier.size(64.dp)) {
+                        Icon(if (model.paused) Icons.Filled.PlayArrow else SiphonIcons.Pause, if (model.paused) "Play" else "Pause", tint = Color.White, modifier = Modifier.size(52.dp))
+                    }
+                    IconButton(onClick = { model.skip(10.0); poke() }) { Icon(SiphonIcons.Forward10, "Forward 10 seconds", tint = Color.White, modifier = Modifier.size(34.dp)) }
+                }
+                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))))
+                    .safeDrawingPadding().padding(horizontal = 20.dp, vertical = 10.dp)) {
+                    Slider(value = scrub ?: model.position.toFloat(), onValueChange = { scrub = it; poke() },
+                        onValueChangeFinished = { scrub?.let { model.seek(it.toDouble()) }; scrub = null },
+                        valueRange = 0f..maxOf(1f, model.duration.toFloat()),
+                        colors = SliderDefaults.colors(thumbColor = t.accent, activeTrackColor = t.accent, inactiveTrackColor = Color.White.copy(alpha = 0.3f)))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(Format.clock((scrub?.toDouble() ?: model.position)), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
+                        Spacer(Modifier.weight(1f))
+                        var speedOpen by remember { mutableStateOf(false) }
+                        Box {
+                            Text("${formatSpeed(model.speed)}×", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clickable { speedOpen = true }.padding(8.dp))
+                            DropdownMenu(speedOpen, { speedOpen = false }) {
+                                listOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0).forEach { s ->
+                                    DropdownMenuItem(text = { Text((if (s == model.speed) "✓ " else "") + "${formatSpeed(s)}×") }, onClick = { speedOpen = false; model.changeSpeed(s) })
+                                }
+                            }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Text("-" + Format.clock(maxOf(0.0, model.duration - (scrub?.toDouble() ?: model.position))), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+
+        val marker = model.currentMarker
+        Box(Modifier.align(Alignment.BottomEnd).safeDrawingPadding().padding(end = 24.dp, bottom = if (controls) 110.dp else 40.dp)) {
+            val c = countdown
+            if (c != null && next != null) {
+                Column(Modifier.width(300.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.75f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Up next · $c", color = t.accentLight, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(listOfNotNull(next.episodeLabel, next.title).joinToString(" · "), color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PrimaryButton("Play now", Modifier.weight(1f)) { onNext() }
+                        SecondaryButton("Cancel") { countdown = null }
+                    }
+                }
+            } else if (skipButtons && marker != null && !model.inPip) {
+                val nextEpisode = marker.type == "credits" && next != null && autoplay
+                Text(if (marker.type == "intro") "Skip intro" else if (nextEpisode) "Next episode" else "Skip credits", color = t.onAccent, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(t.brass).clickable { if (nextEpisode) onNext() else model.seek(marker.endMs / 1000.0) }
+                        .padding(horizontal = 18.dp, vertical = 11.dp))
+            }
+        }
+
+        model.error?.let { message ->
+            Column(Modifier.align(Alignment.Center).widthIn(max = 420.dp).clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = 0.85f)).padding(28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(message, color = Color.White, textAlign = TextAlign.Center)
+                PrimaryButton("Close") { onClose() }
+            }
+        }
+    }
+}
+
+private fun formatSpeed(s: Double) = if (s % 1.0 == 0.0) "${s.toInt()}" else "$s"
+
+@Composable
+private fun RoundIcon(icon: @Composable () -> Unit, onClick: () -> Unit) {
+    Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)).clickable(onClick = onClick), contentAlignment = Alignment.Center) { icon() }
+}
+
+@Composable
+private fun TrackMenu(model: PlayerModel) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        RoundIcon({ Icon(SiphonIcons.Subtitles, "Audio and subtitles", tint = Color.White) }) { open = true }
+        DropdownMenu(open, { open = false }) {
+            if (model.audio.isNotEmpty()) {
+                Text("Audio", fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                model.audio.forEach { a -> DropdownMenuItem(text = { Text((if (a.selected) "✓ " else "") + a.title) }, onClick = { open = false; model.selectAudio(a.id) }) }
+                HorizontalDivider()
+            }
+            Text("Subtitles", fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            DropdownMenuItem(text = { Text((if (model.subs.none { it.selected }) "✓ " else "") + "Off") }, onClick = { open = false; model.selectSubtitle(null) })
+            model.subs.forEach { s -> DropdownMenuItem(text = { Text((if (s.selected) "✓ " else "") + s.title) }, onClick = { open = false; model.selectSubtitle(s.id) }) }
+        }
+    }
+}

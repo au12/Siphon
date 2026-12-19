@@ -1,0 +1,75 @@
+name: Android app
+
+# Only for releases (called by build.yml) and runs started by hand, never on pull requests or pushes.
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+
+concurrency:
+  group: android-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Test and build the APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: apps/android
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Version
+        run: |
+          v="${{ inputs.version }}"
+          if [ -z "$v" ]; then v="$(tr -d '[:space:]' < ../../VERSION)"; fi
+          echo "APP_VERSION=$v" >> "$GITHUB_ENV"
+
+      - name: Android SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+      - name: Core tests
+        run: ./gradlew --no-daemon :core:test
+
+      - name: Signing key
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No ANDROID_KEYSTORE_* secrets: the APK is signed with a throwaway debug key and can't update an installed copy signed with the real key."
+          fi
+
+      - name: Build
+        run: |
+          ./gradlew --no-daemon :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "Siphon-$APP_VERSION.apk"
+          ls -la Siphon-*.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "Siphon-$APP_VERSION.apk" | head -3
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Siphon-Android
+          path: apps/android/Siphon-*.apk
+          retention-days: 30

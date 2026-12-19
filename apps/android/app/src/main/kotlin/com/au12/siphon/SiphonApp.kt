@@ -1,0 +1,252 @@
+package com.au12.siphon
+
+import android.app.Application
+import android.content.Context
+import android.content.SharedPreferences
+import android.media.MediaCodecList
+import android.os.Build
+import android.provider.Settings
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import android.util.Log
+import android.view.WindowManager
+import com.au12.siphon.core.ClientInfo
+import com.au12.siphon.core.DeviceCaps
+import com.au12.siphon.core.EngineCaps
+import com.au12.siphon.core.PlaybackPolicy
+import com.au12.siphon.core.Spec
+import com.au12.siphon.core.VideoDecoder
+import com.au12.siphon.downloads.DownloadEngine
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.io.File
+import java.security.KeyStore
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+class SiphonApp : Application() {
+    lateinit var prefs: Prefs
+    lateinit var session: Session
+    lateinit var downloads: DownloadEngine
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+        prefs = Prefs(this)
+        AppLog.init(this, prefs)
+        session = Session(this, prefs)
+        downloads = DownloadEngine(this, session, prefs)
+        scope.launch {
+            session.start()
+            downloads.start()
+        }
+    }
+
+    companion object {
+        lateinit var instance: SiphonApp
+            private set
+    }
+}
+
+/** Settings people change. Every theme and option is free. */
+class Prefs(context: Context) {
+    private val sp: SharedPreferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    private fun <T> flow(initial: T) = MutableStateFlow(initial)
+
+    val defaultPreset = flow(sp.getString("defaultPreset", "original")!!)
+    val allowCellular = flow(sp.getBoolean("allowCellular", false))
+    val simultaneous = flow(sp.getInt("simultaneous", 2).coerceIn(1, 4))
+    val engine = flow(sp.getString("engine", "auto")!!)
+    val preferNativeContainer = flow(sp.getBoolean("preferNativeContainer", false))
+    val avoidSoftwareDecode = flow(sp.getBoolean("avoidSoftwareDecode", false))
+    val autoplayNext = flow(sp.getBoolean("autoplayNext", true))
+    val showSkipButtons = flow(sp.getBoolean("showSkipButtons", true))
+    val subtitleScale = flow(sp.getFloat("subtitleScale", 1f))
+    val themeId = flow(sp.getString("themeId", "forest")!!)
+    val accentHex = flow(sp.getString("accentHex", "")!!)
+    val debugLog = flow(sp.getBoolean("debugLog", false))
+
+    fun set(key: String, value: Any) {
+        sp.edit().apply {
+            when (value) {
+                is String -> putString(key, value)
+                is Boolean -> putBoolean(key, value)
+                is Int -> putInt(key, value)
+                is Float -> putFloat(key, value)
+                is Long -> putLong(key, value)
+            }
+        }.apply()
+        when (key) {
+            "defaultPreset" -> defaultPreset.value = value as String
+            "allowCellular" -> allowCellular.value = value as Boolean
+            "simultaneous" -> simultaneous.value = (value as Int).coerceIn(1, 4)
+            "engine" -> engine.value = value as String
+            "preferNativeContainer" -> preferNativeContainer.value = value as Boolean
+            "avoidSoftwareDecode" -> avoidSoftwareDecode.value = value as Boolean
+            "autoplayNext" -> autoplayNext.value = value as Boolean
+            "showSkipButtons" -> showSkipButtons.value = value as Boolean
+            "subtitleScale" -> subtitleScale.value = value as Float
+            "themeId" -> themeId.value = value as String
+            "accentHex" -> accentHex.value = value as String
+            "debugLog" -> debugLog.value = value as Boolean
+        }
+    }
+
+    fun string(key: String): String? = sp.getString(key, null)
+    fun long(key: String): Long = sp.getLong(key, 0)
+    fun remove(key: String) = sp.edit().remove(key).apply()
+
+    val policy: PlaybackPolicy
+        get() = PlaybackPolicy(avoidSoftwareDecode.value, preferNativeContainer.value, engine.value)
+
+    val clientIdentifier: String
+        get() = sp.getString("clientIdentifier", null) ?: UUID.randomUUID().toString().lowercase().also { set("clientIdentifier", it) }
+}
+
+/** The Plex token, encrypted with a key that never leaves the Android Keystore. */
+object TokenStore {
+    private const val ALIAS = "siphon-token-key"
+
+    private fun key(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        gen.init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+        return gen.generateKey()
+    }
+
+    fun save(context: Context, token: String) {
+        val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
+        val blob = Base64.encodeToString(c.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(c.doFinal(token.toByteArray()), Base64.NO_WRAP)
+        context.getSharedPreferences("auth", Context.MODE_PRIVATE).edit().putString("token", blob).apply()
+    }
+
+    fun load(context: Context): String? = runCatching {
+        val blob = context.getSharedPreferences("auth", Context.MODE_PRIVATE).getString("token", null) ?: return null
+        val (iv, data) = blob.split(":", limit = 2)
+        val c = Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
+        }
+        String(c.doFinal(Base64.decode(data, Base64.NO_WRAP)))
+    }.getOrNull()
+
+    fun clear(context: Context) = context.getSharedPreferences("auth", Context.MODE_PRIVATE).edit().clear().apply()
+}
+
+/** A plain-text debug log people can switch on and share. Tokens never reach it. */
+object AppLog {
+    private lateinit var file: File
+    private lateinit var prefs: Prefs
+    private val recent = ArrayDeque<String>()
+    private val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
+    private val redact = Regex("(X-Plex-Token=|token=|\"authToken\":\")[A-Za-z0-9_\\-]+", RegexOption.IGNORE_CASE)
+
+    fun init(context: Context, prefs: Prefs) {
+        this.prefs = prefs
+        file = File(context.filesDir, "logs/siphon-log.txt").apply { parentFile?.mkdirs() }
+    }
+
+    fun info(msg: String) = write("INFO", msg)
+    fun error(msg: String) = write("ERROR", msg)
+
+    @Synchronized
+    private fun write(level: String, msg: String) {
+        val line = "${fmt.format(Date())} $level ${redact.replace(msg, "$1•••")}"
+        Log.i("Siphon", line)
+        recent.addLast(line)
+        while (recent.size > 400) recent.removeFirst()
+        if (::prefs.isInitialized && prefs.debugLog.value) {
+            runCatching {
+                if (file.length() > 4_000_000) file.writeText("")
+                file.appendText(line + "\n")
+            }
+        }
+    }
+
+    @Synchronized
+    fun export(context: Context): File {
+        val out = File(context.cacheDir, "Siphon log.txt")
+        val header = "Siphon ${BuildConfig.VERSION_NAME} on Android ${Build.VERSION.RELEASE} (${Build.MANUFACTURER} ${Build.MODEL})\n\n"
+        val body = if (file.exists() && file.length() > 0) file.readText() else recent.joinToString("\n")
+        out.writeText(header + body)
+        return out
+    }
+
+    @Synchronized
+    fun clear() { recent.clear(); runCatching { file.delete() } }
+}
+
+object DeviceInfo {
+    fun clientInfo(context: Context, prefs: Prefs): ClientInfo {
+        val name = runCatching { Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) }.getOrNull()
+            ?: "${Build.MANUFACTURER} ${Build.MODEL}"
+        return ClientInfo(BuildConfig.VERSION_NAME, prefs.clientIdentifier, "Android", Build.VERSION.RELEASE,
+            if (isTablet(context)) "Android Tablet" else "Android Phone", name)
+    }
+
+    fun isTablet(context: Context) = context.resources.configuration.smallestScreenWidthDp >= 600
+
+    fun deviceClass(context: Context) = if (isTablet(context)) "tablet" else "phone"
+
+    @Suppress("DEPRECATION")
+    fun hdrDisplay(context: Context): Boolean {
+        val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val display = wm.defaultDisplay ?: return false
+        return if (Build.VERSION.SDK_INT >= 26) display.isHdr else display.hdrCapabilities?.supportedHdrTypes?.isNotEmpty() == true
+    }
+
+    /** What ExoPlayer and mpv can play here, read from the device's decoders. */
+    fun profile(context: Context): DeviceCaps {
+        val codecs = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { !it.isEncoder }
+        fun hardwareVideo(mime: String, name: String): VideoDecoder? {
+            for (info in codecs) {
+                if (mime !in info.supportedTypes.map { it.lowercase() }) continue
+                val hw = if (Build.VERSION.SDK_INT >= 29) info.isHardwareAccelerated else !info.name.startsWith("OMX.google") && !info.name.startsWith("c2.android")
+                if (!hw) continue
+                val caps = info.getCapabilitiesForType(mime)
+                val v = caps.videoCapabilities ?: continue
+                val tenBit = caps.profileLevels.any { pl ->
+                    when (name) {
+                        "hevc" -> pl.profile == android.media.MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10 ||
+                            pl.profile == android.media.MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10
+                        "av1" -> pl.profile == android.media.MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10
+                        "vp9" -> pl.profile == android.media.MediaCodecInfo.CodecProfileLevel.VP9Profile2
+                        else -> false
+                    }
+                }
+                return VideoDecoder(name, true, v.supportedWidths.upper, v.supportedHeights.upper, if (tenBit) 10 else 8)
+            }
+            return null
+        }
+        val hw = listOfNotNull(hardwareVideo("video/avc", "h264"), hardwareVideo("video/hevc", "hevc"),
+            hardwareVideo("video/av01", "av1"), hardwareVideo("video/x-vnd.on2.vp9", "vp9"))
+        fun hasAudio(mime: String) = codecs.any { c -> mime in c.supportedTypes.map { it.lowercase() } }
+        val audio = mutableListOf("aac", "mp3", "opus", "flac", "vorbis", "pcm", "alac")
+        if (hasAudio("audio/ac3")) audio += "ac3"
+        if (hasAudio("audio/eac3")) audio += "eac3"
+        if (hasAudio("audio/vnd.dts")) audio += "dts"
+        if (hasAudio("audio/true-hd")) audio += "truehd"
+        val dv = if (codecs.any { c -> "video/dolby-vision" in c.supportedTypes.map { it.lowercase() } }) listOf(5, 8) else emptyList()
+        val hdr = hdrDisplay(context)
+        val native = EngineCaps("native", listOf("mp4", "m4v", "mov", "mkv", "webm", "ts"), hw, emptyList(), audio,
+            listOf("srt", "webvtt", "ass", "pgs", "mov_text", "ttml"), dv, false)
+        val mpv = EngineCaps("mpv", listOf("*"), hw, listOf("*"), listOf("*"), listOf("*"), emptyList(), true)
+        val cls = deviceClass(context)
+        return DeviceCaps(cls, hdr, Spec.softwareBudget[cls] ?: 62_208_000L, listOf(native, mpv))
+    }
+}

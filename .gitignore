@@ -22,3 +22,4 @@ __pycache__/
 *.pyc
 # Mock server media
 mock/media/
+!apps/android/gradle/wrapper/gradle-wrapper.jar

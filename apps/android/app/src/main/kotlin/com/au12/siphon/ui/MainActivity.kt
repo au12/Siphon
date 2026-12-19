@@ -1,0 +1,258 @@
+package com.au12.siphon.ui
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ProcessLifecycleOwner
+import com.au12.siphon.SiphonApp
+import com.au12.siphon.Session
+import com.au12.siphon.core.DownloadRecord
+import com.au12.siphon.core.PlexDirectory
+import com.au12.siphon.core.PlexMetadata
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val app = SiphonApp.instance
+        ProcessLifecycleOwner.get().lifecycle.addObserver(LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_START) {
+                app.downloads.appVisible = true
+                app.downloads.pump()
+                app.scope.launch { app.session.refresh(); app.downloads.syncWatchState() }
+            }
+            if (e == Lifecycle.Event.ON_STOP) app.downloads.appVisible = false
+        })
+        setContent { SiphonTheme { Root() } }
+    }
+
+    /** Ask once for notifications so the download progress shows (Android 13+). */
+    fun askForNotifications() {
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+}
+
+sealed class Screen {
+    object Home : Screen()
+    data class Library(val section: PlexDirectory) : Screen()
+    data class Show(val show: PlexMetadata, val season: String? = null) : Screen()
+    data class Detail(val item: PlexMetadata) : Screen()
+    object Downloads : Screen()
+    data class DownloadDetail(val id: String) : Screen()
+    object Settings : Screen()
+}
+
+/** One back stack per tab. */
+class Nav {
+    var tab by mutableStateOf(0)
+    val stacks = listOf(mutableStateListOf<Screen>(Screen.Home), mutableStateListOf<Screen>(Screen.Downloads), mutableStateListOf<Screen>(Screen.Settings))
+    val current: Screen get() = stacks[tab].last()
+    fun push(s: Screen) { stacks[tab].add(s) }
+    fun pop(): Boolean = if (stacks[tab].size > 1) { stacks[tab].removeAt(stacks[tab].lastIndex); true } else false
+    fun select(i: Int) { if (tab == i) { while (stacks[i].size > 1) stacks[i].removeAt(stacks[i].lastIndex) } else tab = i }
+}
+
+@Composable
+fun Root() {
+    val t = LocalSiphon.current
+    val state by SiphonApp.instance.session.state.collectAsState()
+    Box(Modifier.fillMaxSize().background(t.bg)) {
+        AnimatedContent(state.phase, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "phase") { phase ->
+            when (phase) {
+                Session.Phase.LOADING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { BrandMark(72.dp) }
+                Session.Phase.SIGNED_OUT -> SignInScreen()
+                Session.Phase.SIGNED_IN -> MainScreen()
+            }
+        }
+    }
+}
+
+@Composable
+fun MainScreen() {
+    val t = LocalSiphon.current
+    val nav = remember { Nav() }
+    val records by SiphonApp.instance.downloads.records.collectAsState()
+    val session by SiphonApp.instance.session.state.collectAsState()
+    val wide = LocalConfiguration.current.screenWidthDp >= 720
+    LaunchedEffect(Unit) {
+        if (session.link is Session.Link.Offline && records.any { it.state == com.au12.siphon.core.DownloadState.READY }) nav.tab = 1
+    }
+    BackHandler(enabled = nav.stacks[nav.tab].size > 1) { nav.pop() }
+    val active = records.count { it.state.isActive }
+    val items = listOf(Triple("Browse", Icons.Filled.Home, 0), Triple("Downloads", SiphonIcons.Download, 1), Triple("Settings", Icons.Filled.Settings, 2))
+    val content: @Composable () -> Unit = {
+        Box(Modifier.fillMaxSize()) {
+            AnimatedContent(nav.current, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "screen") { screen ->
+                when (screen) {
+                    Screen.Home -> HomeScreen(nav)
+                    is Screen.Library -> LibraryScreen(nav, screen.section)
+                    is Screen.Show -> ShowScreen(nav, screen.show, screen.season)
+                    is Screen.Detail -> DetailScreen(nav, screen.item)
+                    Screen.Downloads -> DownloadsScreen(nav)
+                    is Screen.DownloadDetail -> DownloadDetailScreen(nav, screen.id)
+                    Screen.Settings -> SettingsScreen()
+                }
+            }
+        }
+    }
+    if (wide) {
+        Row(Modifier.fillMaxSize()) {
+            NavigationRail(containerColor = t.surface, modifier = Modifier.safeDrawingPadding()) {
+                Spacer(Modifier.height(12.dp))
+                BrandMark(32.dp)
+                Spacer(Modifier.height(20.dp))
+                for ((label, icon, i) in items) {
+                    NavigationRailItem(selected = nav.tab == i, onClick = { nav.select(i) }, icon = { Icon(icon, label) },
+                        label = { Text(if (i == 1 && active > 0) "$label ($active)" else label) },
+                        colors = NavigationRailItemDefaults.colors(selectedIconColor = t.onAccent, indicatorColor = t.accent, unselectedIconColor = t.text2, unselectedTextColor = t.text2, selectedTextColor = t.text))
+                }
+            }
+            Box(Modifier.weight(1f)) { content() }
+        }
+    } else {
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f)) { content() }
+            NavigationBar(containerColor = t.surface) {
+                for ((label, icon, i) in items) {
+                    NavigationBarItem(selected = nav.tab == i, onClick = { nav.select(i) }, icon = { Icon(icon, label) },
+                        label = { Text(if (i == 1 && active > 0) "$label ($active)" else label) },
+                        colors = NavigationBarItemDefaults.colors(selectedIconColor = t.onAccent, indicatorColor = t.accent, unselectedIconColor = t.text2, unselectedTextColor = t.text2, selectedTextColor = t.text))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SignInScreen() {
+    val t = LocalSiphon.current
+    val context = LocalContext.current
+    val session = SiphonApp.instance.session
+    val scope = rememberCoroutineScope()
+    var code by remember { mutableStateOf<String?>(null) }
+    var working by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var job by remember { mutableStateOf<Job?>(null) }
+
+    fun run(strong: Boolean) {
+        error = null
+        working = true
+        job = scope.launch {
+            try {
+                val pin = session.createPin(strong)
+                if (strong) {
+                    CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, Uri.parse(session.authUrl(pin)))
+                } else {
+                    code = pin.code
+                }
+                session.complete(session.waitForToken(pin))
+            } catch (e: CancellationException) {
+            } catch (e: Exception) {
+                error = e.message
+            } finally {
+                working = false
+                code = null
+            }
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(t.surface3, t.bg), radius = 1400f)).safeDrawingPadding(), contentAlignment = Alignment.Center) {
+        Column(Modifier.widthIn(max = 440.dp).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            BrandMark(96.dp)
+            Text("Siphon", style = displayStyle(44), color = t.text)
+            Text("Your Plex library, downloaded and checked to play anywhere.", color = t.text2, textAlign = TextAlign.Center, fontSize = 17.sp)
+            Spacer(Modifier.height(18.dp))
+            val c = code
+            if (c != null) {
+                Column(Modifier.fillMaxWidth().card(t, 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("On any device, go to", color = t.text2)
+                    Text("plex.tv/link", color = t.accent, fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
+                    SelectionContainer { Text(c, color = t.text, fontFamily = FontFamily.Monospace, fontSize = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = 8.sp) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.height(16.dp).widthIn(max = 16.dp), strokeWidth = 2.dp, color = t.accent)
+                        Spacer(Modifier.padding(4.dp)); Text("Waiting for Plex…", color = t.text3, fontSize = 13.sp)
+                    }
+                }
+                SecondaryButton("Cancel") { job?.cancel() }
+            } else {
+                PrimaryButton(if (working) "Waiting for Plex…" else "Sign in with Plex", enabled = !working) { run(strong = true) }
+                if (working) TextButton(onClick = { job?.cancel() }) { Text("Cancel", color = t.accent) }
+                else TextButton(onClick = { run(strong = false) }) { Text("Use a code at plex.tv/link instead", color = t.accent) }
+            }
+            error?.let { Banner(it, "error") }
+            Text("Converting downloads to smaller sizes uses Plex's Downloads feature and needs Plex Pass. Siphon is free, with no purchases inside, and talks only to Plex.",
+                color = t.text3, fontSize = 12.sp, textAlign = TextAlign.Center)
+        }
+    }
+}
