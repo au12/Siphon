@@ -78,6 +78,21 @@ final class TransferService: NSObject, URLSessionDownloadDelegate, @unchecked Se
         return URLSession(configuration: config, delegate: self, delegateQueue: queue)
     }()
 
+    /// While the app is open, transfers use an ordinary session: faster, and it doesn't depend on the system's
+    /// background transfer daemon (which refuses unsigned builds). Backgrounding moves them to `session`.
+    private(set) lazy var foreground: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.httpMaximumConnectionsPerHost = 4
+        config.timeoutIntervalForRequest = 90
+        config.timeoutIntervalForResource = 24 * 3600
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.urlCache = nil
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 1
+        queue.name = "siphon.transfers.foreground"
+        return URLSession(configuration: config, delegate: self, delegateQueue: queue)
+    }()
+
     /// Creates the session (reconnecting to tasks from before a relaunch) and starts delivering events.
     func activate(_ handler: @escaping (TransferEvent) -> Void) {
         _ = session
@@ -98,12 +113,12 @@ final class TransferService: NSObject, URLSessionDownloadDelegate, @unchecked Se
     }
 
     func tags() async -> [TransferTag] {
-        let tasks = await session.allTasks
+        let tasks = await session.allTasks + foreground.allTasks
         return tasks.filter { $0.state == .running || $0.state == .suspended }.compactMap { Self.tag($0) }
     }
 
-    func start(_ request: URLRequest, tag: TransferTag, begin: Date? = nil, priority: Float = URLSessionTask.defaultPriority) {
-        let task = session.downloadTask(with: request)
+    func start(_ request: URLRequest, tag: TransferTag, background: Bool, begin: Date? = nil, priority: Float = URLSessionTask.defaultPriority) {
+        let task = (background ? session : foreground).downloadTask(with: request)
         task.taskDescription = (try? JSONEncoder().encode(tag)).flatMap { String(data: $0, encoding: .utf8) }
         task.countOfBytesClientExpectsToReceive = tag.length
         task.countOfBytesClientExpectsToSend = 600
@@ -114,14 +129,24 @@ final class TransferService: NSObject, URLSessionDownloadDelegate, @unchecked Se
 
     /// Cancels every task for a record (or one part of it).
     func cancel(record: String, part: Int? = nil) async {
-        for t in await session.allTasks {
+        for t in await session.allTasks + foreground.allTasks {
             guard let tag = Self.tag(t), tag.record == record, part == nil || tag.part == part else { continue }
             t.cancel()
         }
     }
 
     func cancelAll() async {
-        for t in await session.allTasks { t.cancel() }
+        for t in await session.allTasks + foreground.allTasks { t.cancel() }
+    }
+
+    /// Stops the foreground transfers (when the app is about to be suspended) and returns their keys.
+    func cancelForeground() async -> [String] {
+        var keys: [String] = []
+        for t in await foreground.allTasks {
+            if let tag = Self.tag(t) { keys.append(tag.key) }
+            t.cancel()
+        }
+        return keys
     }
 
     static func tag(_ task: URLSessionTask) -> TransferTag? {
@@ -214,7 +239,10 @@ final class TransferService: NSObject, URLSessionDownloadDelegate, @unchecked Se
         guard let error, let tag = Self.tag(task) else { return }
         let ns = error as NSError
         if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return }
-        emit(.chunkFailed(tag, .network(ns.localizedDescription)))
+        var detail = "\(ns.localizedDescription) [\(ns.domain) \(ns.code)"
+        if let under = ns.userInfo[NSUnderlyingErrorKey] as? NSError { detail += ", \(under.domain) \(under.code)" }
+        if let reason = ns.userInfo["NSURLErrorBackgroundTaskCancelledReasonKey"] { detail += ", background reason \(reason)" }
+        emit(.chunkFailed(tag, .network(detail + "]")))
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,

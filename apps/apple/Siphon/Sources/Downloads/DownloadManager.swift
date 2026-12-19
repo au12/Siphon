@@ -1,6 +1,9 @@
 import Foundation
 import Observation
 import SiphonCore
+#if os(iOS)
+import UIKit
+#endif
 
 /// Runs every download: asks Plex to convert when needed, moves the bytes in chunks through the background
 /// session, checks the result, and keeps the offline library and watch state.
@@ -223,11 +226,25 @@ final class DownloadManager {
 
     func appDidEnterBackground() {
         appActive = false
-        // Keep checking conversions while suspended: each probe wakes the app briefly when it finishes.
-        for r in records where r.state == .waitingForServer || r.state == .converting {
-            for p in r.parts where p.total == nil { scheduleProbe(r, part: p.index, after: 60) }
+        #if os(iOS)
+        // Ask for a little time to move the transfers over to the background session.
+        let app = UIApplication.shared
+        let box = BackgroundTaskBox()
+        box.id = app.beginBackgroundTask(withName: "Move downloads to the background") { app.endBackgroundTask(box.id) }
+        Task {
+            let moved = await transfer.cancelForeground()
+            for key in moved { inFlight.remove(key) }
+            taskBytes = taskBytes.filter { !moved.contains($0.key) }
+            for r in records where r.state == .waitingForServer || r.state == .converting {
+                for p in r.parts where p.total == nil { scheduleProbe(r, part: p.index, after: 60) }
+            }
+            await schedule()
+            await flush()
+            app.endBackgroundTask(box.id)
         }
+        #else
         flushNow()
+        #endif
     }
 
     // MARK: Scheduling
@@ -307,7 +324,8 @@ final class DownloadManager {
                 let tag = TransferTag(kind: .chunk, record: r.id, part: part.index, chunk: i, start: ranges[i].start, end: ranges[i].end,
                                       total: total, file: "\(r.id)/\(part.fileName)", nonce: nonce(r))
                 guard !inFlight.contains(tag.key) else { continue }
-                transfer.start(request(client, url, range: ranges[i]), tag: tag, priority: i < 4 ? URLSessionTask.highPriority : URLSessionTask.defaultPriority)
+                transfer.start(request(client, url, range: ranges[i]), tag: tag, background: !appActive,
+                               priority: i < 4 ? URLSessionTask.highPriority : URLSessionTask.defaultPriority)
                 inFlight.insert(tag.key)
             }
         }
@@ -453,8 +471,13 @@ final class DownloadManager {
         inFlight.insert(tag.key)
         Task {
             guard let client = await session.client(for: r.serverId) else { inFlight.remove(tag.key); return }
+            if appActive && after > 0 {
+                // In the foreground, wait here: an ordinary session has no delayed start.
+                try? await Task.sleep(nanoseconds: UInt64(after * 1_000_000_000))
+                guard record(r.id)?.nonce == tag.nonce else { inFlight.remove(tag.key); return }
+            }
             transfer.start(request(client, client.queueMediaURL(queue: queue, item: item), range: ByteRange(start: 0, end: 0)), tag: tag,
-                           begin: after > 0 ? Date().addingTimeInterval(after) : nil)
+                           background: !appActive, begin: !appActive && after > 0 ? Date().addingTimeInterval(after) : nil)
         }
     }
 
@@ -576,14 +599,18 @@ final class DownloadManager {
         inFlight.insert(tag.key)
         let delay = min(300, 4 * pow(2, Double(n - 1)))
         Task {
+            // Back off in the app too: a request that fails at once must not be retried at once.
+            if appActive { try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) }
             guard let client = await session.client(for: r.serverId) else { inFlight.remove(tag.key); return }
-            guard let current = record(r.id), current.parts.indices.contains(tag.part) else { inFlight.remove(tag.key); return }
+            guard let current = record(r.id), current.nonce == tag.nonce, current.state != .paused, current.state != .failed,
+                  current.parts.indices.contains(tag.part) else { inFlight.remove(tag.key); return }
             let part = current.parts[tag.part]
             let url: URL
             if let path = part.remotePath { url = client.partURL(path) }
             else if let item = part.queueItem, let q = queueId(r.serverId) { url = client.queueMediaURL(queue: q, item: item) }
             else { inFlight.remove(tag.key); return }
-            transfer.start(request(client, url, range: ByteRange(start: tag.start, end: tag.end)), tag: tag, begin: Date().addingTimeInterval(delay))
+            transfer.start(request(client, url, range: ByteRange(start: tag.start, end: tag.end)), tag: tag, background: !appActive,
+                           begin: appActive ? nil : Date().addingTimeInterval(delay))
         }
     }
 
@@ -730,3 +757,10 @@ final class DownloadManager {
         Task { await flush() }
     }
 }
+
+#if os(iOS)
+/// Holds a background-time token so the expiration handler and the task can both end it.
+final class BackgroundTaskBox: @unchecked Sendable {
+    var id = UIBackgroundTaskIdentifier.invalid
+}
+#endif
