@@ -115,7 +115,8 @@ final class MockServerTests: XCTestCase {
             file.append(data)
         }
         XCTAssertEqual(Int64(file.count), total)
-        XCTAssertTrue(ContainerSignature.matches(file, container: "mp4"))
+        XCTAssertEqual(plan.container, "mkv")
+        XCTAssertTrue(ContainerSignature.matches(file, container: plan.container ?? "mkv"))
         try await server.removeQueueItem(queue: queue, item: item)
         let after = try await server.queueItems(queue: queue)
         XCTAssertFalse(after.contains { $0.id == item })

@@ -35,6 +35,7 @@ struct SettingsView: View {
                 }
                 Button("Sign out", role: .destructive) { confirmSignOut = true }
             }
+            .listRowBackground(theme.surface)
 
             Section {
                 Picker("Default quality", selection: $prefs.defaultPreset) {
@@ -52,6 +53,8 @@ struct SettingsView: View {
             } footer: {
                 Text("Converting needs Plex Pass on your Plex account. Plex converts one download at a time, using the server's hardware encoder when it has one.")
             }
+
+            .listRowBackground(theme.surface)
 
             Section {
                 Picker("Player", selection: $prefs.engine) {
@@ -73,6 +76,8 @@ struct SettingsView: View {
             } footer: {
                 Text("Automatic uses the built-in player (picture in picture, AirPlay, longer battery) when it can play a file with hardware decoding, and mpv for everything else. \"Prefer the built-in player\" asks Plex to repackage MKV files as MP4 without re-encoding.")
             }
+
+            .listRowBackground(theme.surface)
 
             Section("Appearance") {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -98,6 +103,8 @@ struct SettingsView: View {
                 if !prefs.accentHex.isEmpty { Button("Use the theme's accent") { prefs.accentHex = "" } }
             }
 
+            .listRowBackground(theme.surface)
+
             Section {
                 Toggle("Keep a debug log", isOn: $prefs.debugLog)
                 ShareLink(item: Log.shared.export()) { Label("Share the log", systemImage: "square.and.arrow.up") }
@@ -108,12 +115,16 @@ struct SettingsView: View {
                 Text("The log stays on this device unless you share it. It never contains your Plex sign-in.")
             }
 
+            .listRowBackground(theme.surface)
+
             Section("About") {
                 LabeledContent("Version", value: Device.appVersion)
                 Link("Siphon on GitHub", destination: URL(string: "https://github.com/au12/Siphon")!)
                 Text("Siphon is free and open source (MIT). It plays with mpv (LGPL) through MPVKit. Not affiliated with Plex, Inc.")
                     .font(.caption).foregroundStyle(theme.text3)
             }
+
+            .listRowBackground(theme.surface)
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)

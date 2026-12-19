@@ -34,12 +34,20 @@ Read this before changing anything. `docs/development.md` has the build commands
 - **Reorder by dragging** (download queue), never Move up/down buttons.
 - **Storage**: downloads live in Application Support (Apple, excluded from iCloud backup) and app-specific external storage (Android). The offline library is JSON written atomically; the chunk manifest is the source of truth for partial files.
 
+## Testing without devices
+
+- `screens.yml` (by hand) runs the iPhone and iPad apps in the simulator against `mock/server.py`, queues a download in each quality (`-demoQueue YES`), and pushes screenshots plus the app's debug log to the `app-screens` branch. Read the log there: it is the end-to-end check of sign-in, conversions, transfers and the playback check. Clone that branch to read it (`git clone --branch app-screens --depth 1`).
+- Demo mode is only on when the environment has `SIPHON_DEMO=<mock url>`; it signs in to the mock by itself. Launch arguments `-screen downloads|settings` pick the first screen.
+- Both core suites start the mock server themselves; the Gradle test task declares `spec/` as an input, or Gradle would skip the tests after a spec change.
+
 ## Things to avoid
 
 - Don't add a dependency without a measured reason. Current: MPVKit (LGPL) on Apple; libmpv (`dev.jdtech.mpv:libmpv`, GPL-3.0 build), Media3, OkHttp, kotlinx.serialization, Coil on Android.
 - Don't call Plex endpoints from views. Views talk to the app model; the model talks to `PlexClient`.
 - Don't mark anything Ready outside the verifier.
 - Nothing personal in fixtures or screenshots: the mock server's titles are made up.
+- iOS-only SwiftUI modifiers go in a `View` extension with `#if os(iOS)` inside (see `inlineTitle()`); a generic closure is still type-checked on macOS and breaks the Mac build.
+- Android libmpv stays on 1.0.0 until the build moves to compile SDK 37 (1.1.0 requires it). 1.0.0's observer has no end-file reason: with `keep-open`, an END_FILE event means an error.
 
 ## Releases
 

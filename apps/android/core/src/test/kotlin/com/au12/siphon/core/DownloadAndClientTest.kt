@@ -165,7 +165,7 @@ class MockServerTest {
         assertEquals(206, probe.code)
         val totalBytes = ContentRange.parse(probe.header("Content-Range"))!!.total!!
         val (head, _) = http.send("GET", server.queueMediaUrl(queue, item), token, mapOf("Range" to "bytes=0-399"))
-        assertTrue(ContainerSignature.matches(head, "mp4"))
+        assertTrue(ContainerSignature.matches(head, plan.container ?: "mkv"))
         assertTrue(totalBytes > 400)
         server.removeQueueItem(queue, item)
         assertFalse(server.queueItems(queue).any { it.id == item })

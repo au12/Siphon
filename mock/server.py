@@ -465,7 +465,11 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("X-Plex-Client-Profile-Extra") is None and q.get("directPlay", ["1"])[0] == "0":
                 return self.send_status(400)
             iid = STATE.new_id()
-            queue[iid] = {"id": iid, "key": key, "added": time.time(), "deleted": False,
+            extra = self.headers.get("X-Plex-Client-Profile-Extra") or ""
+            wanted = re.search(r"container=(\w+)", extra)
+            # Serve a real file in the container the client asked for (MKV for conversions, MP4 for remuxes).
+            media_file = "fhd.mkv" if wanted and wanted.group(1) == "mkv" else "hd.mp4"
+            queue[iid] = {"id": iid, "key": key, "added": time.time(), "deleted": False, "file": media_file,
                           "params": {k: v[0] for k, v in q.items() if k != "X-Plex-Token"},
                           "profileExtra": self.headers.get("X-Plex-Client-Profile-Extra")}
             return self.send_json(self.mc(size=1, AddedQueueItems=[{"id": iid, "key": key}]))
@@ -496,7 +500,8 @@ class Handler(BaseHTTPRequestHandler):
             status, _ = self.progress(int(m.group(1)), item)
             if status != "available":
                 return self.send_status(503, {"Retry-After": "2"})
-            return self.send_file(os.path.join(MEDIA, "hd.mp4"), "video/mp4")
+            name = item.get("file", "hd.mp4")
+            return self.send_file(os.path.join(MEDIA, name), "video/x-matroska" if name.endswith(".mkv") else "video/mp4")
         return self.send_status(404)
 
     # --- download queue simulation
@@ -515,7 +520,7 @@ class Handler(BaseHTTPRequestHandler):
     def queue_item(self, qid, item):
         status, pct = self.progress(qid, item)
         out = {"id": item["id"], "queueId": qid, "key": item["key"], "status": status}
-        size = os.path.getsize(os.path.join(MEDIA, "hd.mp4"))
+        size = os.path.getsize(os.path.join(MEDIA, item.get("file", "hd.mp4")))
         if status == "processing":
             out["TranscodeSession"] = {"key": f"mock-{item['id']}", "progress": round(pct, 1), "speed": 6.4,
                                        "size": int(size * pct / 100), "transcodeHwRequested": True,
