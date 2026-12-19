@@ -32,6 +32,7 @@ Read this before changing anything. `docs/development.md` has the build commands
 - **Bundle ID** `com.au12.siphon` on every platform; iOS and Mac are one universal purchase. Minimum iOS/iPadOS 18, macOS 15, Android 10 (API 29).
 - **No Liquid Glass.** Built with Xcode 26 and `UIDesignRequiresCompatibility = YES`; the chrome is our own flat Forest theme.
 - **Reorder by dragging** (download queue), never Move up/down buttons.
+- **Transfers (Apple).** While the app is open, chunks use an ordinary URLSession; going to the background cancels those and re-queues the missing chunks on the background session (`TransferService.session`). The background daemon refuses unsigned builds and adds delay, which the first simulator run showed. Every retry waits in the app too, never only through `earliestBeginDate`.
 - **Storage**: downloads live in Application Support (Apple, excluded from iCloud backup) and app-specific external storage (Android). The offline library is JSON written atomically; the chunk manifest is the source of truth for partial files.
 
 ## Testing without devices
