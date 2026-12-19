@@ -1,0 +1,570 @@
+#!/usr/bin/env python3
+"""A fake Plex for Siphon's tests, screenshots and local development: plex.tv sign-in and resources plus a
+Plex Media Server with two libraries, artwork, range-capable media and a Downloads queue that "converts".
+
+    python3 mock/server.py [--port 32400] [--convert-seconds 8] [--pin-polls 2]
+
+Every title is made up. With ffmpeg on the PATH it renders real (short) test videos into mock/media/ on first
+start so the apps' playback checks can decode them; without it the files are placeholder bytes with the
+right container signature, which is enough for the protocol tests.
+
+Sign-in: the PIN is authorised after --pin-polls checks. The account token is "mock-token".
+"""
+import argparse, json, os, random, re, shutil, struct, subprocess, threading, time, zlib
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from urllib.parse import urlparse, parse_qs
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+MEDIA = os.path.join(HERE, "media")
+TOKEN = "mock-token"
+MACHINE = "mock-server-1"
+NOW = 1766000000
+
+# ---------------------------------------------------------------------------------------------- media files
+
+FILES = {
+    # name: (ffmpeg args, fallback magic, container, video, audio)
+    "uhd.mkv": (["-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=24", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
+                 "-t", "30", "-c:v", "libx265", "-preset", "ultrafast", "-pix_fmt", "yuv420p10le",
+                 "-x265-params", "log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc",
+                 "-c:a", "ac3", "-ac", "6", "-b:a", "384k"], b"\x1a\x45\xdf\xa3", "mkv"),
+    "fhd.mkv": (["-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=24", "-f", "lavfi", "-i", "sine=frequency=330:sample_rate=48000",
+                 "-t", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-c:a", "aac", "-b:a", "192k"],
+                b"\x1a\x45\xdf\xa3", "mkv"),
+    "hd.mp4": (["-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=24", "-f", "lavfi", "-i", "sine=frequency=550:sample_rate=48000",
+                "-t", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "30", "-c:a", "aac", "-b:a", "128k",
+                "-movflags", "+faststart"], b"\x00\x00\x00\x20ftypisom", "mp4"),
+}
+
+
+def ensure_media():
+    os.makedirs(MEDIA, exist_ok=True)
+    have_ffmpeg = shutil.which("ffmpeg") is not None
+    for name, (args, magic, _container) in FILES.items():
+        path = os.path.join(MEDIA, name)
+        if os.path.exists(path) and os.path.getsize(path) > 0:
+            continue
+        ok = False
+        if have_ffmpeg:
+            ok = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *args, path]).returncode == 0
+        if not ok:
+            rnd = random.Random(name)
+            with open(path, "wb") as f:
+                f.write(magic + bytes(rnd.getrandbits(8) for _ in range(2_000_000)))
+
+
+def probe(name):
+    """(bytes, duration ms) of a media file."""
+    path = os.path.join(MEDIA, name)
+    size = os.path.getsize(path)
+    duration = 30000
+    if shutil.which("ffprobe"):
+        out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
+                             capture_output=True, text=True).stdout.strip()
+        try:
+            duration = int(float(out) * 1000)
+        except ValueError:
+            pass
+    return size, duration
+
+# ---------------------------------------------------------------------------------------------- catalogue
+
+MOVIES = [
+    ("The Quiet Meridian", 2026, "PG-13", "A lighthouse keeper's last season on an island the maps forgot.", "uhd.mkv", (21, 64, 47)),
+    ("Paper Comets", 2024, "PG", "Two siblings build a rocket out of a junkyard and a summer.", "fhd.mkv", (138, 101, 40)),
+    ("Low Tide Radio", 2025, "R", "A pirate DJ broadcasts the last night of a seaside town.", "hd.mp4", (58, 40, 90)),
+    ("Brass Garden", 2023, "PG-13", "An inventor's automatons keep tending a garden after she is gone.", "fhd.mkv", (120, 84, 30)),
+    ("Northbound", 2026, "PG-13", "Night trains, one suitcase and a promise to be home by morning.", "uhd.mkv", (25, 45, 80)),
+    ("Field Notes", 2022, "G", "A year in a meadow, told by the creatures who live in it.", "hd.mp4", (60, 98, 52)),
+    ("The Long Exposure", 2025, "R", "A photographer finds the same stranger in every picture she took.", "fhd.mkv", (90, 30, 34)),
+    ("Static Bloom", 2024, "PG-13", "A radio telescope picks up a song nobody wrote.", "uhd.mkv", (32, 70, 88)),
+]
+
+SHOWS = [
+    ("Harbor Lights", 2025, "TV-14", "A small-town harbor and the people who keep it running.", (24, 58, 72), 2, 6),
+    ("Kitchen Physics", 2024, "TV-PG", "A chef and a physicist settle arguments in the kitchen.", (130, 70, 36), 1, 8),
+]
+
+
+class Catalogue:
+    def __init__(self):
+        self.files = {name: probe(name) for name in FILES}
+        self.items = {}     # ratingKey -> metadata dict
+        self.children = {}  # ratingKey -> [ratingKey]
+        self.sections = {"1": [], "2": []}
+        self.colors = {}
+        self.part_files = {}  # part id -> media file name
+        key = 1000
+        for i, (title, year, rating, summary, fname, color) in enumerate(MOVIES):
+            key += 1
+            rk = str(key)
+            self.items[rk] = self.playable(rk, "movie", title, year, rating, summary, fname, i)
+            self.colors[rk] = color
+            self.sections["1"].append(rk)
+        for s, (title, year, rating, summary, color, seasons, episodes) in enumerate(SHOWS):
+            key += 1
+            show = str(key)
+            self.colors[show] = color
+            self.items[show] = {"ratingKey": show, "key": f"/library/metadata/{show}/children", "type": "show",
+                                "title": title, "year": year, "contentRating": rating, "summary": summary,
+                                "thumb": f"/library/metadata/{show}/thumb/{NOW}", "art": f"/library/metadata/{show}/art/{NOW}",
+                                "leafCount": seasons * episodes, "viewedLeafCount": 2, "childCount": seasons,
+                                "addedAt": NOW - s * 86400, "librarySectionID": 2}
+            self.sections["2"].append(show)
+            self.children[show] = []
+            for sn in range(1, seasons + 1):
+                key += 1
+                season = str(key)
+                self.colors[season] = color
+                self.items[season] = {"ratingKey": season, "key": f"/library/metadata/{season}/children", "type": "season",
+                                      "title": f"Season {sn}", "index": sn, "parentTitle": title, "parentRatingKey": show,
+                                      "thumb": f"/library/metadata/{season}/thumb/{NOW}", "leafCount": episodes,
+                                      "viewedLeafCount": 2 if sn == 1 else 0, "librarySectionID": 2}
+                self.children[show].append(season)
+                self.children[season] = []
+                for en in range(1, episodes + 1):
+                    key += 1
+                    ep = str(key)
+                    fname = ["fhd.mkv", "hd.mp4"][en % 2]
+                    m = self.playable(ep, "episode", f"Chapter {en}", year, rating, f"Episode {en} of season {sn}.", fname, en)
+                    m.update({"index": en, "parentIndex": sn, "parentTitle": f"Season {sn}", "parentRatingKey": season,
+                              "grandparentTitle": title, "grandparentRatingKey": show,
+                              "grandparentThumb": f"/library/metadata/{show}/thumb/{NOW}",
+                              "viewCount": 1 if (sn == 1 and en <= 2) else 0})
+                    self.colors[ep] = color
+                    self.items[ep] = m
+                    self.children[season].append(ep)
+
+    def playable(self, rk, kind, title, year, rating, summary, fname, i):
+        size, duration = self.files[fname]
+        container = FILES[fname][2]
+        hdr = fname == "uhd.mkv"
+        width, height = (1920, 1080) if fname != "hd.mp4" else (1280, 720)
+        vcodec = "hevc" if hdr else "h264"
+        acodec, channels = ("ac3", 6) if hdr else ("aac", 2)
+        kbps = max(1, size * 8 // max(duration, 1))
+        video = {"id": 1, "streamType": 1, "default": True, "codec": vcodec, "bitrate": max(1, kbps - 200),
+                 "bitDepth": 10 if hdr else 8, "width": width, "height": height, "frameRate": 24.0,
+                 "displayTitle": f"{height}p ({vcodec.upper()})"}
+        if hdr:
+            video.update({"colorTrc": "smpte2084", "colorPrimaries": "bt2020", "displayTitle": "1080p HDR10 (HEVC Main 10)"})
+        audio = {"id": 2, "streamType": 2, "selected": True, "default": True, "codec": acodec, "channels": channels,
+                 "bitrate": 384 if hdr else 192, "languageCode": "eng", "displayTitle": "English",
+                 "extendedDisplayTitle": f"English ({acodec.upper()} {'5.1' if channels == 6 else 'Stereo'})"}
+        sub = {"id": 3, "streamType": 3, "codec": "srt", "languageCode": "eng", "displayTitle": "English (SRT External)",
+               "key": f"/library/streams/{rk}3"}
+        self.part_files[int(rk) * 10] = fname
+        part = {"id": int(rk) * 10, "key": f"/library/parts/{int(rk) * 10}/{NOW}/file.{container}", "duration": duration,
+                "file": f"/media/{title}.{container}", "size": size, "container": container, "Stream": [video, audio, sub]}
+        media = {"id": int(rk) * 10 + 1, "duration": duration, "bitrate": kbps, "width": width, "height": height,
+                 "videoCodec": vcodec, "audioCodec": acodec, "audioChannels": channels, "container": container,
+                 "videoResolution": "1080" if height == 1080 else "720", "Part": [part]}
+        return {"ratingKey": rk, "key": f"/library/metadata/{rk}", "guid": f"plex://{kind}/mock{rk}", "type": kind,
+                "title": title, "year": year, "contentRating": rating, "summary": summary, "duration": duration,
+                "thumb": f"/library/metadata/{rk}/thumb/{NOW}", "art": f"/library/metadata/{rk}/art/{NOW}",
+                "addedAt": NOW - i * 3600, "viewOffset": 9000 if i == 1 else None, "viewCount": 0,
+                "audienceRating": round(6.5 + (i % 4) * 0.6, 1), "librarySectionID": 1 if kind == "movie" else 2,
+                "Genre": [{"tag": ["Drama", "Adventure", "Mystery", "Comedy"][i % 4]}],
+                "Director": [{"tag": "A. Placeholder"}], "Role": [{"tag": "Sam Example", "role": "Lead"}],
+                "Marker": [{"type": "credits", "startTimeOffset": max(0, duration - 5000), "endTimeOffset": duration}],
+                "Media": [media]}
+
+
+def poster_png(color, w, h, seed):
+    """A gradient poster with a couple of soft discs: plain zlib PNG, no imaging library."""
+    r0, g0, b0 = color
+    rnd = random.Random(seed)
+    cx, cy, rad = rnd.uniform(0.2, 0.8) * w, rnd.uniform(0.2, 0.6) * h, rnd.uniform(0.25, 0.45) * w
+    rows = []
+    for y in range(h):
+        t = y / max(h - 1, 1)
+        row = bytearray(b"\x00")
+        for x in range(w):
+            k = 1.0 - 0.65 * t
+            d = ((x - cx) ** 2 + (y - cy) ** 2) ** 0.5
+            glow = max(0.0, 1 - d / rad) * 0.55
+            row += bytes((min(255, int(r0 * k + 230 * glow)), min(255, int(g0 * k + 190 * glow)), min(255, int(b0 * k + 110 * glow))))
+        rows.append(bytes(row))
+    raw = b"".join(rows)
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + \
+        chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
+
+# ---------------------------------------------------------------------------------------------- state
+
+
+class State:
+    def __init__(self, convert_seconds, pin_polls):
+        self.lock = threading.Lock()
+        self.convert_seconds = convert_seconds
+        self.pin_polls = pin_polls
+        self.pins = {}
+        self.queues = {}  # queue id -> {item id -> item}
+        self.next_id = 1
+        self.timeline = []   # every /:/timeline, /:/progress and /:/scrobble call, for tests
+        self.posters = {}
+
+    def new_id(self):
+        with self.lock:
+            self.next_id += 1
+            return self.next_id
+
+
+def clean(obj):
+    if isinstance(obj, dict):
+        return {k: clean(v) for k, v in obj.items() if v is not None}
+    if isinstance(obj, list):
+        return [clean(v) for v in obj]
+    return obj
+
+
+CAT = None
+STATE = None
+PORT = 32400
+
+# ---------------------------------------------------------------------------------------------- HTTP
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    server_version = "MockPlex/1.0"
+
+    def log_message(self, fmt, *args):
+        if os.environ.get("MOCK_LOG"):
+            super().log_message(fmt, *args)
+
+    # --- helpers
+    def send_json(self, obj, status=200, headers=None):
+        body = json.dumps(clean(obj)).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def send_status(self, status, headers=None):
+        self.send_response(status)
+        self.send_header("Content-Length", "0")
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+
+    def mc(self, **kw):
+        return {"MediaContainer": {k: v for k, v in kw.items() if v is not None}}
+
+    def token_ok(self, q):
+        return self.headers.get("X-Plex-Token") == TOKEN or q.get("X-Plex-Token", [None])[0] == TOKEN
+
+    def send_file(self, path, content_type):
+        size = os.path.getsize(path)
+        rng = self.headers.get("Range")
+        start, end = 0, size - 1
+        status = 200
+        if rng:
+            m = re.match(r"bytes=(\d*)-(\d*)$", rng.strip())
+            if not m or (m.group(1) == "" and m.group(2) == ""):
+                return self.send_status(416, {"Content-Range": f"bytes */{size}"})
+            if m.group(1) == "":
+                start = max(0, size - int(m.group(2)))
+            else:
+                start = int(m.group(1))
+                if m.group(2):
+                    end = min(int(m.group(2)), size - 1)
+            if start >= size or start > end:
+                return self.send_status(416, {"Content-Range": f"bytes */{size}"})
+            status = 206
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(end - start + 1))
+        if status == 206:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.end_headers()
+        if self.command == "HEAD":
+            return
+        throttle = float(os.environ.get("MOCK_THROTTLE", "0"))  # seconds per MiB, to watch progress in the apps
+        with open(path, "rb") as f:
+            f.seek(start)
+            left = end - start + 1
+            while left > 0:
+                buf = f.read(min(1 << 20, left))
+                if not buf:
+                    break
+                try:
+                    self.wfile.write(buf)
+                except (BrokenPipeError, ConnectionResetError):
+                    return
+                left -= len(buf)
+                if throttle:
+                    time.sleep(throttle)
+
+    # --- routing
+    def do_HEAD(self):
+        self.do_GET()
+
+    def do_DELETE(self):
+        self.route("DELETE")
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        if length:
+            self.rfile.read(length)
+        self.route("POST")
+
+    def do_PUT(self):
+        self.route("PUT")
+
+    def do_GET(self):
+        self.route("GET")
+
+    def route(self, method):
+        u = urlparse(self.path)
+        p, q = u.path.rstrip("/") or "/", parse_qs(u.query)
+
+        # plex.tv ---------------------------------------------------------------------------------------
+        if p == "/api/v2/pins" and method == "POST":
+            pid = STATE.new_id()
+            strong = q.get("strong", ["false"])[0] == "true"
+            code = "".join(random.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(25 if strong else 4))
+            STATE.pins[pid] = {"id": pid, "code": code, "polls": 0}
+            return self.send_json({"id": pid, "code": code, "authToken": None, "expiresIn": 900,
+                                   "clientIdentifier": self.headers.get("X-Plex-Client-Identifier")}, 201)
+        m = re.match(r"^/api/v2/pins/(\d+)$", p)
+        if m:
+            pin = STATE.pins.get(int(m.group(1)))
+            if not pin:
+                return self.send_json({"errors": [{"code": 1020, "message": "Not found"}]}, 404)
+            pin["polls"] += 1
+            token = TOKEN if pin["polls"] > STATE.pin_polls else None
+            return self.send_json({"id": pin["id"], "code": pin["code"], "authToken": token, "expiresIn": 900})
+        if p == "/api/v2/user":
+            if not self.token_ok(q):
+                return self.send_json({"errors": [{"code": 1001, "message": "User could not be authenticated"}]}, 401)
+            return self.send_json({"id": 1, "uuid": "mockuser", "username": "siphon-demo", "title": "Siphon Demo",
+                                   "email": "demo@example.com", "thumb": "", "subscription": {"active": True, "status": "Active",
+                                   "plan": "lifetime"}, "roles": ["plexpass"]})
+        if p == "/api/v2/resources":
+            if not self.token_ok(q):
+                return self.send_json({"errors": [{"code": 1001}]}, 401)
+            host = self.headers.get("Host", f"127.0.0.1:{PORT}").split(":")[0]
+            return self.send_json([{"name": "Mock Server", "product": "Plex Media Server", "productVersion": "1.43.4.10903",
+                                    "platform": "Linux", "clientIdentifier": MACHINE, "provides": "server", "owned": True,
+                                    "accessToken": TOKEN, "httpsRequired": False, "presence": True,
+                                    "connections": [{"protocol": "http", "address": host, "port": PORT,
+                                                     "uri": f"http://{host}:{PORT}", "local": True, "relay": False, "IPv6": False}]}])
+
+        # Plex Media Server ------------------------------------------------------------------------------
+        if p == "/identity":
+            return self.send_json(self.mc(machineIdentifier=MACHINE, version="1.43.4.10903", claimed=True))
+        if not self.token_ok(q):
+            return self.send_status(401)
+        if p == "/":
+            return self.send_json(self.mc(friendlyName="Mock Server", machineIdentifier=MACHINE, version="1.43.4.10903",
+                                          myPlex=True, myPlexSubscription=True, allowSync=True, transcoderVideo=True,
+                                          platform="Linux"))
+        if p == "/:/prefs":
+            return self.send_json(self.mc(Setting=[{"id": "hevcEncodingMode", "value": 2, "type": "int"},
+                                                   {"id": "HardwareAcceleratedCodecs", "value": True, "type": "bool"}]))
+        if p == "/library/sections":
+            return self.send_json(self.mc(size=2, Directory=[
+                {"key": "1", "title": "Movies", "type": "movie", "thumb": "", "art": ""},
+                {"key": "2", "title": "TV Shows", "type": "show", "thumb": "", "art": ""}]))
+        m = re.match(r"^/library/sections/(\d+)/all$", p)
+        if m:
+            keys = CAT.sections.get(m.group(1), [])
+            sort = q.get("sort", ["titleSort"])[0]
+            items = [CAT.items[k] for k in keys]
+            if sort.startswith("addedAt"):
+                items.sort(key=lambda x: x.get("addedAt", 0), reverse=sort.endswith(":desc"))
+            else:
+                items.sort(key=lambda x: x["title"].lower().removeprefix("the "))
+            start = int(self.headers.get("X-Plex-Container-Start") or q.get("X-Plex-Container-Start", ["0"])[0])
+            size = int(self.headers.get("X-Plex-Container-Size") or q.get("X-Plex-Container-Size", ["50"])[0])
+            page = items[start:start + size]
+            return self.send_json(self.mc(size=len(page), totalSize=len(items), offset=start, Metadata=page))
+        m = re.match(r"^/library/metadata/(\d+)$", p)
+        if m and method == "GET":
+            item = CAT.items.get(m.group(1))
+            return self.send_json(self.mc(size=1, allowSync=True, Metadata=[item])) if item else self.send_status(404)
+        m = re.match(r"^/library/metadata/(\d+)/children$", p)
+        if m:
+            kids = [CAT.items[k] for k in CAT.children.get(m.group(1), [])]
+            return self.send_json(self.mc(size=len(kids), Metadata=kids))
+        m = re.match(r"^/library/metadata/(\d+)/(thumb|art)/\d+$", p)
+        if m:
+            return self.send_poster(m.group(1), m.group(2) == "art", 240, 360)
+        if p == "/photo/:/transcode":
+            url = q.get("url", [""])[0]
+            m = re.match(r"^/library/metadata/(\d+)/(thumb|art)", url)
+            if not m:
+                return self.send_status(404)
+            w = min(int(q.get("width", ["240"])[0]), 600)
+            h = min(int(q.get("height", ["360"])[0]), 600)
+            return self.send_poster(m.group(1), m.group(2) == "art", w, h)
+        m = re.match(r"^/library/parts/(\d+)/\d+/file\.\w+$", p)
+        if m:
+            path = self.part_path(int(m.group(1)))
+            return self.send_file(path, "application/octet-stream") if path else self.send_status(404)
+        m = re.match(r"^/library/streams/\d+$", p)
+        if m:
+            body = b"1\n00:00:01,000 --> 00:00:04,000\nHello from the mock server.\n\n"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            return self.wfile.write(body)
+        if p in ("/hubs", "/hubs/home/recentlyAdded", "/hubs/continueWatching"):
+            movies = [CAT.items[k] for k in CAT.sections["1"]]
+            eps = [CAT.items[k] for k in CAT.items if CAT.items[k]["type"] == "episode"]
+            cont = [movies[1], eps[2]]
+            hubs = [{"key": "/hubs/continueWatching", "title": "Continue Watching", "type": "mixed",
+                     "hubIdentifier": "home.continue", "more": False, "size": len(cont), "Metadata": cont},
+                    {"key": "/hubs/home/recentlyAdded", "title": "Recently Added", "type": "movie",
+                     "hubIdentifier": "home.movies.recent", "more": True, "size": 6, "Metadata": movies[:6]}]
+            return self.send_json(self.mc(size=len(hubs), Hub=hubs))
+        if p == "/hubs/search":
+            needle = q.get("query", [""])[0].lower()
+            hits = [m for m in CAT.items.values() if needle and needle in m["title"].lower() and m["type"] in ("movie", "show", "episode")]
+            return self.send_json(self.mc(size=1, Hub=[{"title": "Results", "type": "mixed", "hubIdentifier": "search",
+                                                        "size": len(hits), "Metadata": hits[:20]}]))
+        if p in ("/:/timeline", "/:/progress", "/:/scrobble", "/:/unscrobble"):
+            STATE.timeline.append({"path": p, **{k: v[0] for k, v in q.items() if k != "X-Plex-Token"}})
+            rk = q.get("ratingKey", q.get("key", [""]))[0]
+            item = CAT.items.get(rk)
+            if item is not None:
+                if p == "/:/scrobble":
+                    item["viewCount"] = 1
+                    item["viewOffset"] = None
+                elif p == "/:/unscrobble":
+                    item["viewCount"] = 0
+                elif "time" in q:
+                    item["viewOffset"] = int(q["time"][0])
+            return self.send_json(self.mc(size=0))
+        if p == "/mock/timeline":
+            return self.send_json(STATE.timeline)
+
+        # Downloads queue --------------------------------------------------------------------------------
+        if p == "/downloadQueue" and method == "POST":
+            qid = STATE.new_id()
+            STATE.queues[qid] = {}
+            return self.send_json(self.mc(size=1, DownloadQueue=[{"id": qid, "itemCount": 0, "status": "deciding"}]))
+        m = re.match(r"^/downloadQueue/(\d+)/add$", p)
+        if m and method == "POST":
+            queue = STATE.queues.get(int(m.group(1)))
+            if queue is None:
+                return self.send_status(404)
+            key = q.get("keys", [""])[0]
+            rk = key.rsplit("/", 1)[-1]
+            if rk not in CAT.items:
+                return self.send_status(400)
+            if self.headers.get("X-Plex-Client-Profile-Extra") is None and q.get("directPlay", ["1"])[0] == "0":
+                return self.send_status(400)
+            iid = STATE.new_id()
+            queue[iid] = {"id": iid, "key": key, "added": time.time(), "deleted": False,
+                          "params": {k: v[0] for k, v in q.items() if k != "X-Plex-Token"},
+                          "profileExtra": self.headers.get("X-Plex-Client-Profile-Extra")}
+            return self.send_json(self.mc(size=1, AddedQueueItems=[{"id": iid, "key": key}]))
+        m = re.match(r"^/downloadQueue/(\d+)/items$", p)
+        if m and method == "GET":
+            queue = STATE.queues.get(int(m.group(1)))
+            if queue is None:
+                return self.send_status(404)
+            return self.send_json(self.mc(size=len(queue), DownloadQueueItem=[self.queue_item(int(m.group(1)), i) for i in queue.values()]))
+        m = re.match(r"^/downloadQueue/(\d+)/items/(\d+)$", p)
+        if m and method == "DELETE":
+            queue = STATE.queues.get(int(m.group(1)), {})
+            if queue.pop(int(m.group(2)), None) is None:
+                return self.send_status(404)
+            return self.send_status(200)
+        m = re.match(r"^/downloadQueue/(\d+)/items/(\d+)/restart$", p)
+        if m and method == "POST":
+            item = STATE.queues.get(int(m.group(1)), {}).get(int(m.group(2)))
+            if not item:
+                return self.send_status(404)
+            item["added"] = time.time()
+            return self.send_status(200)
+        m = re.match(r"^/downloadQueue/(\d+)/item/(\d+)/media$", p)
+        if m:
+            item = STATE.queues.get(int(m.group(1)), {}).get(int(m.group(2)))
+            if not item:
+                return self.send_status(404)
+            status, _ = self.progress(int(m.group(1)), item)
+            if status != "available":
+                return self.send_status(503, {"Retry-After": "2"})
+            return self.send_file(os.path.join(MEDIA, "hd.mp4"), "video/mp4")
+        return self.send_status(404)
+
+    # --- download queue simulation
+    def progress(self, qid, item):
+        """Items convert one after another, like Plex does."""
+        queue = STATE.queues[qid]
+        ahead = [i for i in queue.values() if i["added"] < item["added"] or (i["added"] == item["added"] and i["id"] < item["id"])]
+        start = item["added"] + 0.5 + len(ahead) * STATE.convert_seconds
+        elapsed = time.time() - start
+        if elapsed < 0:
+            return ("deciding" if time.time() - item["added"] < 0.5 else "waiting"), 0.0
+        if elapsed < STATE.convert_seconds:
+            return "processing", min(99.0, 100.0 * elapsed / STATE.convert_seconds)
+        return "available", 100.0
+
+    def queue_item(self, qid, item):
+        status, pct = self.progress(qid, item)
+        out = {"id": item["id"], "queueId": qid, "key": item["key"], "status": status}
+        size = os.path.getsize(os.path.join(MEDIA, "hd.mp4"))
+        if status == "processing":
+            out["TranscodeSession"] = {"key": f"mock-{item['id']}", "progress": round(pct, 1), "speed": 6.4,
+                                       "size": int(size * pct / 100), "transcodeHwRequested": True,
+                                       "transcodeHwFullPipeline": True, "videoDecision": "transcode"}
+        if status == "available":
+            out["fileSize"] = size
+        return out
+
+    def part_path(self, part_id):
+        fname = CAT.part_files.get(part_id)
+        return os.path.join(MEDIA, fname) if fname else None
+
+    def send_poster(self, rk, wide, w, h):
+        if wide:
+            w, h = max(w, h), min(w, h)
+        key = (rk, w, h)
+        data = STATE.posters.get(key)
+        if data is None:
+            data = poster_png(CAT.colors.get(rk, (40, 60, 50)), w, h, rk)
+            STATE.posters[key] = data
+        self.send_response(200)
+        self.send_header("Content-Type", "image/png")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "max-age=86400")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
+
+
+def main():
+    global CAT, STATE, PORT
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=32400)
+    ap.add_argument("--host", default="0.0.0.0")
+    ap.add_argument("--convert-seconds", type=float, default=8.0)
+    ap.add_argument("--pin-polls", type=int, default=2)
+    a = ap.parse_args()
+    PORT = a.port
+    ensure_media()
+    CAT = Catalogue()
+    STATE = State(a.convert_seconds, a.pin_polls)
+    srv = ThreadingHTTPServer((a.host, a.port), Handler)
+    srv.daemon_threads = True
+    print(f"mock plex on http://{a.host}:{a.port} (token {TOKEN})", flush=True)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

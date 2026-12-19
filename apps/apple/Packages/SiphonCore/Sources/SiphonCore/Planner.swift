@@ -32,6 +32,16 @@ public struct DownloadPlan: Codable, Hashable, Sendable {
     public var warning: Bool
 
     public var needsServer: Bool { kind == .remux || kind == .convert }
+
+    public init(kind: Kind, container: String? = nil, videoCodec: String? = nil, width: Int? = nil, height: Int? = nil,
+                videoKbps: Int? = nil, hdr: Bool? = nil, audioCodec: String? = nil, audioChannels: Int? = nil,
+                audioKbps: Int? = nil, audioCopy: Bool? = nil, bytes: Int64, exact: Bool, engine: String?,
+                reasons: [String], warning: Bool) {
+        self.kind = kind; self.container = container; self.videoCodec = videoCodec; self.width = width; self.height = height
+        self.videoKbps = videoKbps; self.hdr = hdr; self.audioCodec = audioCodec; self.audioChannels = audioChannels
+        self.audioKbps = audioKbps; self.audioCopy = audioCopy; self.bytes = bytes; self.exact = exact; self.engine = engine
+        self.reasons = reasons; self.warning = warning
+    }
 }
 
 public enum Compatibility {

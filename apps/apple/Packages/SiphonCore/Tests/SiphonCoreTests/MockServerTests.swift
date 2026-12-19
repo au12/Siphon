@@ -1,0 +1,147 @@
+import XCTest
+@testable import SiphonCore
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+/// Runs the client against mock/server.py: sign-in, browsing, a conversion through the Downloads queue, and
+/// watch-state sync. Skipped when python3 isn't available or SIPHON_MOCK=0.
+final class MockServerTests: XCTestCase {
+    static var process: Process?
+    static var port = 0
+
+    override class func setUp() {
+        super.setUp()
+        guard ProcessInfo.processInfo.environment["SIPHON_MOCK"] != "0" else { return }
+        let script = specURL("presets.json").deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("mock/server.py")
+        port = Int.random(in: 41000...48000)
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        p.arguments = ["python3", script.path, "--port", String(port), "--host", "127.0.0.1", "--convert-seconds", "1", "--pin-polls", "1"]
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        do { try p.run() } catch { return }
+        process = p
+        let deadline = Date().addingTimeInterval(180)
+        while Date() < deadline {
+            if let data = try? Data(contentsOf: URL(string: "http://127.0.0.1:\(port)/identity")!), !data.isEmpty { return }
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+    }
+
+    override class func tearDown() {
+        process?.terminate()
+        process = nil
+        super.tearDown()
+    }
+
+    var base: URL { URL(string: "http://127.0.0.1:\(Self.port)")! }
+    lazy var http = PlexHTTP(client: ClientInfo(version: "0.1.0", identifier: "test-client", platform: "Linux",
+                                                platformVersion: "1", device: "Test", deviceName: "Tests"))
+
+    override func setUpWithError() throws {
+        try XCTSkipIf(Self.process == nil, "mock server not running")
+    }
+
+    func testSignInAndBrowse() async throws {
+        let tv = PlexTV(http: http, base: base, clientsBase: base)
+        let pin = try await tv.createPin(strong: true)
+        XCTAssertEqual(pin.code.count, 25)
+        XCTAssertTrue(tv.authURL(pin: pin, forward: "siphon://auth").absoluteString.contains("forwardUrl=siphon%3A%2F%2Fauth"))
+        let token = try await tv.waitForToken(pin, every: 0.1, timeout: 10)
+        XCTAssertEqual(token, "mock-token")
+        let account = try await tv.account(token: token)
+        XCTAssertTrue(account.hasPlexPass)
+        let servers = try await tv.servers(token: token)
+        XCTAssertEqual(servers.count, 1)
+        let url = await ConnectionPicker.pick(servers[0], http: http)
+        XCTAssertEqual(url?.port, Self.port)
+        let server = PlexServerClient(base: try XCTUnwrap(url), token: token, http: http)
+        let info = try await server.info()
+        XCTAssertEqual(info.myPlexSubscription, true)
+        XCTAssertEqual(info.allowSync, true)
+        let hevc = await server.hevcEncoding()
+        XCTAssertEqual(hevc, true)
+        let sections = try await server.sections()
+        XCTAssertEqual(sections.map(\.title), ["Movies", "TV Shows"])
+        let page = try await server.items(section: "1", start: 2, size: 3)
+        XCTAssertEqual(page.total, 8)
+        XCTAssertEqual(page.items.count, 3)
+        let hubs = try await server.hubs()
+        XCTAssertEqual(hubs.first?.title, "Continue Watching")
+        let shows = try await server.items(section: "2", start: 0, size: 50).items
+        let seasons = try await server.children(shows[0].ratingKey)
+        let episodes = try await server.children(seasons[0].ratingKey)
+        XCTAssertEqual(episodes.first?.episodeLabel, "S1 E1")
+        let found = try await server.search("comet")
+        XCTAssertEqual(found.first?.title, "Paper Comets")
+    }
+
+    func testConversionThroughDownloadsQueue() async throws {
+        let server = PlexServerClient(base: base, token: "mock-token", http: http)
+        let movies = try await server.items(section: "1", start: 0, size: 50).items
+        let meta = try await server.metadata(try XCTUnwrap(movies.first { $0.title == "The Quiet Meridian" }).ratingKey)
+        let source = try XCTUnwrap(meta.sourceMedia(mediaIndex: 0))
+        XCTAssertEqual(source.video?.hdr, .hdr10)
+        let devices = try JSONDecoder().decode([String: DeviceCaps].self, from: Data(contentsOf: specURL("devices.json")))
+        let plan = try XCTUnwrap(Planner.plan(source, presetId: "720", caps: devices["iphone-11"]!, server: ServerCaps(canConvert: true, hevcEncoding: true), policy: PlaybackPolicy()))
+        XCTAssertEqual(plan.kind, .convert)
+
+        let queue = try await server.createDownloadQueue()
+        let item = try await server.addToQueue(queue: queue, plan: plan, ratingKey: meta.ratingKey, mediaIndex: 0, partIndex: nil,
+                                               location: "lan", session: "test-session")
+        var status = PlexQueueItem.Status.unknown
+        var sawProgress = false
+        for _ in 0..<60 where status != .available {
+            let items = try await server.queueItems(queue: queue)
+            let mine = try XCTUnwrap(items.first { $0.id == item })
+            status = mine.status
+            if mine.status == .processing { sawProgress = sawProgress || mine.progress != nil; XCTAssertEqual(mine.hardware, true) }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        XCTAssertEqual(status, .available)
+        XCTAssertTrue(sawProgress)
+
+        // Probe the size with a one-byte range, then fetch the file in chunks and check the signature.
+        let mediaURL = server.queueMediaURL(queue: queue, item: item)
+        let (_, probe) = try await http.send("GET", mediaURL, token: "mock-token", headers: ["Range": "bytes=0-0"])
+        XCTAssertEqual(probe.statusCode, 206)
+        let total = try XCTUnwrap(ContentRange(probe.value(forHTTPHeaderField: "Content-Range"))?.total)
+        var file = Data()
+        for r in Chunking.ranges(total: total, chunk: 1 << 20) {
+            let (data, resp) = try await http.send("GET", mediaURL, token: "mock-token", headers: ["Range": r.header])
+            XCTAssertEqual(ContentRange(resp.value(forHTTPHeaderField: "Content-Range"))?.start, r.start)
+            XCTAssertEqual(Int64(data.count), r.length)
+            file.append(data)
+        }
+        XCTAssertEqual(Int64(file.count), total)
+        XCTAssertTrue(ContainerSignature.matches(file, container: "mp4"))
+        try await server.removeQueueItem(queue: queue, item: item)
+        let after = try await server.queueItems(queue: queue)
+        XCTAssertFalse(after.contains { $0.id == item })
+    }
+
+    func testOriginalDownloadRangesAndWatchState() async throws {
+        let server = PlexServerClient(base: base, token: "mock-token", http: http)
+        let movies = try await server.items(section: "1", start: 0, size: 50).items
+        let meta = try await server.metadata(movies[0].ratingKey)
+        let part = try XCTUnwrap(meta.media.first?.parts.first)
+        let (head, resp) = try await http.send("GET", server.partURL(try XCTUnwrap(part.key)), token: "mock-token", headers: ["Range": "bytes=0-1023"])
+        XCTAssertEqual(resp.statusCode, 206)
+        XCTAssertEqual(ContentRange(resp.value(forHTTPHeaderField: "Content-Range"))?.total, part.size)
+        XCTAssertTrue(ContainerSignature.matches(head, container: meta.sourceMedia(mediaIndex: 0)!.container))
+
+        try await server.setProgress(ratingKey: meta.ratingKey, timeMs: 12_000)
+        try await server.scrobble(ratingKey: meta.ratingKey)
+        let log = try JSONSerialization.jsonObject(with: try await http.send("GET", PlexHTTP.url(base, "/mock/timeline"), token: "mock-token").0) as? [[String: String]]
+        XCTAssertTrue(log?.contains { $0["path"] == "/:/progress" && $0["time"] == "12000" && $0["key"] == meta.ratingKey } ?? false)
+        let fresh = try await server.metadata(meta.ratingKey)
+        XCTAssertTrue(fresh.isWatched)
+        do {
+            _ = try await PlexServerClient(base: base, token: "wrong", http: http).sections()
+            XCTFail("expected unauthorized")
+        } catch let e as PlexError {
+            XCTAssertEqual(e, .unauthorized)
+        }
+    }
+}
