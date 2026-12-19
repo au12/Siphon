@@ -62,6 +62,7 @@ final class Session {
 
     let http = PlexHTTP(client: Device.clientInfo)
     private(set) var token: String?
+    private var lastRefresh: Date?
     private var clients: [String: (client: PlexServerClient, at: Date)] = [:]
     private var connecting: [String: Task<PlexServerClient?, Never>] = [:]
 
@@ -105,6 +106,7 @@ final class Session {
         let a = try await tv.account(token: token)
         TokenStore.save(token)
         self.token = token
+        lastRefresh = nil
         account = a
         save()
         phase = .signedIn
@@ -126,6 +128,9 @@ final class Session {
     /// Refreshes the account and server list, then connects to the chosen server. Quietly stays offline without a network.
     func refresh() async {
         guard let token else { return }
+        // Launch and the app becoming active both ask; one refresh is enough.
+        if let last = lastRefresh, Date().timeIntervalSince(last) < 5 { return }
+        lastRefresh = Date()
         do {
             async let a = tv.account(token: token)
             async let s = tv.servers(token: token)

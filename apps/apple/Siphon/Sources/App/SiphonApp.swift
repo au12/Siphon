@@ -51,6 +51,7 @@ enum Demo {
 
     /// Queues a few downloads with different qualities so the Downloads screen has something in every state.
     @MainActor static func queueSamples(_ app: AppModel) async {
+        for _ in 0..<40 where app.session.client == nil { try? await Task.sleep(nanoseconds: 500_000_000) }
         guard let client = app.session.client, let server = app.session.server,
               let movies = try? await client.items(section: "1", start: 0, size: 20).items else {
             Log.error("Demo: no connection to queue samples")
