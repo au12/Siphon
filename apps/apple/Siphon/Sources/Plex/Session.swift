@@ -65,7 +65,10 @@ final class Session {
     private var clients: [String: (client: PlexServerClient, at: Date)] = [:]
     private var connecting: [String: Task<PlexServerClient?, Never>] = [:]
 
-    var tv: PlexTV { PlexTV(http: http) }
+    var tv: PlexTV {
+        if let demo = Demo.server { return PlexTV(http: http, base: demo, clientsBase: demo) }
+        return PlexTV(http: http)
+    }
     var server: PlexServer? { servers.first { $0.id == serverId } ?? servers.first }
     var isOnline: Bool { link == .online }
     /// Owners may always download; shared users need the owner to allow downloads.
@@ -76,6 +79,11 @@ final class Session {
 
     func start() async {
         token = TokenStore.load()
+        if token == nil, Demo.server != nil {
+            // Screenshots and end-to-end runs against mock/server.py sign in by themselves.
+            try? await complete(token: "mock-token")
+            return
+        }
         guard token != nil else { phase = .signedOut; return }
         let d = UserDefaults.standard
         if let data = d.data(forKey: "account"), let a = try? JSONDecoder().decode(PlexAccount.self, from: data) { account = a }

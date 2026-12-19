@@ -82,6 +82,7 @@ struct PhoneTabs: View {
         .onAppear {
             // Open on Downloads when there's no connection: that's what can be watched.
             if case .offline = session.link, !downloads.ready.isEmpty { tab = 1 }
+            switch Demo.screen { case "downloads": tab = 1; case "settings": tab = 2; default: break }
         }
     }
 }
@@ -90,7 +91,9 @@ struct SplitNav: View {
     @Environment(Session.self) private var session
     @Environment(DownloadManager.self) private var downloads
     @Environment(\.theme) private var theme
-    @State private var selection: NavItem? = .home
+    @State private var selection: NavItem? = {
+        switch Demo.screen { case "downloads": return .downloads; case "settings": return .settings; default: return .home }
+    }()
 
     var body: some View {
         NavigationSplitView {

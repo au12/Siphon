@@ -130,6 +130,13 @@ final class DownloadManager {
         failures = failures.filter { !$0.key.hasPrefix(id + "|") }
         verifyAttempts[id] = nil
         requeues = requeues.filter { !$0.key.hasPrefix(id) }
+        if let r = record(id), r.plan.needsServer, !r.parts.allSatisfy(\.isComplete) {
+            // A conversion that failed on the server is asked for again from scratch.
+            Task { await cleanupServer(r) }
+            update(id) { rec in
+                for i in rec.parts.indices where !rec.parts[i].isComplete && rec.parts[i].total == nil { rec.parts[i].queueItem = nil }
+            }
+        }
         update(id) { r in
             r.error = nil
             r.state = r.parts.allSatisfy(\.isComplete) ? .verifying : .queued
@@ -546,7 +553,11 @@ final class DownloadManager {
             }
         case .disk(let message):
             fail(r.id, "Couldn't save the download: \(message)")
-        case .network(let why), .mismatch(let why):
+        case .network(let why):
+            // The connection may have changed (left home): pick a fresh one for the retry.
+            session.forget(serverId: r.serverId)
+            retryChunk(tag, r, why)
+        case .mismatch(let why):
             retryChunk(tag, r, why)
         case .http(let code):
             retryChunk(tag, r, "the server answered \(code)")

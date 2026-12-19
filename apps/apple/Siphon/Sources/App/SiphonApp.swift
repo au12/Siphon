@@ -27,9 +27,11 @@ final class AppModel {
         guard !started else { return }
         started = true
         URLCache.shared = URLCache(memoryCapacity: 16 << 20, diskCapacity: 100 << 20)
+        if Demo.server != nil { Log.shared.enabled = true }
         await session.start()
         await downloads.start()
         Log.info("Siphon \(Device.appVersion) started on \(Device.platform) \(Device.osVersion)")
+        if Demo.queue { await Demo.queueSamples(self) }
     }
 
     func show(_ message: String) {
@@ -37,6 +39,29 @@ final class AppModel {
         Task {
             try? await Task.sleep(nanoseconds: 2_600_000_000)
             if toast == message { toast = nil }
+        }
+    }
+}
+
+/// Hooks for screenshots and end-to-end runs against mock/server.py, used only when SIPHON_DEMO is set.
+enum Demo {
+    static var server: URL? { ProcessInfo.processInfo.environment["SIPHON_DEMO"].flatMap(URL.init(string:)) }
+    static var screen: String? { UserDefaults.standard.string(forKey: "screen") }
+    static var queue: Bool { server != nil && UserDefaults.standard.bool(forKey: "demoQueue") }
+
+    /// Queues a few downloads with different qualities so the Downloads screen has something in every state.
+    @MainActor static func queueSamples(_ app: AppModel) async {
+        guard let client = app.session.client, let server = app.session.server,
+              let movies = try? await client.items(section: "1", start: 0, size: 20).items else {
+            Log.error("Demo: no connection to queue samples")
+            return
+        }
+        let caps = DeviceProfile.current()
+        for (title, preset) in [("Field Notes", "original"), ("Low Tide Radio", "original"), ("The Quiet Meridian", "720"), ("Northbound", "1080"), ("Paper Comets", "480")] {
+            guard let m = movies.first(where: { $0.title == title }), let full = try? await client.metadata(m.ratingKey),
+                  let source = full.sourceMedia(mediaIndex: full.bestMediaIndex) else { continue }
+            let plan = Planner.plan(source, presetId: preset, caps: caps, server: app.session.serverCaps, policy: app.prefs.policy)
+            if let plan { await app.downloads.add(item: full, presetId: preset, plan: plan, source: source, mediaIndex: full.bestMediaIndex, server: server) }
         }
     }
 }

@@ -171,6 +171,13 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
     fun retry(id: String) {
         verifyAttempts.remove(id)
         requeues.keys.removeAll { it.startsWith(id) }
+        record(id)?.let { r ->
+            if (r.needsServer && !r.parts.all { it.isComplete }) {
+                // A conversion that failed on the server is asked for again from scratch.
+                scope.launch { cleanupServer(r) }
+                update(id) { rec -> rec.copy(parts = rec.parts.map { if (!it.isComplete && it.total == null) it.copy(queueItem = null) else it }) }
+            }
+        }
         update(id) { r -> r.copy(error = null, state = if (r.parts.all { it.isComplete }) DownloadState.VERIFYING else DownloadState.QUEUED) }
         ensureService()
         pump()
@@ -415,6 +422,8 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
                 }
             } catch (e: IOException) {
                 inFlightBytes.remove(key)
+                // The connection may have changed (left home): pick a fresh one for the retry.
+                record(id)?.let { session.forget(it.serverId) }
                 attempt = retryOrFail(id, chunk, attempt, e.message ?: "network error")
             } catch (e: PlexException) {
                 inFlightBytes.remove(key)

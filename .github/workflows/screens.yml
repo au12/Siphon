@@ -1,0 +1,90 @@
+name: App screenshots
+
+# Started by hand. Runs the iPhone and iPad apps in the simulator against mock/server.py, takes the README
+# screenshots, saves each app's debug log (an end-to-end check of sign-in, conversions, downloads and the
+# playback check), and pushes everything to the app-screens branch, because a chat can't download artifacts.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apple:
+    name: iPhone and iPad
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Xcode 26
+        run: bash apps/apple/scripts/select-xcode.sh
+
+      - name: Tools
+        run: brew install xcodegen ffmpeg
+
+      - name: Mock Plex server
+        run: |
+          MOCK_THROTTLE=0.6 nohup python3 mock/server.py --port 32400 --host 127.0.0.1 --convert-seconds 30 > "$RUNNER_TEMP/mock.log" 2>&1 &
+          for i in $(seq 1 120); do curl -sf http://127.0.0.1:32400/identity >/dev/null && break; sleep 1; done
+          curl -sf http://127.0.0.1:32400/identity
+          ls -la mock/media
+
+      - name: Build for the simulator
+        working-directory: apps/apple
+        run: |
+          set -o pipefail
+          xcodegen generate
+          xcodebuild -project Siphon.xcodeproj -scheme Siphon -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build \
+            2>&1 | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build.log
+
+      - name: Screenshots and logs
+        run: |
+          set -u
+          app=apps/apple/build/Build/Products/Debug-iphonesimulator/Siphon.app
+          out="$RUNNER_TEMP/out"; mkdir -p "$out"
+          devices=$(xcrun simctl list devices available -j)
+          pick() { echo "$devices" | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; c=[x for r,l in sorted(d.items()) if 'iOS' in r for x in l if '$1' in x['name']]; print(c[-1]['udid'] if c else '')"; }
+          shoot() { # device name-prefix launch-args...
+            dev=$1; name=$2; shift 2
+            SIMCTL_CHILD_SIPHON_DEMO=http://127.0.0.1:32400 xcrun simctl launch --terminate-running-process "$dev" com.au12.siphon "$@" > /dev/null
+          }
+          for kind in iphone ipad; do
+            if [ $kind = iphone ]; then dev=$(pick "iPhone 17 Pro"); [ -n "$dev" ] || dev=$(pick "iPhone 16 Pro"); [ -n "$dev" ] || dev=$(pick "iPhone"); prefix=mobile
+            else dev=$(pick "iPad Pro 13"); [ -n "$dev" ] || dev=$(pick "iPad Pro"); [ -n "$dev" ] || dev=$(pick "iPad"); prefix=desktop; fi
+            echo "$kind: $dev"
+            [ -n "$dev" ] || continue
+            xcrun simctl boot "$dev" || true
+            xcrun simctl bootstatus "$dev" -b > /dev/null
+            xcrun simctl status_bar "$dev" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 || true
+            xcrun simctl install "$dev" "$app"
+            shoot "$dev" home -screen home; sleep 14
+            xcrun simctl io "$dev" screenshot "$out/$prefix-home.png"
+            shoot "$dev" downloads -screen downloads -demoQueue YES; sleep 26
+            xcrun simctl io "$dev" screenshot "$out/$prefix-downloads.png"
+            sleep 70
+            xcrun simctl io "$dev" screenshot "$out/$prefix-downloads-later.png"
+            shoot "$dev" settings -screen settings; sleep 8
+            xcrun simctl io "$dev" screenshot "$out/$prefix-settings.png"
+            data=$(xcrun simctl get_app_container "$dev" com.au12.siphon data)
+            cp "$data/Library/Application Support/Logs/siphon-log.txt" "$out/$kind-log.txt" 2>/dev/null || echo "no log" > "$out/$kind-log.txt"
+            ls -laR "$data/Library/Application Support/Siphon/Downloads" > "$out/$kind-downloads.txt" 2>&1 || true
+            xcrun simctl terminate "$dev" com.au12.siphon || true
+            xcrun simctl shutdown "$dev" || true
+          done
+          cp "$RUNNER_TEMP/mock.log" "$out/mock.log"
+          ls -la "$out"
+
+      - name: Push to the app-screens branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          out="$RUNNER_TEMP/out"
+          cd "$RUNNER_TEMP" && rm -rf screens && mkdir screens && cd screens
+          git init -q -b app-screens
+          cp "$out"/* .
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" add -A
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "Screenshots and logs from run ${{ github.run_id }}"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" app-screens

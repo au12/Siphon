@@ -56,7 +56,7 @@ class Session(private val context: Context, private val prefs: Prefs) {
     val tv get() = PlexTv(http)
     private var token: String? = null
     private val json = Json { ignoreUnknownKeys = true }
-    private val clients = HashMap<String, Pair<PlexServerClient, Long>>()
+    private val clients = java.util.concurrent.ConcurrentHashMap<String, Pair<PlexServerClient, Long>>()
     private val connecting = HashMap<String, CompletableDeferred<PlexServerClient?>>()
     private val mutex = Mutex()
 
@@ -154,6 +154,8 @@ class Session(private val context: Context, private val prefs: Prefs) {
         waiter.complete(result)
         return result
     }
+
+    fun forget(serverId: String) { clients.remove(serverId) }
 
     /** "lan" when the connection is on the home network (also plex.direct names that carry a private address). */
     fun location(client: PlexServerClient): String {
