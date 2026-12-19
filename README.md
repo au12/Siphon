@@ -24,12 +24,12 @@ More in [docs/features.md](docs/features.md).
 
 ## Screenshots
 
-| iPhone | iPad |
-|---|---|
-| <img src="docs/screenshots/mobile-home.jpg" width="260"> | <img src="docs/screenshots/desktop-home.jpg" width="420"> |
-| <img src="docs/screenshots/mobile-downloads.jpg" width="260"> | <img src="docs/screenshots/desktop-downloads.jpg" width="420"> |
+| iPhone | Android | iPad |
+|---|---|---|
+| <img src="docs/screenshots/mobile-home.jpg" width="220"> | <img src="docs/screenshots/android-home.jpg" width="220"> | <img src="docs/screenshots/desktop-home.jpg" width="360"> |
+| <img src="docs/screenshots/mobile-downloads.jpg" width="220"> | <img src="docs/screenshots/android-downloads.jpg" width="220"> | <img src="docs/screenshots/desktop-downloads.jpg" width="360"> |
 
-The screenshots come from the iPhone and iPad simulators against the [mock Plex server](mock/server.py); every title is made up.
+The screenshots come from the iPhone and iPad simulators and an Android emulator against the [mock Plex server](mock/server.py); every title is made up.
 
 ## Plex Pass
 

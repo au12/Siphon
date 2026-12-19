@@ -19,7 +19,6 @@
 - **Custom subtitle styling** (font, colour, background, position) and subtitle delay.
 - **Search** and collections in the app (the Plex client already supports them).
 - **Plex Home users**: switch profiles without signing out.
-- **Android screenshots and an emulator end-to-end run** in `screens.yml`.
 - **libmpv 1.1** on Android once the build moves to Android Gradle Plugin 9 and compile SDK 37.
 
 ## Matching and passing Plezy
