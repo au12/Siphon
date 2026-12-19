@@ -1,0 +1,29 @@
+{
+ "servers": [
+  {
+   "id": "srv-unraid-1",
+   "name": "Unraid",
+   "owned": true,
+   "accessToken": "server-token-1",
+   "version": "1.43.4.10903",
+   "online": true,
+   "connectionOrder": [
+    "https://10-0-10-20.abc123.plex.direct:32400",
+    "http://10.0.10.20:32400",
+    "https://203-0-113-7.abc123.plex.direct:32400",
+    "https://198-51-100-4.abc123.plex.direct:8443"
+   ]
+  },
+  {
+   "id": "srv-dad",
+   "name": "Dad's Server",
+   "owned": false,
+   "accessToken": "shared-token-2",
+   "version": "1.42.1.10060",
+   "online": false,
+   "connectionOrder": [
+    "https://192-0-2-9.def456.plex.direct:32400"
+   ]
+  }
+ ]
+}

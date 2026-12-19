@@ -1,0 +1,53 @@
+# Siphon — notes for agents
+
+Siphon downloads movies and shows from a Plex server for offline playback, and plays them, on iPhone,
+iPad, Mac and Android. **The one goal: a download that says it's ready always plays, with no signal.**
+Everything else (speed, looks, features) comes after that.
+
+Read this before changing anything. `docs/development.md` has the build commands.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `spec/` | The shared rules as an executable Python reference (`reference.py`) plus JSON fixtures. The Swift and Kotlin cores must reproduce every case exactly. |
+| `apps/apple/Packages/SiphonCore` | Swift core: models, playback checks, download plans, size estimates, Plex parsing, formatting. Builds and tests on Linux. |
+| `apps/apple/Siphon` | The SwiftUI app shared by iPhone, iPad and Mac (`project.yml`, XcodeGen). |
+| `apps/android/core` | Kotlin core: the same as SiphonCore. Plain JVM, tested with `gradle :core:test`. |
+| `apps/android/app` | The Jetpack Compose app. |
+| `brand/` | Icon sources. `icon.png` at the root is the 512 px export. |
+| `mock/` | A fake Plex server for tests and screenshots. |
+
+## Settled decisions
+
+- **Free, MIT, no in-app purchases, no analytics, no accounts of ours.** Every theme is free. Siphon talks only to plex.tv and the user's servers.
+- **Plex Pass.** Converting downloads uses Plex's own Downloads queue, which needs Plex Pass (see `docs/plex-pass.md`). The app says so plainly wherever a conversion is offered and falls back to downloading the original. Never use the streaming transcoder to get around the entitlement.
+- **Sizes are estimates until the file exists.** The estimate formula lives in `spec/reference.py`. Change it there first, regenerate the expectations (`python3 spec/reference.py --write`), then port the change to Swift and Kotlin until both test suites pass. Never hand-edit `spec/cases.json`.
+- **Arithmetic must match bit for bit** across Python, Swift and Kotlin: use the helpers `rnd`, `round100`, `pow075` and integer bytes. No `pow(x, 0.75)`, no `Double.rounded()`.
+- **"Original" means a file that plays.** If the original can't play properly on this device, the plan converts (or remuxes) at similar quality. Shown to the user as one sentence (`Format.explanation`).
+- **Verification before "Ready".** A download is ready only after its size matches, its container signature is right, and a test decode at 0 %, 50 % and 95 % succeeds on the engine that will play it. A failed check re-downloads the bad range or offers a conversion; it never shows Ready.
+- **Two players, chosen per file.** mpv (MPVKit on Apple, libmpv on Android) plays anything; the native player (AVPlayer, ExoPlayer) is used when it can play the file with hardware decoding and the chosen subtitles, because it brings picture-in-picture, AirPlay and lower battery use. Settings can force either.
+- **Sign-in** uses Plex's PIN flow and the long-lived account token, kept in the Keychain / EncryptedSharedPreferences. Plex's newer JWT device tokens are on the roadmap; they expire every 7 days and would break watch-state sync on long trips.
+- **Network.** Plain http only to home-network and tailnet addresses (`NetworkPolicy.isPrivate`); everything else is https. System certificate authorities only.
+- **Bundle ID** `com.au12.siphon` on every platform; iOS and Mac are one universal purchase. Minimum iOS/iPadOS 18, macOS 15, Android 10 (API 29).
+- **No Liquid Glass.** Built with Xcode 26 and `UIDesignRequiresCompatibility = YES`; the chrome is our own flat Forest theme.
+- **Reorder by dragging** (download queue), never Move up/down buttons.
+- **Storage**: downloads live in Application Support (Apple, excluded from iCloud backup) and app-specific external storage (Android). The offline library is JSON written atomically; the chunk manifest is the source of truth for partial files.
+
+## Things to avoid
+
+- Don't add a dependency without a measured reason. Current: MPVKit (LGPL) on Apple; libmpv (`dev.jdtech.mpv:libmpv`, GPL-3.0 build), Media3, OkHttp, kotlinx.serialization, Coil on Android.
+- Don't call Plex endpoints from views. Views talk to the app model; the model talks to `PlexClient`.
+- Don't mark anything Ready outside the verifier.
+- Nothing personal in fixtures or screenshots: the mock server's titles are made up.
+
+## Releases
+
+A release is one commit on `main` that bumps `VERSION` and adds the `## vX.Y.Z` section to `CHANGELOG.md`;
+`build.yml` then tests, builds the APK, unsigned IPA and Mac zip, tags and releases. Each app's workflow can
+be started by hand to try a build between releases.
+
+## Open decisions (Adam's call)
+
+- Whether to ship to the App Store and Play Store (needs store records and review notes about Plex Pass).
+- Siphon Relay (an optional Unraid companion that pre-converts on a schedule) — roadmap only.

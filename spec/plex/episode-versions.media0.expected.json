@@ -1,0 +1,32 @@
+{
+ "container": "mp4",
+ "durationMs": 2700000,
+ "bitrateKbps": 4192,
+ "sizeBytes": 1414800000,
+ "partCount": 1,
+ "video": {
+  "codec": "h264",
+  "width": 1920,
+  "height": 1080,
+  "bitDepth": 8,
+  "frameRate": 23.976,
+  "bitrateKbps": null,
+  "hdr": "none",
+  "dvProfile": null,
+  "dvCompat": null
+ },
+ "audio": [
+  {
+   "id": 22,
+   "codec": "aac",
+   "channels": 2,
+   "bitrateKbps": 192,
+   "default": true,
+   "language": null,
+   "title": null
+  }
+ ],
+ "subtitles": [],
+ "markers": [],
+ "chapters": []
+}

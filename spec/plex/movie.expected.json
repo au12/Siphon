@@ -1,0 +1,79 @@
+{
+ "container": "mkv",
+ "durationMs": 7440000,
+ "bitrateKbps": 59462,
+ "sizeBytes": 55300000000,
+ "partCount": 1,
+ "video": {
+  "codec": "hevc",
+  "width": 3840,
+  "height": 2160,
+  "bitDepth": 10,
+  "frameRate": 23.976,
+  "bitrateKbps": 54622,
+  "hdr": "hdr10",
+  "dvProfile": null,
+  "dvCompat": null
+ },
+ "audio": [
+  {
+   "id": 2,
+   "codec": "truehd",
+   "channels": 8,
+   "bitrateKbps": 4200,
+   "default": true,
+   "language": "eng",
+   "title": "English (TrueHD 7.1)"
+  },
+  {
+   "id": 3,
+   "codec": "ac3",
+   "channels": 6,
+   "bitrateKbps": 640,
+   "default": false,
+   "language": "eng",
+   "title": "English (AC3 5.1)"
+  }
+ ],
+ "subtitles": [
+  {
+   "id": 4,
+   "codec": "pgs",
+   "forced": false,
+   "default": false,
+   "external": false,
+   "key": null,
+   "language": "eng",
+   "title": "English (PGS)"
+  },
+  {
+   "id": 5,
+   "codec": "srt",
+   "forced": false,
+   "default": false,
+   "external": true,
+   "key": "/library/streams/5",
+   "language": "eng",
+   "title": "English (SRT External)"
+  }
+ ],
+ "markers": [
+  {
+   "type": "credits",
+   "startMs": 7100000,
+   "endMs": 7440000
+  }
+ ],
+ "chapters": [
+  {
+   "title": "Arrival",
+   "startMs": 0,
+   "endMs": 600000
+  },
+  {
+   "title": "The Long Night",
+   "startMs": 600000,
+   "endMs": 7440000
+  }
+ ]
+}

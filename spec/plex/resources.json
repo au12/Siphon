@@ -1,0 +1,82 @@
+[
+ {
+  "name": "Unraid",
+  "product": "Plex Media Server",
+  "productVersion": "1.43.4.10903",
+  "platform": "Linux",
+  "clientIdentifier": "srv-unraid-1",
+  "provides": "server",
+  "owned": true,
+  "accessToken": "server-token-1",
+  "httpsRequired": false,
+  "presence": true,
+  "publicAddressMatches": true,
+  "connections": [
+   {
+    "protocol": "https",
+    "address": "203.0.113.7",
+    "port": 32400,
+    "uri": "https://203-0-113-7.abc123.plex.direct:32400",
+    "local": false,
+    "relay": false,
+    "IPv6": false
+   },
+   {
+    "protocol": "https",
+    "address": "10.0.10.20",
+    "port": 32400,
+    "uri": "https://10-0-10-20.abc123.plex.direct:32400",
+    "local": true,
+    "relay": false,
+    "IPv6": false
+   },
+   {
+    "protocol": "https",
+    "address": "198.51.100.4",
+    "port": 8443,
+    "uri": "https://198-51-100-4.abc123.plex.direct:8443",
+    "local": false,
+    "relay": true,
+    "IPv6": false
+   },
+   {
+    "protocol": "http",
+    "address": "10.0.10.20",
+    "port": 32400,
+    "uri": "http://10.0.10.20:32400",
+    "local": true,
+    "relay": false,
+    "IPv6": false
+   }
+  ]
+ },
+ {
+  "name": "Living Room TV",
+  "product": "Plex for Apple TV",
+  "clientIdentifier": "atv-1",
+  "provides": "client,player",
+  "owned": true,
+  "connections": []
+ },
+ {
+  "name": "Dad's Server",
+  "product": "Plex Media Server",
+  "productVersion": "1.42.1.10060",
+  "clientIdentifier": "srv-dad",
+  "provides": "server",
+  "owned": false,
+  "accessToken": "shared-token-2",
+  "presence": false,
+  "connections": [
+   {
+    "protocol": "https",
+    "address": "192.0.2.9",
+    "port": 32400,
+    "uri": "https://192-0-2-9.def456.plex.direct:32400",
+    "local": false,
+    "relay": false,
+    "IPv6": false
+   }
+  ]
+ }
+]

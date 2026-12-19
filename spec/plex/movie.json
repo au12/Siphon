@@ -1,0 +1,164 @@
+{
+ "MediaContainer": {
+  "size": 1,
+  "allowSync": true,
+  "identifier": "com.plexapp.plugins.library",
+  "librarySectionID": 1,
+  "librarySectionTitle": "Movies",
+  "Metadata": [
+   {
+    "ratingKey": "1234",
+    "key": "/library/metadata/1234",
+    "guid": "plex://movie/5d776830880197001ec90c3a",
+    "type": "movie",
+    "title": "The Quiet Meridian",
+    "summary": "A lighthouse keeper's last season.",
+    "year": 2026,
+    "duration": 7440000,
+    "thumb": "/library/metadata/1234/thumb/1700000000",
+    "art": "/library/metadata/1234/art/1700000000",
+    "viewOffset": 1200000,
+    "viewCount": 0,
+    "addedAt": 1700000000,
+    "updatedAt": 1700000100,
+    "contentRating": "PG-13",
+    "audienceRating": 8.1,
+    "originallyAvailableAt": "2026-03-01",
+    "librarySectionID": 1,
+    "Media": [
+     {
+      "id": 5678,
+      "duration": 7440000,
+      "bitrate": 59462,
+      "width": 3840,
+      "height": 2160,
+      "aspectRatio": 1.78,
+      "audioChannels": 8,
+      "audioCodec": "truehd",
+      "videoCodec": "hevc",
+      "videoResolution": "4k",
+      "container": "mkv",
+      "videoFrameRate": "24p",
+      "videoProfile": "main 10",
+      "Part": [
+       {
+        "id": 9012,
+        "key": "/library/parts/9012/1700000000/file.mkv",
+        "duration": 7440000,
+        "file": "/media/movies/The Quiet Meridian (2026)/The Quiet Meridian.mkv",
+        "size": 55300000000,
+        "container": "mkv",
+        "videoProfile": "main 10",
+        "Stream": [
+         {
+          "id": 1,
+          "streamType": 1,
+          "default": true,
+          "codec": "hevc",
+          "index": 0,
+          "bitrate": 54622,
+          "bitDepth": 10,
+          "chromaSubsampling": "4:2:0",
+          "codedHeight": 2160,
+          "codedWidth": 3840,
+          "colorPrimaries": "bt2020",
+          "colorRange": "tv",
+          "colorSpace": "bt2020nc",
+          "colorTrc": "smpte2084",
+          "frameRate": 23.976,
+          "height": 2160,
+          "width": 3840,
+          "level": 153,
+          "profile": "main 10",
+          "displayTitle": "4K HDR10 (HEVC Main 10)"
+         },
+         {
+          "id": 2,
+          "streamType": 2,
+          "selected": true,
+          "default": true,
+          "codec": "truehd",
+          "index": 1,
+          "channels": 8,
+          "bitrate": 4200,
+          "language": "English",
+          "languageTag": "en",
+          "languageCode": "eng",
+          "audioChannelLayout": "7.1",
+          "samplingRate": 48000,
+          "displayTitle": "English (TRUEHD 7.1)",
+          "extendedDisplayTitle": "English (TrueHD 7.1)"
+         },
+         {
+          "id": 3,
+          "streamType": 2,
+          "codec": "ac3",
+          "index": 2,
+          "channels": 6,
+          "bitrate": 640,
+          "language": "English",
+          "languageCode": "eng",
+          "displayTitle": "English (AC3 5.1)",
+          "extendedDisplayTitle": "English (AC3 5.1)"
+         },
+         {
+          "id": 4,
+          "streamType": 3,
+          "codec": "pgs",
+          "index": 3,
+          "language": "English",
+          "languageCode": "eng",
+          "displayTitle": "English (PGS)",
+          "extendedDisplayTitle": "English (PGS)"
+         },
+         {
+          "id": 5,
+          "streamType": 3,
+          "codec": "srt",
+          "key": "/library/streams/5",
+          "language": "English",
+          "languageCode": "eng",
+          "format": "srt",
+          "displayTitle": "English (SRT External)",
+          "extendedDisplayTitle": "English (SRT External)"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "Marker": [
+     {
+      "id": 91,
+      "type": "credits",
+      "startTimeOffset": 7100000,
+      "endTimeOffset": 7440000
+     }
+    ],
+    "Chapter": [
+     {
+      "id": 71,
+      "index": 1,
+      "startTimeOffset": 0,
+      "endTimeOffset": 600000,
+      "tag": "Arrival",
+      "thumb": "/library/media/5678/chapterImages/1"
+     },
+     {
+      "id": 72,
+      "index": 2,
+      "startTimeOffset": 600000,
+      "endTimeOffset": 7440000,
+      "tag": "The Long Night",
+      "thumb": "/library/media/5678/chapterImages/2"
+     }
+    ],
+    "Genre": [
+     {
+      "tag": "Drama"
+     }
+    ]
+   }
+  ]
+ }
+}

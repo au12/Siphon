@@ -1,0 +1,2140 @@
+{
+  "description": "Shared cases for the compatibility checks, download plans and size estimates. 'expect' is computed by reference.py; both apps must reproduce it exactly.",
+  "cases": [
+    {
+      "name": "uhd-hdr10-original-on-iphone16",
+      "device": "iphone-16-pro",
+      "media": "uhd-hdr10-mkv",
+      "preset": "original",
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": false,
+            "decode": "hardware",
+            "issues": [
+              "container"
+            ],
+            "notes": [
+              "audio-alternate"
+            ]
+          },
+          {
+            "engine": "mpv",
+            "playable": true,
+            "decode": "hardware",
+            "issues": [],
+            "notes": []
+          }
+        ],
+        "plan": {
+          "kind": "original",
+          "bytes": 55300000000,
+          "exact": true,
+          "engine": "mpv",
+          "reasons": [
+            "plays-as-is"
+          ],
+          "warning": false
+        }
+      }
+    },
+    {
+      "name": "uhd-hdr10-original-on-iphone11",
+      "device": "iphone-11",
+      "media": "uhd-hdr10-mkv",
+      "preset": "original",
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": false,
+            "decode": "hardware",
+            "issues": [
+              "container"
+            ],
+            "notes": [
+              "hdr-tonemapped",
+              "audio-alternate"
+            ]
+          },
+          {
+            "engine": "mpv",
+            "playable": true,
+            "decode": "hardware",
+            "issues": [],
+            "notes": [
+              "hdr-tonemapped"
+            ]
+          }
+        ],
+        "plan": {
+          "kind": "original",
+          "bytes": 55300000000,
+          "exact": true,
+          "engine": "mpv",
+          "reasons": [
+            "plays-as-is"
+          ],
+          "warning": false
+        }
+      }
+    },
+    {
+      "name": "uhd-hdr10-original-on-budget-tablet",
+      "device": "budget-tablet",
+      "media": "uhd-hdr10-mkv",
+      "preset": "original",
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": false,
+            "decode": "none",
+            "issues": [
+              "video-resolution",
+              "hdr-needs-display",
+              "audio-codec"
+            ],
+            "notes": []
+          },
+          {
+            "engine": "mpv",
+            "playable": false,
+            "decode": "software",
+            "issues": [
+              "software-too-heavy"
+            ],
+            "notes": [
+              "hdr-tonemapped"
+            ]
+          }
+        ],
+        "plan": {
+          "kind": "convert",
+          "container": "mkv",
+          "videoCodec": "hevc",
+          "width": 1920,
+          "height": 1080,
+          "videoKbps": 15000,
+          "hdr": false,
+          "audioCodec": "truehd",
+          "audioChannels": 8,
+          "audioKbps": 4200,
+          "audioCopy": true,
+          "bytes": 18034560000,
+          "exact": false,
+          "engine": null,
+          "reasons": [
+            "needs-conversion",
+            "hdr-to-sdr"
+          ],
+          "warning": false
+        },
+        "plexQuery": [
+          [
+            "keys",
+            "/library/metadata/1234"
+          ],
+          [
+            "mediaIndex",
+            "0"
+          ],
+          [
+            "protocol",
+            "http"
+          ],
+          [
+            "location",
+            "lan"
+          ],
+          [
+            "directPlay",
+            "0"
+          ],
+          [
+            "directStream",
+            "0"
+          ],
+          [
+            "directStreamAudio",
+            "1"
+          ],
+          [
+            "videoBitrate",
+            "15000"
+          ],
+          [
+            "videoResolution",
+            "1920x1080"
+          ],
+          [
+            "audioChannelCount",
+            "8"
+          ],
+          [
+            "subtitles",
+            "embedded"
+          ],
+          [
+            "advancedSubtitles",
+            "text"
+          ],
+          [
+            "autoAdjustQuality",
+            "0"
+          ]
+        ],
+        "profileExtra": "add-transcode-target(type=videoProfile&context=all&protocol=http&container=mkv&videoCodec=hevc,h264&audioCodec=truehd,aac&replace=true)+add-limitation(scope=videoTranscodeTarget&scopeName=hevc&scopeType=videoCodec&context=all&protocol=http&type=upperBound&name=video.bitDepth&value=8)+add-transcode-target-settings(type=videoProfile&context=all&protocol=http&CopyMatroskaAttachments=true)"
+      }
+    },
+    {
+      "name": "uhd-hdr10-original-no-plex-pass",
+      "device": "budget-tablet",
+      "media": "uhd-hdr10-mkv",
+      "preset": "original",
+      "server": {
+        "canConvert": false,
+        "hevcEncoding": null
+      },
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": false,
+            "decode": "none",
+            "issues": [
+              "video-resolution",
+              "hdr-needs-display",
+              "audio-codec"
+            ],
+            "notes": []
+          },
+          {
+            "engine": "mpv",
+            "playable": false,
+            "decode": "software",
+            "issues": [
+              "software-too-heavy"
+            ],
+            "notes": [
+              "hdr-tonemapped"
+            ]
+          }
+        ],
+        "plan": {
+          "kind": "original",
+          "bytes": 55300000000,
+          "exact": true,
+          "engine": "mpv",
+          "reasons": [
+            "no-conversion-available"
+          ],
+          "warning": true
+        }
+      }
+    },
+    {
+      "name": "uhd-hdr10-4k-preset",
+      "device": "iphone-16-pro",
+      "media": "uhd-hdr10-mkv",
+      "preset": "4k-hdr",
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": false,
+            "decode": "hardware",
+            "issues": [
+              "container"
+            ],
+            "notes": [
+              "audio-alternate"
+            ]
+          },
+          {
+            "engine": "mpv",
+            "playable": true,
+            "decode": "hardware",
+            "issues": [],
+            "notes": []
+          }
+        ],
+        "plan": {
+          "kind": "convert",
+          "container": "mkv",
+          "videoCodec": "hevc",
+          "width": 3840,
+          "height": 2160,
+          "videoKbps": 20000,
+          "hdr": true,
+          "audioCodec": "eac3",
+          "audioChannels": 6,
+          "audioKbps": 640,
+          "audioCopy": false,
+          "bytes": 19387152000,
+          "exact": false,
+          "engine": null,
+          "reasons": [
+            "hdr-kept"
+          ],
+          "warning": false
+        },
+        "plexQuery": [
+          [
+            "keys",
+            "/library/metadata/1234"
+          ],
+          [
+            "mediaIndex",
+            "0"
+          ],
+          [
+            "protocol",
+            "http"
+          ],
+          [
+            "location",
+            "lan"
+          ],
+          [
+            "directPlay",
+            "0"
+          ],
+          [
+            "directStream",
+            "0"
+          ],
+          [
+            "directStreamAudio",
+            "0"
+          ],
+          [
+            "videoBitrate",
+            "20000"
+          ],
+          [
+            "videoResolution",
+            "3840x2160"
+          ],
+          [
+            "audioChannelCount",
+            "6"
+          ],
+          [
+            "subtitles",
+            "embedded"
+          ],
+          [
+            "advancedSubtitles",
+            "text"
+          ],
+          [
+            "autoAdjustQuality",
+            "0"
+          ]
+        ],
+        "profileExtra": "add-transcode-target(type=videoProfile&context=all&protocol=http&container=mkv&videoCodec=hevc,h264&audioCodec=eac3,aac&replace=true)+add-limitation(scope=videoTranscodeTarget&scopeName=hevc&scopeType=videoCodec&context=all&protocol=http&type=upperBound&name=video.bitDepth&value=10)+add-transcode-target-settings(type=videoProfile&context=all&protocol=http&CopyMatroskaAttachments=true)"
+      }
+    },
+    {
+      "name": "uhd-hdr10-1080hdr-preset",
+      "device": "iphone-16-pro",
+      "media": "uhd-hdr10-mkv",
+      "preset": "1080-hdr",
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": false,
+            "decode": "hardware",
+            "issues": [
+              "container"
+            ],
+            "notes": [
+              "audio-alternate"
+            ]
+          },
+          {
+            "engine": "mpv",
+            "playable": true,
+            "decode": "hardware",
+            "issues": [],
+            "notes": []
+          }
+        ],
+        "plan": {
+          "kind": "convert",
+          "container": "mkv",
+          "videoCodec": "hevc",
+          "width": 1920,
+          "height": 1080,
+          "videoKbps": 10000,
+          "hdr": true,
+          "audioCodec": "eac3",
+          "audioChannels": 6,
+          "audioKbps": 640,
+          "audioCopy": false,
+          "bytes": 9994152000,
+          "exact": false,
+          "engine": null,
+          "reasons": [
+            "hdr-kept"
+          ],
+          "warning": false
+        },
+        "plexQuery": [
+          [
+            "keys",
+            "/library/metadata/1234"
+          ],
+          [
+            "mediaIndex",
+            "0"
+          ],
+          [
+            "protocol",
+            "http"
+          ],
+          [
+            "location",
+            "lan"
+          ],
+          [
+            "directPlay",
+            "0"
+          ],
+          [
+            "directStream",
+            "0"
+          ],
+          [
+            "directStreamAudio",
+            "0"
+          ],
+          [
+            "videoBitrate",
+            "10000"
+          ],
+          [
+            "videoResolution",
+            "1920x1080"
+          ],
+          [
+            "audioChannelCount",
+            "6"
+          ],
+          [
+            "subtitles",
+            "embedded"
+          ],
+          [
+            "advancedSubtitles",
+            "text"
+          ],
+          [
+            "autoAdjustQuality",
+            "0"
+          ]
+        ],
+        "profileExtra": "add-transcode-target(type=videoProfile&context=all&protocol=http&container=mkv&videoCodec=hevc,h264&audioCodec=eac3,aac&replace=true)+add-limitation(scope=videoTranscodeTarget&scopeName=hevc&scopeType=videoCodec&context=all&protocol=http&type=upperBound&name=video.bitDepth&value=10)+add-transcode-target-settings(type=videoProfile&context=all&protocol=http&CopyMatroskaAttachments=true)"
+      }
+    },
+    {
+      "name": "uhd-hdr10-1080hdr-hevc-off",
+      "device": "iphone-16-pro",
+      "media": "uhd-hdr10-mkv",
+      "preset": "1080-hdr",
+      "server": {
+        "canConvert": true,
+        "hevcEncoding": false
+      },
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": false,
+            "decode": "hardware",
+            "issues": [
+              "container"
+            ],
+            "notes": [
+              "audio-alternate"
+            ]
+          },
+          {
+            "engine": "mpv",
+            "playable": true,
+            "decode": "hardware",
+            "issues": [],
+            "notes": []
+          }
+        ],
+        "plan": {
+          "kind": "convert",
+          "container": "mkv",
+          "videoCodec": "h264",
+          "width": 1920,
+          "height": 1080,
+          "videoKbps": 16700,
+          "hdr": false,
+          "audioCodec": "eac3",
+          "audioChannels": 6,
+          "audioKbps": 640,
+          "audioCopy": false,
+          "bytes": 16287462000,
+          "exact": false,
+          "engine": null,
+          "reasons": [
+            "hevc-off",
+            "hdr-to-sdr"
+          ],
+          "warning": false
+        },
+        "plexQuery": [
+          [
+            "keys",
+            "/library/metadata/1234"
+          ],
+          [
+            "mediaIndex",
+            "0"
+          ],
+          [
+            "protocol",
+            "http"
+          ],
+          [
+            "location",
+            "lan"
+          ],
+          [
+            "directPlay",
+            "0"
+          ],
+          [
+            "directStream",
+            "0"
+          ],
+          [
+            "directStreamAudio",
+            "0"
+          ],
+          [
+            "videoBitrate",
+            "16700"
+          ],
+          [
+            "videoResolution",
+            "1920x1080"
+          ],
+          [
+            "audioChannelCount",
+            "6"
+          ],
+          [
+            "subtitles",
+            "embedded"
+          ],
+          [
+            "advancedSubtitles",
+            "text"
+          ],
+          [
+            "autoAdjustQuality",
+            "0"
+          ]
+        ],
+        "profileExtra": "add-transcode-target(type=videoProfile&context=all&protocol=http&container=mkv&videoCodec=h264&audioCodec=eac3,aac&replace=true)+add-transcode-target-settings(type=videoProfile&context=all&protocol=http&CopyMatroskaAttachments=true)"
+      }
+    },
+    {
+      "name": "uhd-hdr10-1080hdr-hevc-unknown",
+      "device": "iphone-16-pro",
+      "media": "uhd-hdr10-mkv",
+      "preset": "1080-hdr",
+      "server": {
+        "canConvert": true,
+        "hevcEncoding": null
+      },
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": false,
+            "decode": "hardware",
+            "issues": [
+              "container"
+            ],
+            "notes": [
+              "audio-alternate"
+            ]
+          },
+          {
+            "engine": "mpv",
+            "playable": true,
+            "decode": "hardware",
+            "issues": [],
+            "notes": []
+          }
+        ],
+        "plan": {
+          "kind": "convert",
+          "container": "mkv",
+          "videoCodec": "hevc",
+          "width": 1920,
+          "height": 1080,
+          "videoKbps": 10000,
+          "hdr": true,
+          "audioCodec": "eac3",
+          "audioChannels": 6,
+          "audioKbps": 640,
+          "audioCopy": false,
+          "bytes": 9994152000,
+          "exact": false,
+          "engine": null,
+          "reasons": [
+            "hdr-kept",
+            "hevc-unknown"
+          ],
+          "warning": false
+        },
+        "plexQuery": [
+          [
+            "keys",
+            "/library/metadata/1234"
+          ],
+          [
+            "mediaIndex",
+            "0"
+          ],
+          [
+            "protocol",
+            "http"
+          ],
+          [
+            "location",
+            "lan"
+          ],
+          [
+            "directPlay",
+            "0"
+          ],
+          [
+            "directStream",
+            "0"
+          ],
+          [
+            "directStreamAudio",
+            "0"
+          ],
+          [
+            "videoBitrate",
+            "10000"
+          ],
+          [
+            "videoResolution",
+            "1920x1080"
+          ],
+          [
+            "audioChannelCount",
+            "6"
+          ],
+          [
+            "subtitles",
+            "embedded"
+          ],
+          [
+            "advancedSubtitles",
+            "text"
+          ],
+          [
+            "autoAdjustQuality",
+            "0"
+          ]
+        ],
+        "profileExtra": "add-transcode-target(type=videoProfile&context=all&protocol=http&container=mkv&videoCodec=hevc,h264&audioCodec=eac3,aac&replace=true)+add-limitation(scope=videoTranscodeTarget&scopeName=hevc&scopeType=videoCodec&context=all&protocol=http&type=upperBound&name=video.bitDepth&value=10)+add-transcode-target-settings(type=videoProfile&context=all&protocol=http&CopyMatroskaAttachments=true)"
+      }
+    },
+    {
+      "name": "uhd-hdr10-720-on-mac",
+      "device": "mac-m3",
+      "media": "uhd-hdr10-mkv",
+      "preset": "720",
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": false,
+            "decode": "hardware",
+            "issues": [
+              "container"
+            ],
+            "notes": [
+              "audio-alternate"
+            ]
+          },
+          {
+            "engine": "mpv",
+            "playable": true,
+            "decode": "hardware",
+            "issues": [],
+            "notes": []
+          }
+        ],
+        "plan": {
+          "kind": "convert",
+          "container": "mkv",
+          "videoCodec": "h264",
+          "width": 1280,
+          "height": 720,
+          "videoKbps": 4000,
+          "hdr": false,
+          "audioCodec": "aac",
+          "audioChannels": 2,
+          "audioKbps": 192,
+          "audioCopy": false,
+          "bytes": 3937545600,
+          "exact": false,
+          "engine": null,
+          "reasons": [
+            "hdr-to-sdr"
+          ],
+          "warning": false
+        },
+        "plexQuery": [
+          [
+            "keys",
+            "/library/metadata/1234"
+          ],
+          [
+            "mediaIndex",
+            "0"
+          ],
+          [
+            "protocol",
+            "http"
+          ],
+          [
+            "location",
+            "lan"
+          ],
+          [
+            "directPlay",
+            "0"
+          ],
+          [
+            "directStream",
+            "0"
+          ],
+          [
+            "directStreamAudio",
+            "0"
+          ],
+          [
+            "videoBitrate",
+            "4000"
+          ],
+          [
+            "videoResolution",
+            "1280x720"
+          ],
+          [
+            "audioChannelCount",
+            "2"
+          ],
+          [
+            "subtitles",
+            "embedded"
+          ],
+          [
+            "advancedSubtitles",
+            "text"
+          ],
+          [
+            "autoAdjustQuality",
+            "0"
+          ]
+        ],
+        "profileExtra": "add-transcode-target(type=videoProfile&context=all&protocol=http&container=mkv&videoCodec=h264&audioCodec=aac&replace=true)+add-transcode-target-settings(type=videoProfile&context=all&protocol=http&CopyMatroskaAttachments=true)"
+      }
+    },
+    {
+      "name": "fhd-dts-720",
+      "device": "iphone-16-pro",
+      "media": "fhd-h264-dts-mkv",
+      "preset": "720",
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": false,
+            "decode": "hardware",
+            "issues": [
+              "container",
+              "audio-codec"
+            ],
+            "notes": []
+          },
+          {
+            "engine": "mpv",
+            "playable": true,
+            "decode": "hardware",
+            "issues": [],
+            "notes": []
+          }
+        ],
+        "plan": {
+          "kind": "convert",
+          "container": "mkv",
+          "videoCodec": "h264",
+          "width": 1280,
+          "height": 720,
+          "videoKbps": 4000,
+          "hdr": false,
+          "audioCodec": "aac",
+          "audioChannels": 2,
+          "audioKbps": 192,
+          "audioCopy": false,
+          "bytes": 3334212000,
+          "exact": false,
+          "engine": null,
+          "reasons": [],
+          "warning": false
+        },
+        "plexQuery": [
+          [
+            "keys",
+            "/library/metadata/1234"
+          ],
+          [
+            "mediaIndex",
+            "0"
+          ],
+          [
+            "protocol",
+            "http"
+          ],
+          [
+            "location",
+            "lan"
+          ],
+          [
+            "directPlay",
+            "0"
+          ],
+          [
+            "directStream",
+            "0"
+          ],
+          [
+            "directStreamAudio",
+            "0"
+          ],
+          [
+            "videoBitrate",
+            "4000"
+          ],
+          [
+            "videoResolution",
+            "1280x720"
+          ],
+          [
+            "audioChannelCount",
+            "2"
+          ],
+          [
+            "subtitles",
+            "embedded"
+          ],
+          [
+            "advancedSubtitles",
+            "text"
+          ],
+          [
+            "autoAdjustQuality",
+            "0"
+          ]
+        ],
+        "profileExtra": "add-transcode-target(type=videoProfile&context=all&protocol=http&container=mkv&videoCodec=h264&audioCodec=aac&replace=true)+add-transcode-target-settings(type=videoProfile&context=all&protocol=http&CopyMatroskaAttachments=true)"
+      }
+    },
+    {
+      "name": "fhd-dts-1080-converts",
+      "device": "iphone-16-pro",
+      "media": "fhd-h264-dts-mkv",
+      "preset": "1080",
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": false,
+            "decode": "hardware",
+            "issues": [
+              "container",
+              "audio-codec"
+            ],
+            "notes": []
+          },
+          {
+            "engine": "mpv",
+            "playable": true,
+            "decode": "hardware",
+            "issues": [],
+            "notes": []
+          }
+        ],
+        "plan": {
+          "kind": "convert",
+          "container": "mkv",
+          "videoCodec": "h264",
+          "width": 1920,
+          "height": 1080,
+          "videoKbps": 8000,
+          "hdr": false,
+          "audioCodec": "aac",
+          "audioChannels": 2,
+          "audioKbps": 256,
+          "audioCopy": false,
+          "bytes": 6566616000,
+          "exact": false,
+          "engine": null,
+          "reasons": [],
+          "warning": false
+        },
+        "plexQuery": [
+          [
+            "keys",
+            "/library/metadata/1234"
+          ],
+          [
+            "mediaIndex",
+            "0"
+          ],
+          [
+            "protocol",
+            "http"
+          ],
+          [
+            "location",
+            "lan"
+          ],
+          [
+            "directPlay",
+            "0"
+          ],
+          [
+            "directStream",
+            "0"
+          ],
+          [
+            "directStreamAudio",
+            "0"
+          ],
+          [
+            "videoBitrate",
+            "8000"
+          ],
+          [
+            "videoResolution",
+            "1920x1080"
+          ],
+          [
+            "audioChannelCount",
+            "2"
+          ],
+          [
+            "subtitles",
+            "embedded"
+          ],
+          [
+            "advancedSubtitles",
+            "text"
+          ],
+          [
+            "autoAdjustQuality",
+            "0"
+          ]
+        ],
+        "profileExtra": "add-transcode-target(type=videoProfile&context=all&protocol=http&container=mkv&videoCodec=h264&audioCodec=aac&replace=true)+add-transcode-target-settings(type=videoProfile&context=all&protocol=http&CopyMatroskaAttachments=true)"
+      }
+    },
+    {
+      "name": "fhd-dts-480-no-plex-pass",
+      "device": "iphone-16-pro",
+      "media": "fhd-h264-dts-mkv",
+      "preset": "480",
+      "server": {
+        "canConvert": false,
+        "hevcEncoding": null
+      },
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": false,
+            "decode": "hardware",
+            "issues": [
+              "container",
+              "audio-codec"
+            ],
+            "notes": []
+          },
+          {
+            "engine": "mpv",
+            "playable": true,
+            "decode": "hardware",
+            "issues": [],
+            "notes": []
+          }
+        ],
+        "plan": {
+          "kind": "unavailable",
+          "bytes": 0,
+          "exact": false,
+          "engine": null,
+          "reasons": [
+            "conversion-unavailable"
+          ],
+          "warning": true
+        }
+      }
+    },
+    {
+      "name": "av1-episode-on-pixel8",
+      "device": "pixel-8",
+      "media": "fhd-av1-episode",
+      "preset": "original",
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": true,
+            "decode": "hardware",
+            "issues": [],
+            "notes": []
+          },
+          {
+            "engine": "mpv",
+            "playable": true,
+            "decode": "hardware",
+            "issues": [],
+            "notes": []
+          }
+        ],
+        "plan": {
+          "kind": "original",
+          "bytes": 563040000,
+          "exact": true,
+          "engine": "native",
+          "reasons": [
+            "plays-as-is"
+          ],
+          "warning": false
+        }
+      }
+    },
+    {
+      "name": "av1-episode-software-on-iphone11",
+      "device": "iphone-11",
+      "media": "fhd-av1-episode",
+      "preset": "original",
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": false,
+            "decode": "none",
+            "issues": [
+              "container",
+              "video-codec",
+              "audio-codec"
+            ],
+            "notes": []
+          },
+          {
+            "engine": "mpv",
+            "playable": true,
+            "decode": "software",
+            "issues": [],
+            "notes": [
+              "software-decode"
+            ]
+          }
+        ],
+        "plan": {
+          "kind": "original",
+          "bytes": 563040000,
+          "exact": true,
+          "engine": "mpv",
+          "reasons": [
+            "plays-as-is"
+          ],
+          "warning": false
+        }
+      }
+    },
+    {
+      "name": "av1-episode-avoid-software",
+      "device": "iphone-11",
+      "media": "fhd-av1-episode",
+      "preset": "original",
+      "policy": {
+        "avoidSoftwareDecode": true
+      },
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": false,
+            "decode": "none",
+            "issues": [
+              "container",
+              "video-codec",
+              "audio-codec"
+            ],
+            "notes": []
+          },
+          {
+            "engine": "mpv",
+            "playable": false,
+            "decode": "software",
+            "issues": [
+              "software-decode"
+            ],
+            "notes": []
+          }
+        ],
+        "plan": {
+          "kind": "convert",
+          "container": "mkv",
+          "videoCodec": "hevc",
+          "width": 1920,
+          "height": 1080,
+          "videoKbps": 3600,
+          "hdr": false,
+          "audioCodec": "opus",
+          "audioChannels": 2,
+          "audioKbps": 128,
+          "audioCopy": true,
+          "bytes": 677750400,
+          "exact": false,
+          "engine": null,
+          "reasons": [
+            "needs-conversion"
+          ],
+          "warning": false
+        },
+        "plexQuery": [
+          [
+            "keys",
+            "/library/metadata/1234"
+          ],
+          [
+            "mediaIndex",
+            "0"
+          ],
+          [
+            "protocol",
+            "http"
+          ],
+          [
+            "location",
+            "lan"
+          ],
+          [
+            "directPlay",
+            "0"
+          ],
+          [
+            "directStream",
+            "0"
+          ],
+          [
+            "directStreamAudio",
+            "1"
+          ],
+          [
+            "videoBitrate",
+            "3600"
+          ],
+          [
+            "videoResolution",
+            "1920x1080"
+          ],
+          [
+            "audioChannelCount",
+            "2"
+          ],
+          [
+            "subtitles",
+            "embedded"
+          ],
+          [
+            "advancedSubtitles",
+            "text"
+          ],
+          [
+            "autoAdjustQuality",
+            "0"
+          ]
+        ],
+        "profileExtra": "add-transcode-target(type=videoProfile&context=all&protocol=http&container=mkv&videoCodec=hevc,h264&audioCodec=opus,aac&replace=true)+add-limitation(scope=videoTranscodeTarget&scopeName=hevc&scopeType=videoCodec&context=all&protocol=http&type=upperBound&name=video.bitDepth&value=8)+add-transcode-target-settings(type=videoProfile&context=all&protocol=http&CopyMatroskaAttachments=true)"
+      }
+    },
+    {
+      "name": "uhd-av1-on-iphone11",
+      "device": "iphone-11",
+      "media": "uhd-av1-hdr10",
+      "preset": "original",
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": false,
+            "decode": "none",
+            "issues": [
+              "container",
+              "video-codec"
+            ],
+            "notes": [
+              "hdr-tonemapped"
+            ]
+          },
+          {
+            "engine": "mpv",
+            "playable": false,
+            "decode": "software",
+            "issues": [
+              "software-too-heavy"
+            ],
+            "notes": [
+              "hdr-tonemapped"
+            ]
+          }
+        ],
+        "plan": {
+          "kind": "convert",
+          "container": "mkv",
+          "videoCodec": "hevc",
+          "width": 3840,
+          "height": 2160,
+          "videoKbps": 21600,
+          "hdr": false,
+          "audioCodec": "eac3",
+          "audioChannels": 6,
+          "audioKbps": 768,
+          "audioCopy": true,
+          "bytes": 20332512000,
+          "exact": false,
+          "engine": null,
+          "reasons": [
+            "needs-conversion",
+            "hdr-to-sdr"
+          ],
+          "warning": false
+        },
+        "plexQuery": [
+          [
+            "keys",
+            "/library/metadata/1234"
+          ],
+          [
+            "mediaIndex",
+            "0"
+          ],
+          [
+            "protocol",
+            "http"
+          ],
+          [
+            "location",
+            "lan"
+          ],
+          [
+            "directPlay",
+            "0"
+          ],
+          [
+            "directStream",
+            "0"
+          ],
+          [
+            "directStreamAudio",
+            "1"
+          ],
+          [
+            "videoBitrate",
+            "21600"
+          ],
+          [
+            "videoResolution",
+            "3840x2160"
+          ],
+          [
+            "audioChannelCount",
+            "6"
+          ],
+          [
+            "subtitles",
+            "embedded"
+          ],
+          [
+            "advancedSubtitles",
+            "text"
+          ],
+          [
+            "autoAdjustQuality",
+            "0"
+          ]
+        ],
+        "profileExtra": "add-transcode-target(type=videoProfile&context=all&protocol=http&container=mkv&videoCodec=hevc,h264&audioCodec=eac3,aac&replace=true)+add-limitation(scope=videoTranscodeTarget&scopeName=hevc&scopeType=videoCodec&context=all&protocol=http&type=upperBound&name=video.bitDepth&value=8)+add-transcode-target-settings(type=videoProfile&context=all&protocol=http&CopyMatroskaAttachments=true)"
+      }
+    },
+    {
+      "name": "dv-p5-on-pixel8",
+      "device": "pixel-8",
+      "media": "uhd-dv-p5-mp4",
+      "preset": "original",
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": false,
+            "decode": "hardware",
+            "issues": [
+              "dolby-vision",
+              "audio-codec"
+            ],
+            "notes": []
+          },
+          {
+            "engine": "mpv",
+            "playable": true,
+            "decode": "hardware",
+            "issues": [],
+            "notes": []
+          }
+        ],
+        "plan": {
+          "kind": "original",
+          "bytes": 13833600000,
+          "exact": true,
+          "engine": "mpv",
+          "reasons": [
+            "plays-as-is"
+          ],
+          "warning": false
+        }
+      }
+    },
+    {
+      "name": "dv-p5-on-iphone16-native",
+      "device": "iphone-16-pro",
+      "media": "uhd-dv-p5-mp4",
+      "preset": "original",
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": true,
+            "decode": "hardware",
+            "issues": [],
+            "notes": []
+          },
+          {
+            "engine": "mpv",
+            "playable": true,
+            "decode": "hardware",
+            "issues": [],
+            "notes": []
+          }
+        ],
+        "plan": {
+          "kind": "original",
+          "bytes": 13833600000,
+          "exact": true,
+          "engine": "native",
+          "reasons": [
+            "plays-as-is"
+          ],
+          "warning": false
+        }
+      }
+    },
+    {
+      "name": "dv-p5-on-budget-tablet",
+      "device": "budget-tablet",
+      "media": "uhd-dv-p5-mp4",
+      "preset": "original",
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": false,
+            "decode": "none",
+            "issues": [
+              "video-resolution",
+              "dolby-vision",
+              "hdr-needs-display",
+              "audio-codec"
+            ],
+            "notes": []
+          },
+          {
+            "engine": "mpv",
+            "playable": false,
+            "decode": "software",
+            "issues": [
+              "software-too-heavy"
+            ],
+            "notes": [
+              "hdr-tonemapped"
+            ]
+          }
+        ],
+        "plan": {
+          "kind": "convert",
+          "container": "mkv",
+          "videoCodec": "hevc",
+          "width": 1920,
+          "height": 1080,
+          "videoKbps": 5700,
+          "hdr": false,
+          "audioCodec": "eac3",
+          "audioChannels": 6,
+          "audioKbps": 768,
+          "audioCopy": true,
+          "bytes": 5389461000,
+          "exact": false,
+          "engine": null,
+          "reasons": [
+            "needs-conversion",
+            "hdr-to-sdr"
+          ],
+          "warning": false
+        },
+        "plexQuery": [
+          [
+            "keys",
+            "/library/metadata/1234"
+          ],
+          [
+            "mediaIndex",
+            "0"
+          ],
+          [
+            "protocol",
+            "http"
+          ],
+          [
+            "location",
+            "lan"
+          ],
+          [
+            "directPlay",
+            "0"
+          ],
+          [
+            "directStream",
+            "0"
+          ],
+          [
+            "directStreamAudio",
+            "1"
+          ],
+          [
+            "videoBitrate",
+            "5700"
+          ],
+          [
+            "videoResolution",
+            "1920x1080"
+          ],
+          [
+            "audioChannelCount",
+            "6"
+          ],
+          [
+            "subtitles",
+            "embedded"
+          ],
+          [
+            "advancedSubtitles",
+            "text"
+          ],
+          [
+            "autoAdjustQuality",
+            "0"
+          ]
+        ],
+        "profileExtra": "add-transcode-target(type=videoProfile&context=all&protocol=http&container=mkv&videoCodec=hevc,h264&audioCodec=eac3,aac&replace=true)+add-limitation(scope=videoTranscodeTarget&scopeName=hevc&scopeType=videoCodec&context=all&protocol=http&type=upperBound&name=video.bitDepth&value=8)+add-transcode-target-settings(type=videoProfile&context=all&protocol=http&CopyMatroskaAttachments=true)"
+      }
+    },
+    {
+      "name": "dv-p7-on-iphone16",
+      "device": "iphone-16-pro",
+      "media": "uhd-dv-p7-mkv",
+      "preset": "original",
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": false,
+            "decode": "hardware",
+            "issues": [
+              "container",
+              "audio-codec"
+            ],
+            "notes": [
+              "dv-base-layer",
+              "subtitle-unsupported"
+            ]
+          },
+          {
+            "engine": "mpv",
+            "playable": true,
+            "decode": "hardware",
+            "issues": [],
+            "notes": [
+              "dv-base-layer"
+            ]
+          }
+        ],
+        "plan": {
+          "kind": "original",
+          "bytes": 70875000000,
+          "exact": true,
+          "engine": "mpv",
+          "reasons": [
+            "plays-as-is"
+          ],
+          "warning": false
+        }
+      }
+    },
+    {
+      "name": "hi10p-on-iphone16",
+      "device": "iphone-16-pro",
+      "media": "fhd-hi10p-anime",
+      "preset": "original",
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": false,
+            "decode": "none",
+            "issues": [
+              "container",
+              "video-bit-depth"
+            ],
+            "notes": [
+              "subtitle-unsupported"
+            ]
+          },
+          {
+            "engine": "mpv",
+            "playable": true,
+            "decode": "software",
+            "issues": [],
+            "notes": [
+              "software-decode"
+            ]
+          }
+        ],
+        "plan": {
+          "kind": "original",
+          "bytes": 1114560000,
+          "exact": true,
+          "engine": "mpv",
+          "reasons": [
+            "plays-as-is"
+          ],
+          "warning": false
+        }
+      }
+    },
+    {
+      "name": "hi10p-avoid-software",
+      "device": "iphone-16-pro",
+      "media": "fhd-hi10p-anime",
+      "preset": "original",
+      "policy": {
+        "avoidSoftwareDecode": true
+      },
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": false,
+            "decode": "none",
+            "issues": [
+              "container",
+              "video-bit-depth"
+            ],
+            "notes": [
+              "subtitle-unsupported"
+            ]
+          },
+          {
+            "engine": "mpv",
+            "playable": false,
+            "decode": "software",
+            "issues": [
+              "software-decode"
+            ],
+            "notes": []
+          }
+        ],
+        "plan": {
+          "kind": "convert",
+          "container": "mkv",
+          "videoCodec": "hevc",
+          "width": 1920,
+          "height": 1080,
+          "videoKbps": 3600,
+          "hdr": false,
+          "audioCodec": "flac",
+          "audioChannels": 2,
+          "audioKbps": 192,
+          "audioCopy": true,
+          "bytes": 689385600,
+          "exact": false,
+          "engine": null,
+          "reasons": [
+            "needs-conversion"
+          ],
+          "warning": false
+        },
+        "plexQuery": [
+          [
+            "keys",
+            "/library/metadata/1234"
+          ],
+          [
+            "mediaIndex",
+            "0"
+          ],
+          [
+            "protocol",
+            "http"
+          ],
+          [
+            "location",
+            "lan"
+          ],
+          [
+            "directPlay",
+            "0"
+          ],
+          [
+            "directStream",
+            "0"
+          ],
+          [
+            "directStreamAudio",
+            "1"
+          ],
+          [
+            "videoBitrate",
+            "3600"
+          ],
+          [
+            "videoResolution",
+            "1920x1080"
+          ],
+          [
+            "audioChannelCount",
+            "2"
+          ],
+          [
+            "subtitles",
+            "embedded"
+          ],
+          [
+            "advancedSubtitles",
+            "text"
+          ],
+          [
+            "autoAdjustQuality",
+            "0"
+          ]
+        ],
+        "profileExtra": "add-transcode-target(type=videoProfile&context=all&protocol=http&container=mkv&videoCodec=hevc,h264&audioCodec=flac,aac&replace=true)+add-limitation(scope=videoTranscodeTarget&scopeName=hevc&scopeType=videoCodec&context=all&protocol=http&type=upperBound&name=video.bitDepth&value=8)+add-transcode-target-settings(type=videoProfile&context=all&protocol=http&CopyMatroskaAttachments=true)"
+      }
+    },
+    {
+      "name": "mpeg2-ts-on-iphone16",
+      "device": "iphone-16-pro",
+      "media": "hd-mpeg2-ts",
+      "preset": "original",
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": false,
+            "decode": "none",
+            "issues": [
+              "container",
+              "video-codec"
+            ],
+            "notes": []
+          },
+          {
+            "engine": "mpv",
+            "playable": true,
+            "decode": "software",
+            "issues": [],
+            "notes": [
+              "software-decode"
+            ]
+          }
+        ],
+        "plan": {
+          "kind": "original",
+          "bytes": 3772800000,
+          "exact": true,
+          "engine": "mpv",
+          "reasons": [
+            "plays-as-is"
+          ],
+          "warning": false
+        }
+      }
+    },
+    {
+      "name": "mpeg2-ts-720-preset",
+      "device": "iphone-16-pro",
+      "media": "hd-mpeg2-ts",
+      "preset": "720",
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": false,
+            "decode": "none",
+            "issues": [
+              "container",
+              "video-codec"
+            ],
+            "notes": []
+          },
+          {
+            "engine": "mpv",
+            "playable": true,
+            "decode": "software",
+            "issues": [],
+            "notes": [
+              "software-decode"
+            ]
+          }
+        ],
+        "plan": {
+          "kind": "convert",
+          "container": "mkv",
+          "videoCodec": "h264",
+          "width": 1280,
+          "height": 720,
+          "videoKbps": 4000,
+          "hdr": false,
+          "audioCodec": "aac",
+          "audioChannels": 2,
+          "audioKbps": 192,
+          "audioCopy": false,
+          "bytes": 1905264000,
+          "exact": false,
+          "engine": null,
+          "reasons": [],
+          "warning": false
+        },
+        "plexQuery": [
+          [
+            "keys",
+            "/library/metadata/1234"
+          ],
+          [
+            "mediaIndex",
+            "0"
+          ],
+          [
+            "protocol",
+            "http"
+          ],
+          [
+            "location",
+            "lan"
+          ],
+          [
+            "directPlay",
+            "0"
+          ],
+          [
+            "directStream",
+            "0"
+          ],
+          [
+            "directStreamAudio",
+            "0"
+          ],
+          [
+            "videoBitrate",
+            "4000"
+          ],
+          [
+            "videoResolution",
+            "1280x720"
+          ],
+          [
+            "audioChannelCount",
+            "2"
+          ],
+          [
+            "subtitles",
+            "embedded"
+          ],
+          [
+            "advancedSubtitles",
+            "text"
+          ],
+          [
+            "autoAdjustQuality",
+            "0"
+          ]
+        ],
+        "profileExtra": "add-transcode-target(type=videoProfile&context=all&protocol=http&container=mkv&videoCodec=h264&audioCodec=aac&replace=true)+add-transcode-target-settings(type=videoProfile&context=all&protocol=http&CopyMatroskaAttachments=true)"
+      }
+    },
+    {
+      "name": "hevc-mp4-1080-original-smaller",
+      "device": "iphone-16-pro",
+      "media": "fhd-hevc-mp4",
+      "preset": "1080",
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": true,
+            "decode": "hardware",
+            "issues": [],
+            "notes": []
+          },
+          {
+            "engine": "mpv",
+            "playable": true,
+            "decode": "hardware",
+            "issues": [],
+            "notes": []
+          }
+        ],
+        "plan": {
+          "kind": "original",
+          "bytes": 3504600000,
+          "exact": true,
+          "engine": "native",
+          "reasons": [
+            "original-smaller"
+          ],
+          "warning": false
+        }
+      }
+    },
+    {
+      "name": "hevc-mp4-native-engine",
+      "device": "iphone-16-pro",
+      "media": "fhd-hevc-mp4",
+      "preset": "original",
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": true,
+            "decode": "hardware",
+            "issues": [],
+            "notes": []
+          },
+          {
+            "engine": "mpv",
+            "playable": true,
+            "decode": "hardware",
+            "issues": [],
+            "notes": []
+          }
+        ],
+        "plan": {
+          "kind": "original",
+          "bytes": 3504600000,
+          "exact": true,
+          "engine": "native",
+          "reasons": [
+            "plays-as-is"
+          ],
+          "warning": false
+        }
+      }
+    },
+    {
+      "name": "h264-mkv-remux-for-native",
+      "device": "iphone-16-pro",
+      "media": "fhd-h264-aac-mkv",
+      "preset": "original",
+      "policy": {
+        "preferNativeContainer": true
+      },
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": false,
+            "decode": "hardware",
+            "issues": [
+              "container"
+            ],
+            "notes": []
+          },
+          {
+            "engine": "mpv",
+            "playable": true,
+            "decode": "hardware",
+            "issues": [],
+            "notes": []
+          }
+        ],
+        "plan": {
+          "kind": "remux",
+          "container": "mp4",
+          "videoCodec": "h264",
+          "width": 1920,
+          "height": 800,
+          "videoKbps": 6000,
+          "hdr": false,
+          "audioCodec": "aac",
+          "audioChannels": 2,
+          "audioKbps": 192,
+          "audioCopy": true,
+          "bytes": 4455918000,
+          "exact": false,
+          "engine": "native",
+          "reasons": [
+            "remux-for-native"
+          ],
+          "warning": false
+        },
+        "plexQuery": [
+          [
+            "keys",
+            "/library/metadata/1234"
+          ],
+          [
+            "mediaIndex",
+            "0"
+          ],
+          [
+            "protocol",
+            "http"
+          ],
+          [
+            "location",
+            "lan"
+          ],
+          [
+            "directPlay",
+            "0"
+          ],
+          [
+            "directStream",
+            "1"
+          ],
+          [
+            "directStreamAudio",
+            "1"
+          ],
+          [
+            "subtitles",
+            "embedded"
+          ]
+        ],
+        "profileExtra": "add-transcode-target(type=videoProfile&context=all&protocol=http&container=mp4&videoCodec=h264&audioCodec=aac&replace=true)"
+      }
+    },
+    {
+      "name": "h264-mkv-engine-pref-mpv",
+      "device": "iphone-16-pro",
+      "media": "fhd-h264-aac-mkv",
+      "preset": "original",
+      "policy": {
+        "engine": "mpv"
+      },
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": false,
+            "decode": "hardware",
+            "issues": [
+              "container"
+            ],
+            "notes": []
+          },
+          {
+            "engine": "mpv",
+            "playable": true,
+            "decode": "hardware",
+            "issues": [],
+            "notes": []
+          }
+        ],
+        "plan": {
+          "kind": "original",
+          "bytes": 4411800000,
+          "exact": true,
+          "engine": "mpv",
+          "reasons": [
+            "plays-as-is"
+          ],
+          "warning": false
+        }
+      }
+    },
+    {
+      "name": "h264-mkv-on-pixel8-native",
+      "device": "pixel-8",
+      "media": "fhd-h264-aac-mkv",
+      "preset": "original",
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": true,
+            "decode": "hardware",
+            "issues": [],
+            "notes": []
+          },
+          {
+            "engine": "mpv",
+            "playable": true,
+            "decode": "hardware",
+            "issues": [],
+            "notes": []
+          }
+        ],
+        "plan": {
+          "kind": "original",
+          "bytes": 4411800000,
+          "exact": true,
+          "engine": "native",
+          "reasons": [
+            "plays-as-is"
+          ],
+          "warning": false
+        }
+      }
+    },
+    {
+      "name": "uhd-hdr10-1080-on-budget-tablet",
+      "device": "budget-tablet",
+      "media": "uhd-hdr10-mkv",
+      "preset": "1080",
+      "expect": {
+        "verdicts": [
+          {
+            "engine": "native",
+            "playable": false,
+            "decode": "none",
+            "issues": [
+              "video-resolution",
+              "hdr-needs-display",
+              "audio-codec"
+            ],
+            "notes": []
+          },
+          {
+            "engine": "mpv",
+            "playable": false,
+            "decode": "software",
+            "issues": [
+              "software-too-heavy"
+            ],
+            "notes": [
+              "hdr-tonemapped"
+            ]
+          }
+        ],
+        "plan": {
+          "kind": "convert",
+          "container": "mkv",
+          "videoCodec": "h264",
+          "width": 1920,
+          "height": 1080,
+          "videoKbps": 8000,
+          "hdr": false,
+          "audioCodec": "aac",
+          "audioChannels": 2,
+          "audioKbps": 256,
+          "audioCopy": false,
+          "bytes": 7754860800,
+          "exact": false,
+          "engine": null,
+          "reasons": [
+            "hdr-to-sdr"
+          ],
+          "warning": false
+        },
+        "plexQuery": [
+          [
+            "keys",
+            "/library/metadata/1234"
+          ],
+          [
+            "mediaIndex",
+            "0"
+          ],
+          [
+            "protocol",
+            "http"
+          ],
+          [
+            "location",
+            "lan"
+          ],
+          [
+            "directPlay",
+            "0"
+          ],
+          [
+            "directStream",
+            "0"
+          ],
+          [
+            "directStreamAudio",
+            "0"
+          ],
+          [
+            "videoBitrate",
+            "8000"
+          ],
+          [
+            "videoResolution",
+            "1920x1080"
+          ],
+          [
+            "audioChannelCount",
+            "2"
+          ],
+          [
+            "subtitles",
+            "embedded"
+          ],
+          [
+            "advancedSubtitles",
+            "text"
+          ],
+          [
+            "autoAdjustQuality",
+            "0"
+          ]
+        ],
+        "profileExtra": "add-transcode-target(type=videoProfile&context=all&protocol=http&container=mkv&videoCodec=h264&audioCodec=aac&replace=true)+add-transcode-target-settings(type=videoProfile&context=all&protocol=http&CopyMatroskaAttachments=true)"
+      }
+    }
+  ]
+}

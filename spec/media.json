@@ -1,0 +1,75 @@
+{
+  "uhd-hdr10-mkv": {
+    "title": "4K HDR10 HEVC remux with TrueHD 7.1, AC3 5.1 and PGS subtitles",
+    "container": "mkv", "durationMs": 7440000, "bitrateKbps": 59462, "sizeBytes": 55300000000, "partCount": 1,
+    "video": { "codec": "hevc", "width": 3840, "height": 2160, "bitDepth": 10, "frameRate": 23.976, "hdr": "hdr10" },
+    "audio": [
+      { "id": 2, "codec": "truehd", "channels": 8, "bitrateKbps": 4200, "default": true },
+      { "id": 3, "codec": "ac3", "channels": 6, "bitrateKbps": 640, "default": false }
+    ],
+    "subtitles": [ { "id": 4, "codec": "pgs", "forced": false, "default": false } ]
+  },
+  "fhd-h264-dts-mkv": {
+    "title": "1080p H.264 with DTS 5.1 and an external SRT",
+    "container": "mkv", "durationMs": 6300000, "bitrateKbps": 11536, "sizeBytes": 9084600000, "partCount": 1,
+    "video": { "codec": "h264", "width": 1920, "height": 1080, "bitDepth": 8, "frameRate": 23.976, "hdr": "none" },
+    "audio": [ { "id": 2, "codec": "dts", "channels": 6, "bitrateKbps": 1536, "default": true } ],
+    "subtitles": [ { "id": 3, "codec": "srt", "forced": false, "default": false, "external": true } ]
+  },
+  "fhd-av1-episode": {
+    "title": "1080p AV1 10-bit episode with Opus",
+    "container": "mkv", "durationMs": 1440000, "bitrateKbps": 3128, "sizeBytes": 563040000, "partCount": 1,
+    "video": { "codec": "av1", "width": 1920, "height": 1080, "bitDepth": 10, "frameRate": 23.976, "hdr": "none" },
+    "audio": [ { "id": 2, "codec": "opus", "channels": 2, "bitrateKbps": 128, "default": true } ],
+    "subtitles": []
+  },
+  "uhd-av1-hdr10": {
+    "title": "4K AV1 HDR10 with EAC3 5.1",
+    "container": "mkv", "durationMs": 7200000, "bitrateKbps": 18768, "sizeBytes": 16891200000, "partCount": 1,
+    "video": { "codec": "av1", "width": 3840, "height": 2160, "bitDepth": 10, "frameRate": 23.976, "bitrateKbps": 18000, "hdr": "hdr10" },
+    "audio": [ { "id": 2, "codec": "eac3", "channels": 6, "bitrateKbps": 768, "default": true } ],
+    "subtitles": []
+  },
+  "uhd-dv-p5-mp4": {
+    "title": "4K Dolby Vision profile 5 MP4 with EAC3 Atmos",
+    "container": "mp4", "durationMs": 6600000, "bitrateKbps": 16768, "sizeBytes": 13833600000, "partCount": 1,
+    "video": { "codec": "hevc", "width": 3840, "height": 2160, "bitDepth": 10, "frameRate": 23.976, "hdr": "dolbyvision", "dvProfile": 5, "dvCompat": 0 },
+    "audio": [ { "id": 2, "codec": "eac3", "channels": 6, "bitrateKbps": 768, "default": true } ],
+    "subtitles": [ { "id": 3, "codec": "mov_text", "forced": false, "default": false } ]
+  },
+  "uhd-dv-p7-mkv": {
+    "title": "4K Dolby Vision profile 7 UHD remux (HDR10 base layer)",
+    "container": "mkv", "durationMs": 8100000, "bitrateKbps": 70000, "sizeBytes": 70875000000, "partCount": 1,
+    "video": { "codec": "hevc", "width": 3840, "height": 2160, "bitDepth": 10, "frameRate": 23.976, "hdr": "dolbyvision", "dvProfile": 7, "dvCompat": 6 },
+    "audio": [ { "id": 2, "codec": "truehd", "channels": 8, "bitrateKbps": 4500, "default": true } ],
+    "subtitles": [ { "id": 3, "codec": "pgs", "forced": true, "default": true } ]
+  },
+  "fhd-hi10p-anime": {
+    "title": "1080p H.264 Hi10P anime episode with styled ASS subtitles",
+    "container": "mkv", "durationMs": 1440000, "bitrateKbps": 6192, "sizeBytes": 1114560000, "partCount": 1,
+    "video": { "codec": "h264", "width": 1920, "height": 1080, "bitDepth": 10, "frameRate": 23.976, "hdr": "none" },
+    "audio": [ { "id": 2, "codec": "flac", "channels": 2, "bitrateKbps": 192, "default": true } ],
+    "subtitles": [ { "id": 3, "codec": "ass", "forced": false, "default": true } ]
+  },
+  "hd-mpeg2-ts": {
+    "title": "720p MPEG-2 DVR recording with AC3",
+    "container": "ts", "durationMs": 3600000, "bitrateKbps": 8384, "sizeBytes": 3772800000, "partCount": 1,
+    "video": { "codec": "mpeg2", "width": 1280, "height": 720, "bitDepth": 8, "frameRate": 59.94, "hdr": "none" },
+    "audio": [ { "id": 2, "codec": "ac3", "channels": 6, "bitrateKbps": 384, "default": true } ],
+    "subtitles": []
+  },
+  "fhd-hevc-mp4": {
+    "title": "1080p HEVC 8-bit MP4 with AAC",
+    "container": "mp4", "durationMs": 5400000, "bitrateKbps": 5192, "sizeBytes": 3504600000, "partCount": 1,
+    "video": { "codec": "hevc", "width": 1920, "height": 1080, "bitDepth": 8, "frameRate": 23.976, "hdr": "none" },
+    "audio": [ { "id": 2, "codec": "aac", "channels": 2, "bitrateKbps": 192, "default": true } ],
+    "subtitles": []
+  },
+  "fhd-h264-aac-mkv": {
+    "title": "1080p H.264 MKV with AAC stereo and an embedded SRT",
+    "container": "mkv", "durationMs": 5700000, "bitrateKbps": 6192, "sizeBytes": 4411800000, "partCount": 1,
+    "video": { "codec": "h264", "width": 1920, "height": 800, "bitDepth": 8, "frameRate": 23.976, "hdr": "none" },
+    "audio": [ { "id": 2, "codec": "aac", "channels": 2, "bitrateKbps": 192, "default": true } ],
+    "subtitles": [ { "id": 3, "codec": "srt", "forced": false, "default": false } ]
+  }
+}

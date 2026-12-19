@@ -1,0 +1,24 @@
+.DS_Store
+*.swp
+.env
+.env.*
+# Swift / Xcode
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcodeproj/
+*.xcworkspace/
+build/
+# Android / Gradle
+.gradle/
+.kotlin/
+local.properties
+*.jks
+*.keystore
+captures/
+# Python
+__pycache__/
+*.pyc
+# Mock server media
+mock/media/

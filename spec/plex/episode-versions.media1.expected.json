@@ -1,0 +1,52 @@
+{
+ "container": "mkv",
+ "durationMs": 2700000,
+ "bitrateKbps": 16768,
+ "sizeBytes": 5659200000,
+ "partCount": 2,
+ "video": {
+  "codec": "hevc",
+  "width": 3840,
+  "height": 2160,
+  "bitDepth": 10,
+  "frameRate": 23.976,
+  "bitrateKbps": null,
+  "hdr": "dolbyvision",
+  "dvProfile": 8,
+  "dvCompat": 1
+ },
+ "audio": [
+  {
+   "id": 32,
+   "codec": "eac3",
+   "channels": 6,
+   "bitrateKbps": 768,
+   "default": true,
+   "language": null,
+   "title": null
+  },
+  {
+   "id": 33,
+   "codec": "dts",
+   "channels": 6,
+   "bitrateKbps": 1509,
+   "default": false,
+   "language": null,
+   "title": null
+  }
+ ],
+ "subtitles": [
+  {
+   "id": 34,
+   "codec": "ass",
+   "forced": true,
+   "default": true,
+   "external": false,
+   "key": null,
+   "language": "eng",
+   "title": null
+  }
+ ],
+ "markers": [],
+ "chapters": []
+}

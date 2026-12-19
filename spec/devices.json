@@ -1,0 +1,100 @@
+{
+  "iphone-16-pro": {
+    "deviceClass": "phone", "hdrDisplay": true, "softwareBudget": 62208000,
+    "engines": [
+      { "name": "native", "containers": ["mp4", "mov", "m4v"],
+        "video": [
+          { "codec": "h264", "hardware": true, "maxWidth": 4096, "maxHeight": 2304, "maxBitDepth": 8 },
+          { "codec": "hevc", "hardware": true, "maxWidth": 4096, "maxHeight": 2304, "maxBitDepth": 10 },
+          { "codec": "av1", "hardware": true, "maxWidth": 4096, "maxHeight": 2304, "maxBitDepth": 10 }
+        ],
+        "softwareVideo": [], "audio": ["aac", "ac3", "eac3", "alac", "mp3", "flac", "pcm"],
+        "subtitles": ["mov_text", "srt", "webvtt"], "dolbyVisionProfiles": [5, 8], "toneMapsHdr": true },
+      { "name": "mpv", "containers": ["*"],
+        "video": [
+          { "codec": "h264", "hardware": true, "maxWidth": 4096, "maxHeight": 2304, "maxBitDepth": 8 },
+          { "codec": "hevc", "hardware": true, "maxWidth": 4096, "maxHeight": 2304, "maxBitDepth": 10 },
+          { "codec": "av1", "hardware": true, "maxWidth": 4096, "maxHeight": 2304, "maxBitDepth": 10 }
+        ],
+        "softwareVideo": ["*"], "audio": ["*"], "subtitles": ["*"], "dolbyVisionProfiles": [5, 8], "toneMapsHdr": true }
+    ]
+  },
+  "iphone-11": {
+    "deviceClass": "phone", "hdrDisplay": false, "softwareBudget": 62208000,
+    "engines": [
+      { "name": "native", "containers": ["mp4", "mov", "m4v"],
+        "video": [
+          { "codec": "h264", "hardware": true, "maxWidth": 4096, "maxHeight": 2304, "maxBitDepth": 8 },
+          { "codec": "hevc", "hardware": true, "maxWidth": 4096, "maxHeight": 2304, "maxBitDepth": 10 }
+        ],
+        "softwareVideo": [], "audio": ["aac", "ac3", "eac3", "alac", "mp3", "flac", "pcm"],
+        "subtitles": ["mov_text", "srt", "webvtt"], "dolbyVisionProfiles": [5, 8], "toneMapsHdr": true },
+      { "name": "mpv", "containers": ["*"],
+        "video": [
+          { "codec": "h264", "hardware": true, "maxWidth": 4096, "maxHeight": 2304, "maxBitDepth": 8 },
+          { "codec": "hevc", "hardware": true, "maxWidth": 4096, "maxHeight": 2304, "maxBitDepth": 10 }
+        ],
+        "softwareVideo": ["*"], "audio": ["*"], "subtitles": ["*"], "dolbyVisionProfiles": [5, 8], "toneMapsHdr": true }
+    ]
+  },
+  "pixel-8": {
+    "deviceClass": "phone", "hdrDisplay": true, "softwareBudget": 62208000,
+    "engines": [
+      { "name": "native", "containers": ["mp4", "mkv", "webm", "mov", "ts"],
+        "video": [
+          { "codec": "h264", "hardware": true, "maxWidth": 4096, "maxHeight": 2304, "maxBitDepth": 8 },
+          { "codec": "hevc", "hardware": true, "maxWidth": 4096, "maxHeight": 2304, "maxBitDepth": 10 },
+          { "codec": "vp9", "hardware": true, "maxWidth": 4096, "maxHeight": 2304, "maxBitDepth": 10 },
+          { "codec": "av1", "hardware": true, "maxWidth": 4096, "maxHeight": 2304, "maxBitDepth": 10 }
+        ],
+        "softwareVideo": [], "audio": ["aac", "opus", "flac", "mp3", "vorbis", "pcm"],
+        "subtitles": ["srt", "ass", "pgs", "vobsub", "webvtt", "mov_text", "dvb"], "dolbyVisionProfiles": [], "toneMapsHdr": false },
+      { "name": "mpv", "containers": ["*"],
+        "video": [
+          { "codec": "h264", "hardware": true, "maxWidth": 4096, "maxHeight": 2304, "maxBitDepth": 8 },
+          { "codec": "hevc", "hardware": true, "maxWidth": 4096, "maxHeight": 2304, "maxBitDepth": 10 },
+          { "codec": "vp9", "hardware": true, "maxWidth": 4096, "maxHeight": 2304, "maxBitDepth": 10 },
+          { "codec": "av1", "hardware": true, "maxWidth": 4096, "maxHeight": 2304, "maxBitDepth": 10 }
+        ],
+        "softwareVideo": ["*"], "audio": ["*"], "subtitles": ["*"], "dolbyVisionProfiles": [5, 8], "toneMapsHdr": true }
+    ]
+  },
+  "budget-tablet": {
+    "deviceClass": "tablet", "hdrDisplay": false, "softwareBudget": 62208000,
+    "engines": [
+      { "name": "native", "containers": ["mp4", "mkv", "webm", "mov", "ts"],
+        "video": [
+          { "codec": "h264", "hardware": true, "maxWidth": 1920, "maxHeight": 1088, "maxBitDepth": 8 },
+          { "codec": "hevc", "hardware": true, "maxWidth": 1920, "maxHeight": 1088, "maxBitDepth": 8 }
+        ],
+        "softwareVideo": [], "audio": ["aac", "opus", "flac", "mp3", "vorbis", "pcm"],
+        "subtitles": ["srt", "ass", "pgs", "vobsub", "webvtt", "mov_text", "dvb"], "dolbyVisionProfiles": [], "toneMapsHdr": false },
+      { "name": "mpv", "containers": ["*"],
+        "video": [
+          { "codec": "h264", "hardware": true, "maxWidth": 1920, "maxHeight": 1088, "maxBitDepth": 8 },
+          { "codec": "hevc", "hardware": true, "maxWidth": 1920, "maxHeight": 1088, "maxBitDepth": 8 }
+        ],
+        "softwareVideo": ["*"], "audio": ["*"], "subtitles": ["*"], "dolbyVisionProfiles": [5, 8], "toneMapsHdr": true }
+    ]
+  },
+  "mac-m3": {
+    "deviceClass": "desktop", "hdrDisplay": true, "softwareBudget": 497664000,
+    "engines": [
+      { "name": "native", "containers": ["mp4", "mov", "m4v"],
+        "video": [
+          { "codec": "h264", "hardware": true, "maxWidth": 8192, "maxHeight": 4320, "maxBitDepth": 8 },
+          { "codec": "hevc", "hardware": true, "maxWidth": 8192, "maxHeight": 4320, "maxBitDepth": 10 },
+          { "codec": "av1", "hardware": true, "maxWidth": 8192, "maxHeight": 4320, "maxBitDepth": 10 }
+        ],
+        "softwareVideo": [], "audio": ["aac", "ac3", "eac3", "alac", "mp3", "flac", "pcm"],
+        "subtitles": ["mov_text", "srt", "webvtt"], "dolbyVisionProfiles": [5, 8], "toneMapsHdr": true },
+      { "name": "mpv", "containers": ["*"],
+        "video": [
+          { "codec": "h264", "hardware": true, "maxWidth": 8192, "maxHeight": 4320, "maxBitDepth": 8 },
+          { "codec": "hevc", "hardware": true, "maxWidth": 8192, "maxHeight": 4320, "maxBitDepth": 10 },
+          { "codec": "av1", "hardware": true, "maxWidth": 8192, "maxHeight": 4320, "maxBitDepth": 10 }
+        ],
+        "softwareVideo": ["*"], "audio": ["*"], "subtitles": ["*"], "dolbyVisionProfiles": [5, 8], "toneMapsHdr": true }
+    ]
+  }
+}
