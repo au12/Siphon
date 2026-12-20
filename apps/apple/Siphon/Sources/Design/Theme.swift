@@ -166,13 +166,24 @@ enum SiphonFont {
     #if os(iOS)
     /// Large navigation titles in Fraunces, inline ones in Radio Canada.
     static func styleNavigationBars() {
-        let metrics = UIFontMetrics(forTextStyle: .largeTitle)
-        if let large = UIFont(name: display(.semibold), size: 34) {
-            UINavigationBar.appearance().largeTitleTextAttributes = [.font: metrics.scaledFont(for: large)]
+        guard let large = UIFont(name: display(.semibold), size: 34), let inline = UIFont(name: text(.semibold), size: 17) else { return }
+        let largeFont = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large)
+        let inlineFont = UIFontMetrics(forTextStyle: .headline).scaledFont(for: inline)
+        // Bars read their titles from these appearances; keep iOS's own backgrounds (clear at the top, blurred when scrolled).
+        let standard = UINavigationBarAppearance()
+        standard.configureWithDefaultBackground()
+        let edge = UINavigationBarAppearance()
+        edge.configureWithTransparentBackground()
+        for a in [standard, edge] {
+            a.largeTitleTextAttributes = [.font: largeFont]
+            a.titleTextAttributes = [.font: inlineFont]
         }
-        if let inline = UIFont(name: text(.semibold), size: 17) {
-            UINavigationBar.appearance().titleTextAttributes = [.font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: inline)]
-        }
+        let bar = UINavigationBar.appearance()
+        bar.standardAppearance = standard
+        bar.compactAppearance = standard
+        bar.scrollEdgeAppearance = edge
+        bar.largeTitleTextAttributes = [.font: largeFont]
+        bar.titleTextAttributes = [.font: inlineFont]
     }
     #endif
 }
