@@ -234,8 +234,17 @@ final class MPVHostView: UIView {
         super.layoutSubviews()
         CATransaction.begin(); CATransaction.setDisableActions(true)
         metalLayer.frame = bounds
+        // mpv draws at the layer's drawable size, which nothing else updates when the view changes size (turning an
+        // iPad to landscape): without this the old-sized picture sat in the bottom-left corner.
+        let scale = window?.screen.nativeScale ?? UIScreen.main.nativeScale
+        metalLayer.contentsScale = scale
+        metalLayer.drawableSize = CGSize(width: bounds.width * scale, height: bounds.height * scale)
         CATransaction.commit()
+        if bounds.size != lastSize { lastSize = bounds.size; onResize?() }
     }
+    private var lastSize = CGSize.zero
+    /// Called after the size changes, so a paused picture can be drawn again at the new size.
+    var onResize: (() -> Void)?
 }
 #else
 final class MPVHostView: NSView {
@@ -254,8 +263,13 @@ final class MPVHostView: NSView {
         super.layout()
         CATransaction.begin(); CATransaction.setDisableActions(true)
         metalLayer.frame = bounds
+        let scale = window?.backingScaleFactor ?? metalLayer.contentsScale
+        metalLayer.drawableSize = CGSize(width: bounds.width * scale, height: bounds.height * scale)
         CATransaction.commit()
+        if bounds.size != lastSize { lastSize = bounds.size; onResize?() }
     }
+    private var lastSize = CGSize.zero
+    var onResize: (() -> Void)?
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
         metalLayer.contentsScale = window?.backingScaleFactor ?? 2

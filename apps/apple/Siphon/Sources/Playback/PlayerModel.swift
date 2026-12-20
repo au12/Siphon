@@ -117,6 +117,12 @@ final class PlayerModel {
 
     func seek(to seconds: Double) {
         let t = max(0, min(seconds, duration > 0 ? duration - 1 : seconds))
+        Log.info(String(format: "Seek: to %.1f s of %.1f (from %.1f, %@)", t, duration, position, engine))
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard let self else { return }
+            Log.info(String(format: "Seek: now at %.1f s of %.1f", self.position, self.duration))
+        }
         position = t
         together("seek", pos: t)
         if item.stream?.isTranscode == true, let onTranscodeSeek {
@@ -332,6 +338,11 @@ final class PlayerModel {
             return
         }
         mpv = h
+        // A paused picture isn't drawn again by itself after the screen turns: step to the same frame to redraw it.
+        host.onResize = { [weak self] in
+            guard let self, self.paused, let m = self.mpv else { return }
+            _ = m.command(["seek", "0", "relative+exact"])
+        }
         for (name, format) in [("time-pos", MPV_FORMAT_DOUBLE), ("duration", MPV_FORMAT_DOUBLE), ("pause", MPV_FORMAT_FLAG),
                                ("paused-for-cache", MPV_FORMAT_FLAG), ("eof-reached", MPV_FORMAT_FLAG), ("track-list/count", MPV_FORMAT_INT64),
                                ("aid", MPV_FORMAT_INT64), ("sid", MPV_FORMAT_INT64)] {
