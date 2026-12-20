@@ -9,6 +9,8 @@ struct SearchView: View {
     @State private var query = Demo.server != nil ? (UserDefaults.standard.string(forKey: "demoSearch") ?? "") : ""
     @State private var hubs: [PlexHub] = []
     @State private var searching = false
+    /// The query the shown results are for, so "No results" only shows after a search has answered.
+    @State private var answered = ""
     @State private var error: String?
 
     var body: some View {
@@ -19,9 +21,9 @@ struct SearchView: View {
                 } else if query.trimmingCharacters(in: .whitespaces).isEmpty {
                     EmptyState(icon: "magnifyingglass", title: "Search \(session.server?.name ?? "Plex")",
                                message: Features.music ? "Movies, shows, episodes, collections, artists, albums and tracks." : "Movies, shows, episodes, collections and playlists.")
-                } else if searching && hubs.isEmpty {
+                } else if hubs.isEmpty && error == nil && (searching || answered != query.trimmingCharacters(in: .whitespaces)) {
                     ProgressView().frame(maxWidth: .infinity).padding(40)
-                } else if hubs.isEmpty && error == nil {
+                } else if hubs.isEmpty && error == nil && answered == query.trimmingCharacters(in: .whitespaces) {
                     EmptyState(icon: "magnifyingglass", title: "No results", message: "Nothing on \(session.server?.name ?? "the server") matches \u{201C}\(query)\u{201D}.")
                 }
                 ForEach(hubs, id: \.title) { hub in
@@ -55,7 +57,8 @@ struct SearchView: View {
         .screenBackground(theme)
         .navigationTitle("Search")
         .searchable(text: $query, prompt: Features.music ? "Movies, shows, music" : "Movies and shows")
-        .task(id: query) { await search() }
+        // Runs again once the server connects, so a search typed (or restored) before that still answers.
+        .task(id: "\(query)|\(session.client?.base.absoluteString ?? "")") { await search() }
     }
 
     private func search() async {
@@ -70,6 +73,7 @@ struct SearchView: View {
             let found = try await client.searchHubs(q)
             guard !Task.isCancelled else { return }
             // Only the kinds Siphon can open; people, genres and photos are left out.
+            answered = q
             hubs = found.compactMap { hub in
                 var h = hub
                 h.metadata = hub.metadata.filter { SearchView.openable.contains($0.type) && (Features.music || $0.playlistType != "audio") }
