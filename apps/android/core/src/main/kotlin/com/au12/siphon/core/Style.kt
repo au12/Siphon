@@ -222,3 +222,102 @@ data class SubtitleStyle(
             String.format(Locale.US, "#%02X%02X%02X%02X", rnd(opacity * 255 / 100.0), c.r, c.g, c.b)
     }
 }
+
+// MARK: Subtitle files
+
+/** One timed line of a subtitle file. */
+data class SubtitleCue(val startMs: Long, val endMs: Long, val text: String)
+
+/**
+ * Reads SRT, WebVTT and (plainly) ASS/SSA files for Siphon's own subtitle overlay on the built-in players, so styling
+ * and timing work the same on every engine. Follows parse_subtitles and active_text in spec/reference.py.
+ */
+object SubtitleCues {
+    private val time = Regex("(?:([0-9]+):)?([0-9]{1,2}):([0-9]{1,2})[,.]([0-9]{1,3})")
+    private val tag = Regex("<[^>]*>")
+    private val assTag = Regex("\\{[^}]*\\}")
+
+    fun parse(input: String, format: String): List<SubtitleCue> {
+        val text = input.trimStart('\uFEFF').replace("\r\n", "\n").replace("\r", "\n")
+        val cues = if (format == "ass" || format == "ssa") ass(text) else srtVtt(text)
+        return cues.withIndex().sortedWith(compareBy({ it.value.startMs }, { it.value.endMs }, { it.index })).map { it.value }
+    }
+
+    /** What shows at [timeMs] when subtitles are shifted by [delayMs] (positive: later). */
+    fun activeText(cues: List<SubtitleCue>, timeMs: Long, delayMs: Long): String {
+        val t = timeMs - delayMs
+        return cues.filter { it.startMs <= t && t < it.endMs }.joinToString("\n") { it.text }
+    }
+
+    private fun ms(m: MatchResult): Long {
+        val h = m.groups[1]?.value?.toLong() ?: 0L
+        val frac = (m.groupValues[4] + "00").take(3).toLong()
+        return ((h * 60 + m.groupValues[2].toLong()) * 60 + m.groupValues[3].toLong()) * 1000 + frac
+    }
+
+    private fun strip(s: String): String = s.trim(' ', '\t')
+
+    private fun clean(lines: List<String>): String {
+        var text = lines.joinToString("\n")
+        text = assTag.replace(tag.replace(text, ""), "")
+        text = text.replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+        return text.split("\n").map(::strip).filter { it.isNotEmpty() }.joinToString("\n")
+    }
+
+    private fun srtVtt(text: String): List<SubtitleCue> {
+        val cues = mutableListOf<SubtitleCue>()
+        val block = mutableListOf<String>()
+        for (line in text.split("\n") + "") {
+            if (strip(line).isNotEmpty()) { block += line; continue }
+            if (block.isEmpty()) continue
+            val first = strip(block[0])
+            val skip = listOf("NOTE", "STYLE", "REGION", "WEBVTT").any { first.startsWith(it) }
+            val at = block.indexOfFirst { it.contains("-->") }
+            if (!skip && at >= 0) {
+                val arrow = block[at].indexOf("-->")
+                val left = block[at].substring(0, arrow)
+                val right = block[at].substring(arrow + 3)
+                val token = strip(right).split(' ', '\t').firstOrNull { it.isNotEmpty() }
+                val a = time.find(left)
+                val b = token?.let { time.matchAt(it, 0) }
+                if (a != null && b != null) {
+                    val start = ms(a)
+                    val end = ms(b)
+                    val body = clean(block.subList(at + 1, block.size))
+                    if (end > start && body.isNotEmpty()) cues += SubtitleCue(start, end, body)
+                }
+            }
+            block.clear()
+        }
+        return cues
+    }
+
+    private fun ass(text: String): List<SubtitleCue> {
+        val cues = mutableListOf<SubtitleCue>()
+        var fields = listOf("layer", "start", "end", "style", "name", "marginl", "marginr", "marginv", "effect", "text")
+        var inEvents = false
+        for (line in text.split("\n")) {
+            val t = strip(line)
+            if (t.startsWith("[")) { inEvents = t.lowercase() == "[events]"; continue }
+            if (!inEvents) continue
+            val lower = t.lowercase()
+            if (lower.startsWith("format:")) {
+                fields = t.substring(7).split(",").map { strip(it).lowercase() }
+            } else if (lower.startsWith("dialogue:")) {
+                val parts = t.substring(9).split(",", limit = maxOf(1, fields.size))
+                val si = fields.indexOf("start")
+                val ei = fields.indexOf("end")
+                val ti = fields.indexOf("text")
+                if (parts.size < fields.size || si < 0 || ei < 0 || ti < 0) continue
+                val a = time.matchEntire(strip(parts[si])) ?: continue
+                val b = time.matchEntire(strip(parts[ei])) ?: continue
+                val raw = parts[ti].replace("\\N", "\n").replace("\\n", "\n").replace("\\h", " ")
+                val body = clean(raw.split("\n"))
+                val start = ms(a)
+                val end = ms(b)
+                if (end > start && body.isNotEmpty()) cues += SubtitleCue(start, end, body)
+            }
+        }
+        return cues
+    }
+}

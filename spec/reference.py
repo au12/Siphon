@@ -672,6 +672,98 @@ def subtitle_mpv(style):
     return opts
 
 
+
+# ---------------------------------------------------------------- subtitle files (v0.2)
+# The built-in players draw sidecar subtitle files with Siphon's own overlay, so styling and timing
+# work the same on every engine. These read SRT, WebVTT and (plainly) ASS/SSA.
+
+import re as _re
+
+_TIME = _re.compile(r"(?:([0-9]+):)?([0-9]{1,2}):([0-9]{1,2})[,.]([0-9]{1,3})")
+_TAG = _re.compile(r"<[^>]*>")
+_ASS_TAG = _re.compile(r"\{[^}]*\}")
+
+
+def _ms(m):
+    h = int(m.group(1) or 0)
+    frac = (m.group(4) + "00")[:3]
+    return ((h * 60 + int(m.group(2))) * 60 + int(m.group(3))) * 1000 + int(frac)
+
+
+def _clean_text(lines):
+    text = "\n".join(lines)
+    text = _ASS_TAG.sub("", _TAG.sub("", text))
+    text = (text.replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&"))
+    out = [ln.strip(" \t") for ln in text.split("\n")]
+    return "\n".join(ln for ln in out if ln)
+
+
+def _cues_srt_vtt(text):
+    cues = []
+    block = []
+    for line in text.split("\n") + [""]:
+        if line.strip(" \t") == "":
+            if block:
+                first = block[0].strip(" \t")
+                if not (first.startswith("NOTE") or first.startswith("STYLE") or first.startswith("REGION") or first.startswith("WEBVTT")):
+                    at = next((i for i, ln in enumerate(block) if "-->" in ln), None)
+                    if at is not None:
+                        left, right = block[at].split("-->", 1)
+                        a = _TIME.search(left)
+                        tokens = right.strip(" \t").split()
+                        b = _TIME.match(tokens[0]) if tokens else None
+                        if a and b:
+                            start, end = _ms(a), _ms(b)
+                            body = _clean_text(block[at + 1:])
+                            if end > start and body:
+                                cues.append([start, end, body])
+                block = []
+        else:
+            block.append(line)
+    return cues
+
+
+def _cues_ass(text):
+    cues = []
+    fields = ["layer", "start", "end", "style", "name", "marginl", "marginr", "marginv", "effect", "text"]
+    in_events = False
+    for line in text.split("\n"):
+        t = line.strip(" \t")
+        if t.startswith("["):
+            in_events = t.lower() == "[events]"
+            continue
+        if not in_events:
+            continue
+        if t.lower().startswith("format:"):
+            fields = [f.strip(" \t").lower() for f in t[7:].split(",")]
+        elif t.lower().startswith("dialogue:"):
+            parts = t[9:].split(",", len(fields) - 1)
+            if len(parts) < len(fields) or "start" not in fields or "end" not in fields or "text" not in fields:
+                continue
+            a = _TIME.fullmatch(parts[fields.index("start")].strip(" \t"))
+            b = _TIME.fullmatch(parts[fields.index("end")].strip(" \t"))
+            if not a or not b:
+                continue
+            raw = parts[fields.index("text")].replace("\\N", "\n").replace("\\n", "\n").replace("\\h", " ")
+            body = _clean_text(raw.split("\n"))
+            start, end = _ms(a), _ms(b)
+            if end > start and body:
+                cues.append([start, end, body])
+    return cues
+
+
+def parse_subtitles(text, fmt):
+    """Cues [startMs, endMs, text] in time order, with formatting tags removed. `fmt` is the file's codec."""
+    text = text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+    cues = _cues_ass(text) if fmt in ("ass", "ssa") else _cues_srt_vtt(text)
+    return sorted(cues, key=lambda c: (c[0], c[1]))
+
+
+def active_text(cues, time_ms, delay_ms):
+    """What shows at `time_ms` when subtitles are shifted by `delay_ms` (positive: later)."""
+    t = time_ms - delay_ms
+    return "\n".join(c[2] for c in cues if c[0] <= t < c[1])
+
 def run_style_case(case):
     kind = case["kind"]
     if kind == "derive":
@@ -685,6 +777,9 @@ def run_style_case(case):
         return {"theme": t, "json": theme_json(t)}
     if kind == "subtitle":
         return {"mpv": subtitle_mpv(case["style"])}
+    if kind == "cues":
+        cues = parse_subtitles(case["text"], case["format"])
+        return {"cues": cues, "at": [[t, d, active_text(cues, t, d)] for t, d in case.get("at", [])]}
     raise ValueError(kind)
 
 # ---------------------------------------------------------------- cases

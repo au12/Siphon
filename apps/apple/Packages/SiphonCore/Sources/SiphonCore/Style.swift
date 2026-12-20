@@ -238,3 +238,121 @@ public struct SubtitleStyle: Codable, Hashable, Sendable {
     /// Older mpv (before 0.39) names for options that were renamed; used when a new name is refused.
     public static let legacyNames = ["sub-outline-size": "sub-border-size", "sub-outline-color": "sub-border-color"]
 }
+
+// MARK: - Subtitle files
+
+/// One timed line of a subtitle file.
+public struct SubtitleCue: Hashable, Sendable {
+    public var startMs: Int64
+    public var endMs: Int64
+    public var text: String
+    public init(startMs: Int64, endMs: Int64, text: String) { self.startMs = startMs; self.endMs = endMs; self.text = text }
+}
+
+/// Reads SRT, WebVTT and (plainly) ASS/SSA files for Siphon's own subtitle overlay on the built-in players, so styling
+/// and timing work the same on every engine. Follows parse_subtitles and active_text in spec/reference.py.
+public enum SubtitleCues {
+    private static let time = try! NSRegularExpression(pattern: #"(?:([0-9]+):)?([0-9]{1,2}):([0-9]{1,2})[,.]([0-9]{1,3})"#)
+    private static let tag = try! NSRegularExpression(pattern: "<[^>]*>")
+    private static let assTag = try! NSRegularExpression(pattern: #"\{[^}]*\}"#)
+
+    public static func parse(_ input: String, format: String) -> [SubtitleCue] {
+        var text = input
+        while text.hasPrefix("\u{FEFF}") { text.removeFirst() }
+        text = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        let cues = format == "ass" || format == "ssa" ? ass(text) : srtVtt(text)
+        return cues.enumerated().sorted { a, b in
+            (a.element.startMs, a.element.endMs, a.offset) < (b.element.startMs, b.element.endMs, b.offset)
+        }.map(\.element)
+    }
+
+    /// What shows at `timeMs` when subtitles are shifted by `delayMs` (positive: later).
+    public static func activeText(_ cues: [SubtitleCue], timeMs: Int64, delayMs: Int64) -> String {
+        let t = timeMs - delayMs
+        return cues.filter { $0.startMs <= t && t < $0.endMs }.map(\.text).joined(separator: "\n")
+    }
+
+    // A time in `s`: the first match (search) or a match of the whole string.
+    private static func ms(_ s: String, whole: Bool) -> Int64? {
+        let ns = s as NSString
+        let range = NSRange(location: 0, length: ns.length)
+        guard let m = whole ? time.firstMatch(in: s, options: [.anchored], range: range) : time.firstMatch(in: s, range: range) else { return nil }
+        if whole && m.range.length != ns.length { return nil }
+        func group(_ i: Int) -> String? { m.range(at: i).location == NSNotFound ? nil : ns.substring(with: m.range(at: i)) }
+        let h = Int64(group(1) ?? "0") ?? 0
+        guard let mm = Int64(group(2) ?? ""), let ss = Int64(group(3) ?? ""), let f = group(4) else { return nil }
+        let frac = Int64(String((f + "00").prefix(3))) ?? 0
+        return ((h * 60 + mm) * 60 + ss) * 1000 + frac
+    }
+
+    /// The time at the start of `s` (Python's re.match).
+    private static func leadingMs(_ s: String) -> Int64? {
+        let ns = s as NSString
+        guard let m = time.firstMatch(in: s, options: [.anchored], range: NSRange(location: 0, length: ns.length)) else { return nil }
+        return ms(ns.substring(with: m.range), whole: true)
+    }
+
+    private static func strip(_ s: String) -> String {
+        var v = Substring(s)
+        while let f = v.first, f == " " || f == "\t" { v.removeFirst() }
+        while let l = v.last, l == " " || l == "\t" { v.removeLast() }
+        return String(v)
+    }
+
+    private static func clean(_ lines: [String]) -> String {
+        var text = lines.joined(separator: "\n")
+        text = tag.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: (text as NSString).length), withTemplate: "")
+        text = assTag.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: (text as NSString).length), withTemplate: "")
+        text = text.replacingOccurrences(of: "&nbsp;", with: " ").replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&gt;", with: ">").replacingOccurrences(of: "&amp;", with: "&")
+        return text.components(separatedBy: "\n").map(strip).filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    private static func srtVtt(_ text: String) -> [SubtitleCue] {
+        var cues: [SubtitleCue] = []
+        var block: [String] = []
+        for line in text.components(separatedBy: "\n") + [""] {
+            if strip(line).isEmpty {
+                defer { block = [] }
+                guard let first = block.first.map(strip) else { continue }
+                if ["NOTE", "STYLE", "REGION", "WEBVTT"].contains(where: { first.hasPrefix($0) }) { continue }
+                guard let at = block.firstIndex(where: { $0.contains("-->") }) else { continue }
+                let sides = block[at].components(separatedBy: "-->")
+                let left = sides[0]
+                let right = sides.dropFirst().joined(separator: "-->")
+                let token = strip(right).split(whereSeparator: { $0 == " " || $0 == "\t" }).first.map(String.init)
+                guard let start = ms(left, whole: false), let token, let end = leadingMs(token) else { continue }
+                let body = clean(Array(block[(at + 1)...]))
+                if end > start && !body.isEmpty { cues.append(SubtitleCue(startMs: start, endMs: end, text: body)) }
+            } else {
+                block.append(line)
+            }
+        }
+        return cues
+    }
+
+    private static func ass(_ text: String) -> [SubtitleCue] {
+        var cues: [SubtitleCue] = []
+        var fields = ["layer", "start", "end", "style", "name", "marginl", "marginr", "marginv", "effect", "text"]
+        var inEvents = false
+        for line in text.components(separatedBy: "\n") {
+            let t = strip(line)
+            if t.hasPrefix("[") { inEvents = t.lowercased() == "[events]"; continue }
+            guard inEvents else { continue }
+            let lower = t.lowercased()
+            if lower.hasPrefix("format:") {
+                fields = String(t.dropFirst(7)).components(separatedBy: ",").map { strip($0).lowercased() }
+            } else if lower.hasPrefix("dialogue:") {
+                let parts = String(t.dropFirst(9)).split(separator: ",", maxSplits: max(0, fields.count - 1), omittingEmptySubsequences: false).map(String.init)
+                guard parts.count >= fields.count, let si = fields.firstIndex(of: "start"), let ei = fields.firstIndex(of: "end"),
+                      let ti = fields.firstIndex(of: "text"),
+                      let start = ms(strip(parts[si]), whole: true), let end = ms(strip(parts[ei]), whole: true) else { continue }
+                let raw = parts[ti].replacingOccurrences(of: "\\N", with: "\n").replacingOccurrences(of: "\\n", with: "\n")
+                    .replacingOccurrences(of: "\\h", with: " ")
+                let body = clean(raw.components(separatedBy: "\n"))
+                if end > start && !body.isEmpty { cues.append(SubtitleCue(startMs: start, endMs: end, text: body)) }
+            }
+        }
+        return cues
+    }
+}

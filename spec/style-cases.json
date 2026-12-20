@@ -882,6 +882,291 @@
         "json": "{\"siphonTheme\":1,\"name\":\" Tide \",\"colors\":{\"bg\":\"#0A121C\",\"surface\":\"#0F1A27\",\"surface2\":\"#18232F\",\"surface3\":\"#212B38\",\"line\":\"#2E3844\",\"text\":\"#EAF1F7\",\"text2\":\"#A7AEB5\",\"text3\":\"#8C939B\",\"accent\":\"#5FB3C9\",\"accentLight\":\"#A7D5E1\",\"accentDeep\":\"#3E7483\",\"onAccent\":\"#15120A\",\"danger\":\"#E8735F\",\"success\":\"#8FC79A\"}}",
         "link": "siphon://theme/eyJzaXBob25UaGVtZSI6MSwibmFtZSI6IsKgVGlkZcKgIiwiY29sb3JzIjp7ImJnIjoiIzBBMTIxQyIsInN1cmZhY2UiOiIjMEYxQTI3Iiwic3VyZmFjZTIiOiIjMTgyMzJGIiwic3VyZmFjZTMiOiIjMjEyQjM4IiwibGluZSI6IiMyRTM4NDQiLCJ0ZXh0IjoiI0VBRjFGNyIsInRleHQyIjoiI0E3QUVCNSIsInRleHQzIjoiIzhDOTM5QiIsImFjY2VudCI6IiM1RkIzQzkiLCJhY2NlbnRMaWdodCI6IiNBN0Q1RTEiLCJhY2NlbnREZWVwIjoiIzNFNzQ4MyIsIm9uQWNjZW50IjoiIzE1MTIwQSIsImRhbmdlciI6IiNFODczNUYiLCJzdWNjZXNzIjoiIzhGQzc5QSJ9fQ"
       }
+    },
+    {
+      "name": "cues-srt",
+      "kind": "cues",
+      "format": "srt",
+      "text": "﻿1\r\n00:00:01,000 --> 00:00:04,000\r\n<i>Hello</i> from the <font color=\"#ff0\">mock</font> server.\r\n\r\n2\r\n00:00:04,500 --> 00:00:06,000\r\n{\\an8}Line one\r\n  Line two  \r\n\r\n3\r\n00:00:07,000 --> 00:00:06,000\r\nBackwards, so dropped\r\n\r\n4\r\n00:01:00,5 --> 00:01:02,25\r\nShort fractions & <b>tags</b>\r\n",
+      "at": [
+        [
+          0,
+          0
+        ],
+        [
+          1000,
+          0
+        ],
+        [
+          3999,
+          0
+        ],
+        [
+          4000,
+          0
+        ],
+        [
+          4500,
+          0
+        ],
+        [
+          60600,
+          0
+        ],
+        [
+          2000,
+          1500
+        ],
+        [
+          500,
+          -600
+        ]
+      ],
+      "expect": {
+        "cues": [
+          [
+            1000,
+            4000,
+            "Hello from the mock server."
+          ],
+          [
+            4500,
+            6000,
+            "Line one\nLine two"
+          ],
+          [
+            60500,
+            62250,
+            "Short fractions & tags"
+          ]
+        ],
+        "at": [
+          [
+            0,
+            0,
+            ""
+          ],
+          [
+            1000,
+            0,
+            "Hello from the mock server."
+          ],
+          [
+            3999,
+            0,
+            "Hello from the mock server."
+          ],
+          [
+            4000,
+            0,
+            ""
+          ],
+          [
+            4500,
+            0,
+            "Line one\nLine two"
+          ],
+          [
+            60600,
+            0,
+            "Short fractions & tags"
+          ],
+          [
+            2000,
+            1500,
+            ""
+          ],
+          [
+            500,
+            -600,
+            "Hello from the mock server."
+          ]
+        ]
+      }
+    },
+    {
+      "name": "cues-webvtt",
+      "kind": "cues",
+      "format": "webvtt",
+      "text": "WEBVTT - with a title\n\nNOTE this is a comment\nwith --> an arrow in it\n\nSTYLE\n::cue { color: lime }\n\nintro\n00:01.000 --> 00:03.500 align:start position:10%\n<v Narrator>Once upon a time</v>\n\n00:00:03.000 --> 00:00:05.000\nOverlapping &amp; escaped &lt;3\n\n01:00:00.000 --> 01:00:01.000\nAn hour in\n\n00:10.000 --> 00:12.000\n<c.yellow>   </c>\n",
+      "at": [
+        [
+          1000,
+          0
+        ],
+        [
+          3200,
+          0
+        ],
+        [
+          4000,
+          0
+        ],
+        [
+          3600000,
+          0
+        ],
+        [
+          11000,
+          0
+        ],
+        [
+          3200,
+          2500
+        ]
+      ],
+      "expect": {
+        "cues": [
+          [
+            1000,
+            3500,
+            "Once upon a time"
+          ],
+          [
+            3000,
+            5000,
+            "Overlapping & escaped <3"
+          ],
+          [
+            3600000,
+            3601000,
+            "An hour in"
+          ]
+        ],
+        "at": [
+          [
+            1000,
+            0,
+            "Once upon a time"
+          ],
+          [
+            3200,
+            0,
+            "Once upon a time\nOverlapping & escaped <3"
+          ],
+          [
+            4000,
+            0,
+            "Overlapping & escaped <3"
+          ],
+          [
+            3600000,
+            0,
+            "An hour in"
+          ],
+          [
+            11000,
+            0,
+            ""
+          ],
+          [
+            3200,
+            2500,
+            ""
+          ]
+        ]
+      }
+    },
+    {
+      "name": "cues-ass",
+      "kind": "cues",
+      "format": "ass",
+      "text": "[Script Info]\nTitle: Mock\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Default,Arial,20\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:02.00,0:00:04.50,Default,,0,0,0,,{\\i1}Hello{\\i0}, with a comma\\Nand a second line\nComment: 0,0:00:05.00,0:00:06.00,Default,,0,0,0,,Not shown\nDialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,Earlier line\\hspaced\nDialogue: 0,bad,0:00:02.00,Default,,0,0,0,,Bad time\n",
+      "at": [
+        [
+          1500,
+          0
+        ],
+        [
+          2000,
+          0
+        ],
+        [
+          5500,
+          0
+        ]
+      ],
+      "expect": {
+        "cues": [
+          [
+            1000,
+            2000,
+            "Earlier line spaced"
+          ],
+          [
+            2000,
+            4500,
+            "Hello, with a comma\nand a second line"
+          ]
+        ],
+        "at": [
+          [
+            1500,
+            0,
+            "Earlier line spaced"
+          ],
+          [
+            2000,
+            0,
+            "Hello, with a comma\nand a second line"
+          ],
+          [
+            5500,
+            0,
+            ""
+          ]
+        ]
+      }
+    },
+    {
+      "name": "cues-ass-custom-format",
+      "kind": "cues",
+      "format": "ssa",
+      "text": "[Events]\nFormat: Start, End, Text\nDialogue: 0:00:00.50,0:00:01.00,Custom, format\n",
+      "at": [
+        [
+          600,
+          0
+        ]
+      ],
+      "expect": {
+        "cues": [
+          [
+            500,
+            1000,
+            "Custom, format"
+          ]
+        ],
+        "at": [
+          [
+            600,
+            0,
+            "Custom, format"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "cues-empty-file",
+      "kind": "cues",
+      "format": "srt",
+      "text": "",
+      "at": [
+        [
+          0,
+          0
+        ]
+      ],
+      "expect": {
+        "cues": [],
+        "at": [
+          [
+            0,
+            0,
+            ""
+          ]
+        ]
+      }
     }
   ]
 }

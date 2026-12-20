@@ -90,6 +90,17 @@ class LibraryTest {
                     val style = testJson.decodeFromJsonElement<SubtitleStyle>(c["style"]!!)
                     assertEquals(expect["mpv"]!!.jsonArray.map { it.strings() }, style.mpvOptions.map { listOf(it.first, it.second) }, "$name mpv")
                 }
+                "cues" -> {
+                    val cues = SubtitleCues.parse(c["text"].s()!!, c["format"].s()!!)
+                    val expected = expect["cues"]!!.jsonArray.map { val a = it.jsonArray; SubtitleCue(a[0].jsonPrimitive.long, a[1].jsonPrimitive.long, a[2].s()!!) }
+                    assertEquals(expected, cues, "$name cues")
+                    for (at in expect["at"]!!.jsonArray) {
+                        val a = at.jsonArray
+                        val t = a[0].jsonPrimitive.long
+                        val d = a[1].jsonPrimitive.long
+                        assertEquals(a[2].s(), SubtitleCues.activeText(cues, t, d), "$name at $t delay $d")
+                    }
+                }
                 else -> fail("unknown kind in $name")
             }
         }

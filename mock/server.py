@@ -391,6 +391,10 @@ class Handler(BaseHTTPRequestHandler):
         if m and method == "GET":
             found = [CAT.items[k] for k in m.group(1).split(",") if k in CAT.items]
             return self.send_json(self.mc(size=len(found), allowSync=True, Metadata=found)) if found else self.send_status(404)
+        m = re.match(r"^/library/metadata/(\d+)/allLeaves$", p)
+        if m:
+            leaves = [CAT.items[e] for season in CAT.children.get(m.group(1), []) for e in CAT.children.get(season, [])]
+            return self.send_json(self.mc(size=len(leaves), Metadata=leaves))
         m = re.match(r"^/library/metadata/(\d+)/children$", p)
         if m:
             kids = [CAT.items[k] for k in CAT.children.get(m.group(1), [])]
@@ -412,7 +416,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_file(path, "application/octet-stream") if path else self.send_status(404)
         m = re.match(r"^/library/streams/\d+$", p)
         if m:
-            body = b"1\n00:00:01,000 --> 00:00:04,000\nHello from the mock server.\n\n"
+            # A line every three seconds for the whole 30 s clip, so a screenshot at any moment shows one.
+            body = "".join(f"{i + 1}\n00:00:{i * 3:02d},000 --> 00:00:{i * 3 + 2:02d},900\nSubtitle line {i + 1} from the mock server.\n\n"
+                           for i in range(10)).encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/plain")
             self.send_header("Content-Length", str(len(body)))

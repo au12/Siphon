@@ -75,6 +75,14 @@ final class LibraryTests: XCTestCase {
             case "subtitle":
                 let style = try decode(SubtitleStyle.self, c["style"]!)
                 XCTAssertEqual(style.mpvOptions.map { [$0.0, $0.1] }, expect["mpv"] as? [[String]], "\(name) mpv")
+            case "cues":
+                let cues = SubtitleCues.parse(c["text"] as! String, format: c["format"] as! String)
+                let expected = (expect["cues"] as! [[Any]]).map { SubtitleCue(startMs: ($0[0] as! NSNumber).int64Value, endMs: ($0[1] as! NSNumber).int64Value, text: $0[2] as! String) }
+                XCTAssertEqual(cues, expected, "\(name) cues")
+                for at in expect["at"] as! [[Any]] {
+                    let t = (at[0] as! NSNumber).int64Value, d = (at[1] as! NSNumber).int64Value
+                    XCTAssertEqual(SubtitleCues.activeText(cues, timeMs: t, delayMs: d), at[2] as? String, "\(name) at \(t) delay \(d)")
+                }
             default:
                 XCTFail("unknown kind in \(name)")
             }
