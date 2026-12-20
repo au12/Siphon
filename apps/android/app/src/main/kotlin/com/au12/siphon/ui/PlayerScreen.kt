@@ -38,6 +38,8 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -61,6 +63,8 @@ import com.au12.siphon.SiphonApp
 import com.au12.siphon.core.DownloadRecord
 import com.au12.siphon.core.Format
 import com.au12.siphon.player.PlayerModel
+import com.au12.siphon.player.WatchTogether
+import com.au12.siphon.player.WatchTogetherSession
 import kotlinx.coroutines.delay
 
 /** What plays next: a downloaded episode, or the next item of a stream. */
@@ -176,8 +180,12 @@ fun PlayerScreen(model: PlayerModel, next: UpNext?, stream: StreamControls? = nu
                         val it0 = model.item
                         Text(if (it0.isEpisode) it0.showTitle ?: it0.title else it0.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         if (it0.isEpisode) Text(listOfNotNull(it0.episodeLabel, it0.title).joinToString(" · "), color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, maxLines = 1)
+                        val together = WatchTogether.get(LocalContext.current)
+                        if (together.isActive) Text(togetherSummary(together), color = t.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                     RoundIcon({ Icon(SiphonIcons.Pip, "Picture in picture", tint = Color.White) }, onPip)
+                    Spacer(Modifier.width(8.dp))
+                    TogetherMenu(model)
                     Spacer(Modifier.width(8.dp))
                     TrackMenu(model, stream, onFindSubtitles = { findingSubs = true })
                 }
@@ -257,6 +265,43 @@ private fun formatSpeed(s: Double) = if (s % 1.0 == 0.0) "${s.toInt()}" else "$s
 @Composable
 internal fun RoundIcon(icon: @Composable () -> Unit, onClick: () -> Unit) {
     Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)).clickable(onClick = onClick), contentAlignment = Alignment.Center) { icon() }
+}
+
+private fun togetherSummary(w: WatchTogetherSession): String = when (val r = w.role) {
+    WatchTogetherSession.Role.Hosting -> if (w.people.isEmpty()) "Watch Together · waiting for others" else "Watching with " + w.people.joinToString(", ")
+    is WatchTogetherSession.Role.Joined -> "Watching with ${r.host}"
+    WatchTogetherSession.Role.Off -> ""
+}
+
+/** Host or end Watch Together. Joining is on Home, so a guest opens what the host plays. */
+@Composable
+private fun TogetherMenu(model: PlayerModel) {
+    val context = LocalContext.current
+    val together = WatchTogether.get(context)
+    var open by remember { mutableStateOf(false) }
+    LaunchedEffect(model) { together.attach(model) }
+    DisposableEffect(model) { onDispose { together.detach(model) } }
+    Box {
+        RoundIcon({ Icon(SiphonIcons.People, "Watch together", tint = if (together.isActive) LocalSiphon.current.accent else Color.White) }) { open = true }
+        DropdownMenu(open, { open = false }) {
+            when (val r = together.role) {
+                WatchTogetherSession.Role.Off -> {
+                    DropdownMenuItem(text = { Text("Watch together") }, onClick = { open = false; together.startHosting(context, model) })
+                    Text("Others on this network open Watch Together in Siphon and join. Everyone needs this title downloaded or the server in reach.",
+                        fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).widthIn(max = 260.dp))
+                }
+                WatchTogetherSession.Role.Hosting -> {
+                    if (together.people.isEmpty()) Text("Waiting for others to join", fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                    together.people.forEach { Text(it, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
+                    DropdownMenuItem(text = { Text("End Watch Together") }, onClick = { open = false; together.stop() })
+                }
+                is WatchTogetherSession.Role.Joined -> {
+                    Text("Following ${r.host}", fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                    DropdownMenuItem(text = { Text("Leave") }, onClick = { open = false; together.stop() })
+                }
+            }
+        }
+    }
 }
 
 @Composable

@@ -205,6 +205,9 @@ fun HomeScreen(nav: Nav) {
                         Text(text, color = t.text2, fontSize = 12.sp)
                     }
                 }
+                var joining by remember { mutableStateOf(false) }
+                IconButton(onClick = { joining = true }) { Icon(SiphonIcons.People, "Watch together", tint = t.text2) }
+                if (joining) WatchTogetherDialog { joining = false }
                 if (state.servers.size > 1) {
                     var open by remember { mutableStateOf(false) }
                     Box {

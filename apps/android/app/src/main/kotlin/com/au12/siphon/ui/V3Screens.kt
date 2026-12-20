@@ -69,6 +69,10 @@ import com.au12.siphon.player.PlayerModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 
 /** Parts that are built but not switched on yet. Music arrives with the music player. */
 object Features {
@@ -490,4 +494,55 @@ fun TrackersScreen(nav: Nav) {
     }, confirmButton = {
         TextButton(onClick = { if (pasted.isNotEmpty()) sync.save(com.au12.siphon.core.TrackerToken(pasted), com.au12.siphon.core.TrackerKind.ANILIST); pasted = ""; pasting = false }) { Text("Connect", color = t.accent) }
     }, dismissButton = { TextButton(onClick = { pasting = false }) { Text("Cancel") } })
+}
+
+
+/**
+ * Join someone's Watch Together session: found nearby (NSD), or by address (a tailnet, where NSD doesn't reach).
+ * To host, start playing something and pick Watch together in the player.
+ */
+@Composable
+fun WatchTogetherDialog(onDismiss: () -> Unit) {
+    val t = LocalSiphon.current
+    val context = LocalContext.current
+    val together = com.au12.siphon.player.WatchTogether.get(context)
+    var address by remember { mutableStateOf("") }
+    DisposableEffect(Unit) {
+        together.browse(context)
+        onDispose { together.stopBrowsing() }
+    }
+    LaunchedEffect(together.hostItem) { if (together.hostItem != null) onDismiss() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+        title = { Text("Watch Together") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Nearby", color = t.text2, fontSize = 12.sp)
+                if (together.nearby.isEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = t.accent)
+                        Spacer(Modifier.width(10.dp))
+                        Text("Looking for people watching nearby…", color = t.text2)
+                    }
+                }
+                together.nearby.forEach { peer ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { together.join(peer) }.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Icon(SiphonIcons.People, null, tint = t.accent)
+                        Spacer(Modifier.width(10.dp))
+                        Text(peer.name, color = t.text, modifier = Modifier.weight(1f))
+                        Text("Join", color = t.accent, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Text("To host, start playing something and pick Watch together in the player. Everyone plays their own copy, so each person needs the title downloaded or their Plex server in reach.",
+                    color = t.text3, fontSize = 12.sp)
+                HorizontalDivider()
+                Text("By address (Tailscale and other networks)", color = t.text2, fontSize = 12.sp)
+                OutlinedTextField(address, { address = it }, singleLine = true, placeholder = { Text("100.101.102.103") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                SecondaryButton("Join by address") { if (address.isNotBlank()) together.join(address) }
+                together.status?.let { Text(it, color = t.text2, fontSize = 13.sp) }
+            }
+        })
 }

@@ -163,6 +163,8 @@ object Demo {
     @Volatile var music = false
     /** End-to-end runs: connect every tracker to the mock. */
     @Volatile var trackers = false
+    /** End-to-end runs: host Watch Together from the player and join it from a second session over loopback. */
+    @Volatile var together = false
 
     fun load(prefs: Prefs) { if (BuildConfig.DEBUG) server = prefs.string("demoServer") }
 
@@ -181,6 +183,7 @@ object Demo {
         streamQuality = intent.getStringExtra("demoStreamQuality")
         music = intent.getBooleanExtra("demoMusic", false)
         trackers = intent.getBooleanExtra("demoTrackers", false)
+        together = intent.getBooleanExtra("demoTogether", false)
         return server != null
     }
 

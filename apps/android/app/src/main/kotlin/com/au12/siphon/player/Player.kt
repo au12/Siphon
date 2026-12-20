@@ -135,23 +135,31 @@ class PlayerModel(private val context: Context, val item: PlaybackItem, val engi
         ended = false
         paused = false
         exo?.play() ?: mpv?.setPropertyBoolean("pause", false)
+        together("play")
     }
 
     fun pause() {
         paused = true
         exo?.pause() ?: mpv?.setPropertyBoolean("pause", true)
         saveProgress(force = true)
+        together("pause")
     }
 
     fun seek(seconds: Double) {
         val t = seconds.coerceIn(0.0, if (duration > 0) duration - 1 else seconds)
         position = t
+        together("seek", t)
         if (isTranscode) onTranscodeSeek?.let { it(t); return }
         val local = maxOf(0.0, t - timeBase)
         exo?.seekTo((local * 1000).toLong()) ?: mpv?.command(arrayOf("seek", "%.3f".format(java.util.Locale.US, local), "absolute"))
     }
 
     fun skip(delta: Double) = seek(position + delta)
+
+    /** Tells Watch Together about a change the person made, when this is the player it keeps in step. */
+    private fun together(op: String, pos: Double? = null) {
+        if (WatchTogether.player === this) WatchTogether.localChange(op, pos)
+    }
 
     fun changeSpeed(s: Double) {
         speed = s
@@ -508,6 +516,16 @@ class PlayerModel(private val context: Context, val item: PlaybackItem, val engi
 
 class PlayerActivity : ComponentActivity() {
     companion object {
+        /** The open player, so a Watch Together guest can swap it when the host moves on to another title. */
+        private var current: java.lang.ref.WeakReference<PlayerActivity>? = null
+
+        /** A guest opens what the host plays: their download when they have it, otherwise a stream from the server. */
+        fun openForTogether(context: Context, item: WatchTogetherSession.HostItem) {
+            current?.get()?.let { it.replacedByTogether = true; it.finish() }
+            val r = SiphonApp.instance.downloads.record(item.serverId, item.ratingKey)?.takeIf { it.state == com.au12.siphon.core.DownloadState.READY }
+            if (r != null) start(context, r.id) else stream(context, item.serverId, item.ratingKey)
+        }
+
         fun start(context: Context, id: String) {
             context.startActivity(Intent(context, PlayerActivity::class.java).putExtra("id", id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
@@ -527,9 +545,11 @@ class PlayerActivity : ComponentActivity() {
     private var request: StreamRequest? = null
     private var preparing: kotlinx.coroutines.Job? = null
     private val scope = kotlinx.coroutines.MainScope()
+    private var replacedByTogether = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        current = java.lang.ref.WeakReference(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowInsetsControllerCompat(window, window.decorView).apply {
@@ -542,6 +562,10 @@ class PlayerActivity : ComponentActivity() {
             request = StreamRequest(serverId, ratingKey, intent.getStringArrayExtra("queue")?.toList() ?: emptyList())
             startStream(intent.getStringExtra("quality"), null)
         } else if (!open(intent.getStringExtra("id"))) { finish(); return }
+        if (com.au12.siphon.Demo.server != null && com.au12.siphon.Demo.together) {
+            com.au12.siphon.Demo.together = false
+            scope.launch { demoTogether() }
+        }
         if (com.au12.siphon.Demo.server != null && com.au12.siphon.Demo.next) {
             Handler(Looper.getMainLooper()).postDelayed({ if (!isFinishing) { AppLog.info("Demo: going on to the next episode"); playNext() } }, 6000)
         }
@@ -563,6 +587,26 @@ class PlayerActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** End-to-end runs: host, join from a second session over loopback, pause from the guest, check the host paused. */
+    private suspend fun demoTogether() {
+        val together = WatchTogether.get(this)
+        for (i in 0 until 40) { if ((model?.duration ?: 0.0) > 0) break; kotlinx.coroutines.delay(500) }
+        val host = model ?: run { AppLog.error("Demo: Watch Together had no player to host"); return }
+        together.startHosting(this, host)
+        kotlinx.coroutines.delay(2000)
+        val guest = WatchTogetherSession("Demo guest", opensPlayer = false)
+        guest.join("127.0.0.1")
+        for (i in 0 until 20) { if (guest.hostItem != null) break; kotlinx.coroutines.delay(500) }
+        if (guest.hostItem == null) { AppLog.error("Demo: Watch Together guest couldn't join"); guest.stop(); return }
+        guest.command("pause")
+        for (i in 0 until 20) { if (host.paused) break; kotlinx.coroutines.delay(250) }
+        AppLog.info("Demo: Watch Together guest saw ${guest.hostItem?.title}, ${together.people.size} joined, host ${if (host.paused) "paused" else "still playing"} after the guest paused")
+        guest.command("play")
+        kotlinx.coroutines.delay(4000)
+        AppLog.info("Demo: Watch Together guest got ${guest.received} messages; host ${if (host.paused) "paused" else "playing"}")
+        guest.stop()
     }
 
     private fun open(id: String?): Boolean {
@@ -665,6 +709,9 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        // Leaving the player leaves Watch Together, unless a guest is only switching to the host's next title.
+        if (isFinishing && !replacedByTogether) WatchTogether.get(this).stop()
+        if (current?.get() === this) current = null
         preparing?.cancel()
         scope.cancel()
         model?.release()
