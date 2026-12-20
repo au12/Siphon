@@ -2,6 +2,7 @@ package com.au12.siphon.core
 
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlin.test.assertFailsWith
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonPrimitive
@@ -234,6 +235,48 @@ class MockServerTest {
     }
 
     /** v0.3: music with lyrics, collections, playlists, search, Home profiles, subtitle search, streaming and ratings. */
+    @Test
+    fun cacheAndLibraryFilter() = runBlocking {
+        if (!ensure()) return@runBlocking
+        val saved = HashMap<String, ByteArray>()
+        PlexCache.store = object : ResponseStore {
+            override fun get(key: String) = saved[key]
+            override fun put(key: String, data: ByteArray) { saved[key] = data }
+            override fun removeAll() = saved.clear()
+        }
+        try {
+            val client = PlexServerClient(base, "mock-token", http, cacheScope = "server-1")
+            assertFailsWith<PlexException.CacheMiss> { kotlinx.coroutines.withContext(PlexCache.CacheOnly) { client.hubs() } }
+            val fresh = client.items("2", 0, 20)
+            val cached = kotlinx.coroutines.withContext(PlexCache.CacheOnly) { client.items("2", 0, 20) }
+            assertEquals(fresh.first.map { it.ratingKey }, cached.first.map { it.ratingKey })
+            assertEquals(fresh.second, cached.second)
+            val other = PlexServerClient(base, "other-token", http, cacheScope = "server-1")
+            assertFailsWith<PlexException.CacheMiss> { kotlinx.coroutines.withContext(PlexCache.CacheOnly) { other.items("2", 0, 20) } }
+            val all = client.items("1", 0, 50)
+            val word = all.first[0].title.split(" ").last().lowercase()
+            val found = client.items("1", 0, 50, title = word)
+            assertTrue(found.first.isNotEmpty() && found.first.all { it.title.lowercase().contains(word) })
+            assertTrue(found.second <= all.second)
+            // Same keys as SiphonCore's PlexCache.key.
+            assertEquals(16, PlexCache.key(listOf("server", "token", "/hubs")).length)
+        } finally {
+            PlexCache.store = null
+        }
+    }
+
+    @Test
+    fun fileStoreRoundTrip() {
+        val dir = kotlin.io.path.createTempDirectory("siphon-cache").toFile()
+        val store = FileResponseStore(dir)
+        store.put("k1", "hello".toByteArray())
+        assertEquals("hello", String(store.get("k1")!!))
+        Thread.sleep(200)
+        assertEquals("hello", String(FileResponseStore(dir).get("k1")!!), "kept on disk for the next launch")
+        store.removeAll()
+        assertEquals(null, store.get("k1"))
+    }
+
     @Test
     fun fullClient() = runBlocking {
         if (!ensure()) return@runBlocking

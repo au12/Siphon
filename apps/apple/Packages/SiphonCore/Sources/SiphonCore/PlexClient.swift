@@ -41,6 +41,8 @@ public enum PlexError: Error, Equatable, Sendable, LocalizedError {
     case wrongPin
     /// The server won't stream this (for example remote streaming without the owner's Plex Pass or Remote Watch Pass).
     case streamRefused(String)
+    /// A device-only read found nothing saved (see `PlexCache`).
+    case cacheMiss
 
     public var errorDescription: String? {
         switch self {
@@ -54,6 +56,7 @@ public enum PlexError: Error, Equatable, Sendable, LocalizedError {
         case .noConnection(let name): return "\(name) isn't reachable from this network right now."
         case .wrongPin: return "That PIN isn't right for this profile."
         case .streamRefused(let why): return "The server won't stream this: \(why)"
+        case .cacheMiss: return "This isn't saved on this device yet."
         }
     }
 }
@@ -462,15 +465,32 @@ public struct PlexServerClient: Sendable {
     public let base: URL
     public let token: String
     public let http: PlexHTTP
+    /// Keeps saved responses apart per server and profile (the server's id); the same on every connection to it.
+    public var cacheScope: String
 
-    public init(base: URL, token: String, http: PlexHTTP) {
-        self.base = base; self.token = token; self.http = http
+    public init(base: URL, token: String, http: PlexHTTP, cacheScope: String = "") {
+        self.base = base; self.token = token; self.http = http; self.cacheScope = cacheScope
     }
 
     func url(_ path: String, _ query: [(String, String)] = []) -> URL { PlexHTTP.url(base, path, query) }
 
+    /// Library reads: from the server (saving the answer for next time), or with `PlexCache.cacheOnly` set, only
+    /// from what's saved on the device.
     func container(_ path: String, _ query: [(String, String)] = [], headers: [String: String] = [:]) async throws -> PlexMetadataContainer {
-        try await http.json(PlexContainer<PlexMetadataContainer>.self, url(path, query), method: "GET", token: token, headers: headers).mediaContainer
+        let key = PlexCache.key([cacheScope.isEmpty ? base.absoluteString : cacheScope, token, path]
+            + query.map { "\($0.0)=\($0.1)" } + headers.sorted { $0.key < $1.key }.map { "\($0.key):\($0.value)" })
+        if PlexCache.cacheOnly {
+            guard let data = PlexCache.store?.get(key) else { throw PlexError.cacheMiss }
+            return try Self.decode(data)
+        }
+        let (data, _) = try await http.send("GET", url(path, query), token: token, headers: headers)
+        let c = try Self.decode(data)
+        PlexCache.store?.put(key, data)
+        return c
+    }
+
+    static func decode(_ data: Data) throws -> PlexMetadataContainer {
+        do { return try JSONDecoder().decode(PlexContainer<PlexMetadataContainer>.self, from: data).mediaContainer } catch { throw PlexError.badResponse }
     }
 
     public func info() async throws -> PlexServerInfo {
@@ -489,9 +509,12 @@ public struct PlexServerClient: Sendable {
 
     public func sections() async throws -> [PlexDirectory] { try await container("/library/sections").directories }
 
-    public func items(section: String, start: Int, size: Int, sort: String = "titleSort", unwatched: Bool = false) async throws -> (items: [PlexMetadata], total: Int) {
+    /// A page of a library, optionally only titles containing `title` (Plex's own filter, on the server).
+    public func items(section: String, start: Int, size: Int, sort: String = "titleSort", unwatched: Bool = false,
+                      title: String? = nil) async throws -> (items: [PlexMetadata], total: Int) {
         var q: [(String, String)] = [("sort", sort), ("includeGuids", "1")]
         if unwatched { q.append(("unwatched", "1")) }
+        if let title, !title.isEmpty { q.append(("title", title)) }
         let c = try await container("/library/sections/\(section)/all", q,
                                     headers: ["X-Plex-Container-Start": String(start), "X-Plex-Container-Size": String(size)])
         return (c.metadata, c.totalSize ?? c.metadata.count)

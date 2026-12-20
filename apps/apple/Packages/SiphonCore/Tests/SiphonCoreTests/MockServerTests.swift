@@ -208,6 +208,35 @@ final class MockServerTests: XCTestCase {
         XCTAssertEqual(((log[2]["body"] as? [String: Any])?["variables"] as? [String: Any])?["progress"] as? Int, full.index)
     }
 
+    /// v0.5: library reads are saved and can be read back from the device alone; a library filters by title.
+    func testCacheAndLibraryFilter() async throws {
+        let store = MemoryStore()
+        PlexCache.store = store
+        defer { PlexCache.store = nil }
+        let client = PlexServerClient(base: base, token: "mock-token", http: http, cacheScope: "server-1")
+        do {
+            _ = try await PlexCache.$cacheOnly.withValue(true) { try await client.hubs() }
+            XCTFail("nothing saved yet, so a device-only read must miss")
+        } catch let e as PlexError { XCTAssertEqual(e, .cacheMiss) }
+        let fresh = try await client.items(section: "2", start: 0, size: 20)
+        let cached = try await PlexCache.$cacheOnly.withValue(true) { try await client.items(section: "2", start: 0, size: 20) }
+        XCTAssertEqual(cached.items.map(\.ratingKey), fresh.items.map(\.ratingKey))
+        XCTAssertEqual(cached.total, fresh.total)
+        // Another profile on the same server keeps its own saved answers.
+        let other = PlexServerClient(base: base, token: "other-token", http: http, cacheScope: "server-1")
+        do {
+            _ = try await PlexCache.$cacheOnly.withValue(true) { try await other.items(section: "2", start: 0, size: 20) }
+            XCTFail("a different token must not read another profile's saved answers")
+        } catch let e as PlexError { XCTAssertEqual(e, .cacheMiss) }
+        // Searching inside a library: Plex's title filter, on the server.
+        let all = try await client.items(section: "1", start: 0, size: 50)
+        let word = String(all.items[0].title.split(separator: " ").last ?? "")
+        let found = try await client.items(section: "1", start: 0, size: 50, title: word.lowercased())
+        XCTAssertFalse(found.items.isEmpty)
+        XCTAssertTrue(found.items.allSatisfy { $0.title.lowercased().contains(word.lowercased()) })
+        XCTAssertLessThanOrEqual(found.total, all.total)
+    }
+
     /// v0.3: music with lyrics, collections, playlists, search, Home profiles, subtitle search, streaming and ratings.
     func testFullClient() async throws {
         let tv = PlexTV(http: http, base: base, clientsBase: base)

@@ -593,6 +593,10 @@ class Handler(BaseHTTPRequestHandler):
                 keys = [k for k, v in CAT.items.items() if v["type"] == want]
             sort = q.get("sort", ["titleSort"])[0]
             items = [CAT.items[k] for k in keys]
+            # Plex's string filter: title=x keeps titles containing x, ignoring case.
+            if q.get("title"):
+                needle = q["title"][0].lower()
+                items = [it for it in items if needle in it["title"].lower()]
             if sort.startswith("addedAt"):
                 items.sort(key=lambda x: x.get("addedAt", 0), reverse=sort.endswith(":desc"))
             else:

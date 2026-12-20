@@ -136,3 +136,31 @@ final class QueueTests: XCTestCase {
         XCTAssertEqual(PlaybackQueue.episodesInOrder(eps, includeSpecials: true).map(\.ratingKey), ["0", "2", "1", "3"])
     }
 }
+
+/// A store in memory, for the cache tests.
+final class MemoryStore: ResponseStore, @unchecked Sendable {
+    var saved: [String: Data] = [:]
+    func get(_ key: String) -> Data? { saved[key] }
+    func put(_ key: String, _ data: Data) { saved[key] = data }
+    func removeAll() { saved = [:] }
+}
+
+final class CacheTests: XCTestCase {
+    func testKeysAreStableAndDistinct() {
+        XCTAssertEqual(PlexCache.key(["a", "b"]), PlexCache.key(["a", "b"]))
+        XCTAssertNotEqual(PlexCache.key(["a", "b"]), PlexCache.key(["ab", ""]))
+        XCTAssertEqual(PlexCache.key(["server", "token", "/hubs"]).count, 16)
+    }
+
+    func testFileStoreRoundTrip() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("siphon-cache-\(UUID().uuidString)")
+        let store = FileResponseStore(directory: dir)
+        store.put("k1", Data("hello".utf8))
+        XCTAssertEqual(store.get("k1"), Data("hello".utf8))
+        let fresh = FileResponseStore(directory: dir)
+        for _ in 0..<50 where fresh.get("k1") == nil { Thread.sleep(forTimeInterval: 0.02) }
+        XCTAssertEqual(fresh.get("k1"), Data("hello".utf8), "kept on disk for the next launch")
+        store.removeAll()
+        XCTAssertNil(store.get("k1"))
+    }
+}

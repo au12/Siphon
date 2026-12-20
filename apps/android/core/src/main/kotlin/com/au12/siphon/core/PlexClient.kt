@@ -49,6 +49,8 @@ sealed class PlexException(message: String) : Exception(message) {
     object WrongPin : PlexException("That PIN isn't right for this profile.")
     /** The server won't stream this (for example remote streaming without the owner's Plex Pass or Remote Watch Pass). */
     class StreamRefused(why: String) : PlexException("The server won't stream this: $why")
+    /** A device-only read found nothing saved (see `PlexCache`). */
+    object CacheMiss : PlexException("This isn't saved on this device yet.")
 }
 
 suspend fun Call.await(): Response = suspendCancellableCoroutine { cont: CancellableContinuation<Response> ->
@@ -250,12 +252,22 @@ data class PlexQueueItem(val id: Long, val key: String?, val status: Status, val
     }
 }
 
-class PlexServerClient(val base: String, val token: String, val http: PlexHttp) {
+/** [cacheScope] keeps saved responses apart per server (its id) and is the same on every connection to it. */
+class PlexServerClient(val base: String, val token: String, val http: PlexHttp, val cacheScope: String = "") {
     fun url(path: String, query: List<Pair<String, String>> = emptyList()) = PlexHttp.url(base, path, query)
 
+    /** Library reads: from the server (saving the answer), or under `PlexCache.CacheOnly` only from the device. */
     private suspend fun container(path: String, query: List<Pair<String, String>> = emptyList(), headers: Map<String, String> = emptyMap()): PlexMediaContainer {
+        val key = PlexCache.key(listOf(cacheScope.ifEmpty { base }, token, path) + query.map { "${it.first}=${it.second}" } +
+            headers.entries.sortedBy { it.key }.map { "${it.key}:${it.value}" })
+        if (PlexCache.cacheOnly()) {
+            val data = PlexCache.store?.get(key) ?: throw PlexException.CacheMiss
+            return try { PlexMediaContainer.parse(String(data)) } catch (e: Exception) { throw PlexException.CacheMiss }
+        }
         val (body, _) = http.send("GET", url(path, query), token, headers)
-        return try { PlexMediaContainer.parse(String(body)) } catch (e: Exception) { throw PlexException.BadResponse }
+        val c = try { PlexMediaContainer.parse(String(body)) } catch (e: Exception) { throw PlexException.BadResponse }
+        PlexCache.store?.put(key, body)
+        return c
     }
 
     private suspend fun mc(method: String, path: String, query: List<Pair<String, String>> = emptyList(), headers: Map<String, String> = emptyMap()): JsonObject {
@@ -277,9 +289,12 @@ class PlexServerClient(val base: String, val token: String, val http: PlexHttp) 
 
     suspend fun sections(): List<PlexDirectory> = container("/library/sections").directories
 
-    suspend fun items(section: String, start: Int, size: Int, sort: String = "titleSort", unwatched: Boolean = false): Pair<List<PlexMetadata>, Int> {
+    /** A page of a library, optionally only titles containing [title] (Plex's own filter, on the server). */
+    suspend fun items(section: String, start: Int, size: Int, sort: String = "titleSort", unwatched: Boolean = false,
+                      title: String? = null): Pair<List<PlexMetadata>, Int> {
         val q = mutableListOf("sort" to sort, "includeGuids" to "1")
         if (unwatched) q += "unwatched" to "1"
+        if (!title.isNullOrEmpty()) q += "title" to title
         val c = container("/library/sections/$section/all", q, mapOf("X-Plex-Container-Start" to "$start", "X-Plex-Container-Size" to "$size"))
         val items = c.metadata
         return items to (c.totalSize ?: items.size)
