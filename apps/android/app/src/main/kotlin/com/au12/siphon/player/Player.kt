@@ -522,7 +522,7 @@ class PlayerActivity : ComponentActivity() {
 
         /** A guest opens what the host plays: their download when they have it, otherwise a stream from the server. */
         fun openForTogether(context: Context, item: WatchTogetherSession.HostItem) {
-            current?.get()?.let { it.replacedByTogether = true; it.finish() }
+            // An open player takes the new title in place (onNewIntent).
             val r = SiphonApp.instance.downloads.record(item.serverId, item.ratingKey)?.takeIf { it.state == com.au12.siphon.core.DownloadState.READY }
             if (r != null) start(context, r.id) else stream(context, item.serverId, item.ratingKey)
         }
@@ -590,6 +590,23 @@ class PlayerActivity : ComponentActivity() {
                     com.au12.siphon.ui.StreamLoading(stage, failure, onClose = { finish() }, onRetry = { startStream(null, null) })
                 }
             }
+        }
+    }
+
+    /** The player is single-task: a new title while it's open (the queue, a Watch Together guest) replaces this one. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val serverId = intent.getStringExtra("serverId")
+        val ratingKey = intent.getStringExtra("ratingKey")
+        if (serverId != null && ratingKey != null) {
+            preparing?.cancel()
+            model?.release(); model = null
+            streamNext = null; streamNextKey = null
+            request = StreamRequest(serverId, ratingKey, intent.getStringArrayExtra("queue")?.toList() ?: emptyList())
+            startStream(intent.getStringExtra("quality"), null)
+        } else {
+            intent.getStringExtra("id")?.let { open(it) }
         }
     }
 

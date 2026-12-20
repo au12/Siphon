@@ -200,6 +200,10 @@ jobs:
           done
           # Playback queue: two movies, one played next, a shuffled season; then the queue plays.
           launch downloads --ez demoPlayQueue true; sleep 14; shot queue; sleep 12; shot queue-playing
+          # A launcher shortcut's link opens the queue screen (it fills again first, so there's something to show).
+          launch home --ez demoPlayQueue true; sleep 6
+          "$adb" shell am start -a android.intent.action.VIEW -d "siphon://queue" com.au12.siphon > /dev/null; sleep 5; shot link-queue
+          "$adb" shell cmd shortcut get-shortcuts --user 0 com.au12.siphon > "$out/android-shortcuts.txt" 2>&1 || true
           # Watch Together: host from the player, join from a second session over loopback, pause from the guest.
           launch downloads --es demoPlay native --ez demoTogether true
           sleep 14; shot together; sleep 10

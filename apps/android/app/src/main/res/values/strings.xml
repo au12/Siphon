@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_resume">Keep watching</string>
+    <string name="shortcut_resume_long">Keep watching offline</string>
+    <string name="shortcut_downloads">Downloads</string>
+    <string name="shortcut_search">Search</string>
+    <string name="shortcut_queue">Play queue</string>
+    <string name="widget_description">What to watch next from your downloads, and what\'s still downloading.</string>
+</resources>

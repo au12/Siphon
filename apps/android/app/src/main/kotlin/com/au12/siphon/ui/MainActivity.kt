@@ -176,7 +176,26 @@ object ThemeLinks {
         if (data.startsWith(com.au12.siphon.core.ThemeMath.LINK_PREFIX)) pending.value = data
         // MyAnimeList's sign-in coming back: siphon://mal?code=…
         if (data.startsWith("siphon://mal")) SiphonApp.instance.scope.launch { com.au12.siphon.trackers.TrackerSync.handleCallback(data) }
+        // Shortcuts and the widget: siphon://resume, siphon://play/<download>, siphon://downloads, …/search, …/queue.
+        val app = SiphonApp.instance
+        val uri = android.net.Uri.parse(data)
+        when (uri.host) {
+            "resume" -> {
+                val videos = app.downloads.records.value.filter { it.state == com.au12.siphon.core.DownloadState.READY && !it.isTrack && !it.watched }
+                val pick = videos.filter { it.viewOffsetMs > 0 }.maxByOrNull { it.lastPlayedAt ?: 0 } ?: videos.maxByOrNull { it.completedAt ?: it.addedAt }
+                if (pick != null) com.au12.siphon.player.PlayerActivity.start(app, pick.id) else pendingTab.value = "downloads"
+            }
+            "play" -> {
+                val id = uri.path?.trimStart('/').orEmpty()
+                val r = app.downloads.record(id)
+                if (r != null && r.state == com.au12.siphon.core.DownloadState.READY) com.au12.siphon.player.PlayerActivity.start(app, id) else pendingTab.value = "downloads"
+            }
+            "downloads", "search", "queue", "home" -> pendingTab.value = uri.host
+        }
     }
+
+    /** A tab (or the queue) to open, from a shortcut or the widget. */
+    val pendingTab = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 }
 
 sealed class Screen {
@@ -233,6 +252,16 @@ fun MainScreen() {
     val session by SiphonApp.instance.session.state.collectAsState()
     val wide = LocalConfiguration.current.screenWidthDp >= 720
     var demoKeep by remember { mutableStateOf<PlexMetadata?>(null) }
+    val linkTab by ThemeLinks.pendingTab.collectAsState()
+    LaunchedEffect(linkTab) {
+        when (linkTab ?: return@LaunchedEffect) {
+            "downloads" -> nav.tab = 1
+            "search" -> nav.tab = 3
+            "queue" -> { nav.tab = 1; nav.push(Screen.Queue) }
+            else -> nav.tab = 0
+        }
+        ThemeLinks.pendingTab.value = null
+    }
     LaunchedEffect(Unit) {
         if (session.link is Session.Link.Offline && records.any { it.state == com.au12.siphon.core.DownloadState.READY }) nav.tab = 1
         when (com.au12.siphon.Demo.screen) {

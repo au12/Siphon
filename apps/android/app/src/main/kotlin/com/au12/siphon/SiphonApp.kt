@@ -37,6 +37,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.io.File
 import java.security.KeyStore
@@ -92,6 +93,13 @@ class SiphonApp : Application() {
                 else -> {}
             }
         })
+        // The home screen widget follows the library, at most every couple of seconds.
+        scope.launch {
+            downloads.records.collectLatest {
+                kotlinx.coroutines.delay(2000)
+                runCatching { com.au12.siphon.widget.KeepWatchingWidget.refresh(this@SiphonApp) }
+            }
+        }
         scope.launch {
             downloads.events.collect { event ->
                 DownloadNotifications.finished(this@SiphonApp, event, AppVisibility.visible, prefs.notify.value)
