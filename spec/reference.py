@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Executable spec for Siphon's playback checks, download plans and size estimates.
+"""Executable spec for Siphon's shared rules: playback checks, download plans and size estimates
+(cases.json), keep-downloaded rules, the storage limit and download conditions (library-cases.json),
+and custom themes and subtitle styles (style-cases.json).
 
 Both apps implement these rules (Swift: SiphonCore, Kotlin: :core). Their test suites run every
-case in cases.json and must produce exactly the results stored there, which this file computes.
+case and must produce exactly the results stored in the case files, which this file computes.
 
     python3 spec/reference.py --check   # CI: fail if cases.json is out of date with these rules
     python3 spec/reference.py --write   # after a deliberate rule change: refresh cases.json
@@ -386,6 +388,305 @@ def profile_extra(pl):
     return "+".join(parts)
 
 
+
+# ---------------------------------------------------------------- keep-downloaded rules (v0.2)
+
+DAY = 86400
+
+
+def rule_plan(rule, episodes, records, now):
+    """What a keep-downloaded rule wants: which episodes to add, which of its own downloads to remove.
+
+    A rule keeps the next `limit` unwatched episodes of a show (0 = all of them), in season and
+    episode order, skipping specials unless asked. Watched downloads it made are removed as the rule
+    says. It never touches downloads it didn't make, never removes one that is playing, and never
+    removes an unwatched download that is ready: a ready download only goes once it is watched.
+    """
+    eps = sorted(episodes, key=lambda e: (e["season"], e["episode"], e["ratingKey"]))
+    if not rule.get("includeSpecials"):
+        eps = [e for e in eps if e["season"] != 0]
+    recs = {r["ratingKey"]: r for r in records}
+
+    def watched(e):
+        r = recs.get(e["ratingKey"])
+        return r["watched"] if r is not None else e["watched"]
+
+    unwatched = [e for e in eps if not watched(e)]
+    limit = rule.get("limit") or 0
+    wanted = unwatched[:limit] if limit > 0 else unwatched
+    wanted_keys = {e["ratingKey"] for e in wanted}
+    add = [e["ratingKey"] for e in wanted if e["ratingKey"] not in recs]
+    remove = []
+    policy = rule.get("removeWatched", "now")
+    for r in sorted(records, key=lambda r: r["id"]):
+        if r.get("ruleId") != rule["id"] or r.get("playing"):
+            continue
+        if r["watched"]:
+            at = r.get("watchedAt")
+            if policy == "now" or (policy == "day" and at is not None and now - at >= DAY):
+                remove.append(r["id"])
+        elif r["ratingKey"] not in wanted_keys and r["state"] != "ready":
+            remove.append(r["id"])
+    return {"add": add, "remove": remove}
+
+
+# ---------------------------------------------------------------- storage limit (v0.2)
+
+def storage_plan(settings, disk, adds, evictable):
+    """Which new downloads fit, in order, and which watched downloads to remove to make room.
+
+    `disk.usedBytes` is what Siphon's downloads already take, `pendingBytes` what queued downloads
+    still have to bring. A download fits when the device keeps `keepFreeBytes` free and Siphon stays
+    within `limitBytes` (if set, unless the add says `ignoreLimit`). With `makeRoom`, watched
+    downloads in `evictable` are removed oldest-watched first, only as many as needed, and only when
+    that is enough. The first download that doesn't fit stops the list, so nothing is skipped over.
+    """
+    limit = settings.get("limitBytes")
+    keep = settings["keepFreeBytes"]
+    free = disk["freeBytes"] - disk["pendingBytes"]
+    used = disk["usedBytes"] + disk["pendingBytes"]
+    pool = sorted(evictable, key=lambda e: (e.get("watchedAt") or 0, e["id"])) if settings.get("makeRoom") else []
+    accept, evict = [], []
+    for a in adds:
+        short_disk = max(0, keep + a["bytes"] - free)
+        short_limit = max(0, used + a["bytes"] - limit) if limit is not None and not a.get("ignoreLimit") else 0
+        short = max(short_disk, short_limit)
+        chosen, freed = [], 0
+        for e in pool:
+            if freed >= short:
+                break
+            chosen.append(e)
+            freed += e["bytes"]
+        if freed < short:
+            return {"accept": accept, "evict": evict,
+                    "blocked": {"id": a["id"], "shortBytes": short - freed,
+                                "reason": "disk" if short_disk >= short_limit else "limit"}}
+        for e in chosen:
+            pool.remove(e)
+            evict.append(e["id"])
+            free += e["bytes"]
+            used -= e["bytes"]
+        accept.append(a["id"])
+        free -= a["bytes"]
+        used += a["bytes"]
+    return {"accept": accept, "evict": evict, "blocked": None}
+
+
+# ---------------------------------------------------------------- download conditions (v0.2)
+
+def transfer_gate(settings, env, override=False):
+    """Whether bytes may move now. `override` is the person's "download now" for one item."""
+    if not env["online"]:
+        return {"allowed": False, "reason": "offline"}
+    if override:
+        return {"allowed": True, "reason": None}
+    if settings.get("wifiOnly"):
+        if env.get("metered"):
+            return {"allowed": False, "reason": "metered"}
+        if env.get("constrained"):
+            return {"allowed": False, "reason": "low-data"}
+    if settings.get("chargingOnly") and not env.get("charging"):
+        return {"allowed": False, "reason": "charging"}
+    return {"allowed": True, "reason": None}
+
+
+def run_library_case(case):
+    kind = case["kind"]
+    if kind == "rule":
+        return rule_plan(case["rule"], case["episodes"], case["records"], case["now"])
+    if kind == "storage":
+        return storage_plan(case["settings"], case["disk"], case["adds"], case["evictable"])
+    if kind == "gate":
+        return transfer_gate(case["settings"], case["env"], case.get("override", False))
+    raise ValueError(kind)
+
+
+# ---------------------------------------------------------------- custom themes (v0.2)
+
+THEME_KEYS = ["bg", "surface", "surface2", "surface3", "line", "text", "text2", "text3",
+              "accent", "accentLight", "accentDeep", "onAccent", "danger", "success"]
+DARK_INK = (0x15, 0x12, 0x0A)
+WHITE = (255, 255, 255)
+BLACK = (0, 0, 0)
+
+
+def parse_hex(h):
+    if not isinstance(h, str):
+        return None
+    h = h.strip()
+    if h.startswith("#"):
+        h = h[1:]
+    if len(h) != 6 or any(c not in "0123456789abcdefABCDEF" for c in h):
+        return None
+    v = int(h, 16)
+    return ((v >> 16) & 255, (v >> 8) & 255, v & 255)
+
+
+def to_hex(c):
+    return "#%02X%02X%02X" % c
+
+
+def mix(a, b, t):
+    return tuple(rnd(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+
+def channel_linear(c):
+    x = c / 255.0
+    return x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4
+
+
+def luminance(c):
+    return 0.2126 * channel_linear(c[0]) + 0.7152 * channel_linear(c[1]) + 0.0722 * channel_linear(c[2])
+
+
+def contrast(a, b):
+    la, lb = luminance(a), luminance(b)
+    return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+
+
+def round2(x):
+    return rnd(x * 100) / 100.0
+
+
+CONTRAST_MIN = [["text", 4.5], ["text2", 4.5], ["text3", 3.0], ["accent", 3.0], ["onAccent", 4.5]]
+
+
+def theme_checks(colors):
+    c = {k: parse_hex(v) for k, v in colors.items()}
+    checks = {
+        "text": round2(contrast(c["text"], c["bg"])),
+        "text2": round2(contrast(c["text2"], c["bg"])),
+        "text3": round2(contrast(c["text3"], c["bg"])),
+        "accent": round2(contrast(c["accent"], c["bg"])),
+        "onAccent": round2(contrast(c["onAccent"], c["accent"])),
+    }
+    warnings = [k for k, m in CONTRAST_MIN if checks[k] < m]
+    return checks, warnings
+
+
+def derive_theme(name, base):
+    """A whole palette from four picked colours: background, surface, text and accent."""
+    bg, surface, text, accent = (parse_hex(base[k]) for k in ("bg", "surface", "text", "accent"))
+    light = luminance(bg) > 0.4
+    on = DARK_INK if contrast(DARK_INK, accent) >= contrast(WHITE, accent) else WHITE
+    colors = {
+        "bg": bg, "surface": surface,
+        "surface2": mix(surface, text, 0.04), "surface3": mix(surface, text, 0.08), "line": mix(surface, text, 0.14),
+        "text": text, "text2": mix(text, bg, 0.30), "text3": mix(text, bg, 0.42),
+        "accent": accent, "accentLight": mix(accent, WHITE, 0.45), "accentDeep": mix(accent, BLACK, 0.35),
+        "onAccent": on,
+        "danger": parse_hex("#B8442F") if light else parse_hex("#E8735F"),
+        "success": parse_hex("#3E7D4C") if light else parse_hex("#8FC79A"),
+    }
+    return {"name": clean_name(name), "light": light, "colors": {k: to_hex(colors[k]) for k in THEME_KEYS}}
+
+
+def clean_name(name):
+    """Control characters dropped, spaces trimmed, at most 40 characters (Unicode code points)."""
+    name = "".join(ch for ch in (name or "") if ord(ch) >= 32 and ord(ch) != 127).strip(" ")
+    if len(name) > 40:
+        name = name[:40].rstrip(" ")
+    return name or "Custom"
+
+
+def theme_json(theme):
+    """The canonical compact form shared between devices: fixed key order, no spaces."""
+    name = theme["name"].replace("\\", "\\\\").replace('"', '\\"')
+    colors = ",".join('"%s":"%s"' % (k, theme["colors"][k]) for k in THEME_KEYS)
+    return '{"siphonTheme":1,"name":"%s","colors":{%s}}' % (name, colors)
+
+
+def theme_link(theme):
+    import base64
+    code = base64.urlsafe_b64encode(theme_json(theme).encode("utf-8")).decode("ascii").rstrip("=")
+    return "siphon://theme/" + code
+
+
+def parse_theme(text):
+    """Reads a theme file or link. Missing shades are derived from the four base colours."""
+    import base64
+    import re
+    text = text.strip()
+    if text.startswith("siphon://theme/"):
+        code = text[len("siphon://theme/"):]
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", code) or len(code) % 4 == 1:
+            return {"error": "bad-link"}
+        try:
+            text = base64.urlsafe_b64decode(code + "=" * (-len(code) % 4)).decode("utf-8")
+        except Exception:
+            return {"error": "bad-link"}
+    try:
+        data = json.loads(text)
+    except Exception:
+        return {"error": "not-a-theme"}
+    version = data.get("siphonTheme") if isinstance(data, dict) else None
+    if type(version) is not int or version != 1 or not isinstance(data.get("colors"), dict):
+        return {"error": "not-a-theme"}
+    raw = data["colors"]
+    if any(parse_hex(raw.get(k)) is None for k in ("bg", "surface", "text", "accent")):
+        return {"error": "missing-colors"}
+    name = data.get("name") if isinstance(data.get("name"), str) else ""
+    theme = derive_theme(name, raw)
+    for k in THEME_KEYS:
+        v = parse_hex(raw.get(k))
+        if v is not None:
+            theme["colors"][k] = to_hex(v)
+    theme["light"] = luminance(parse_hex(theme["colors"]["bg"])) > 0.4
+    return theme
+
+
+# ---------------------------------------------------------------- subtitle style (v0.2)
+
+def alpha_hex(color, opacity):
+    c = parse_hex(color)
+    a = rnd(opacity * 255 / 100.0)
+    return "#%02X%02X%02X%02X" % (a, c[0], c[1], c[2])
+
+
+def scale_text(percent):
+    return "%d.%02d" % (percent // 100, percent % 100)
+
+
+def subtitle_mpv(style):
+    """mpv options for a subtitle style, in the order they are set (mpv 0.39 or newer names)."""
+    size = min(200, max(50, style.get("size", 100)))
+    edge = style.get("edge", "outline")
+    edge_color = style.get("edgeColor", "#000000")
+    opts = [["sub-scale", scale_text(size)],
+            ["sub-color", to_hex(parse_hex(style.get("color", "#FFFFFF")))],
+            ["sub-bold", "yes" if style.get("bold") else "no"]]
+    if edge == "box":
+        opts += [["sub-border-style", "background-box"], ["sub-outline-size", "0"], ["sub-shadow-offset", "4"],
+                 ["sub-back-color", alpha_hex(edge_color, min(100, max(0, style.get("boxOpacity", 75))))]]
+    elif edge == "shadow":
+        opts += [["sub-border-style", "outline-and-shadow"], ["sub-outline-size", "0"], ["sub-shadow-offset", "2"],
+                 ["sub-back-color", alpha_hex(edge_color, 80)]]
+    elif edge == "none":
+        opts += [["sub-border-style", "outline-and-shadow"], ["sub-outline-size", "0"], ["sub-shadow-offset", "0"]]
+    else:
+        opts += [["sub-border-style", "outline-and-shadow"], ["sub-outline-size", "2.5"], ["sub-shadow-offset", "0"],
+                 ["sub-outline-color", to_hex(parse_hex(edge_color))]]
+    lift = min(10, max(0, style.get("lift", 0)))
+    opts.append(["sub-margin-y", str(22 + lift * 16)])
+    opts.append(["sub-ass-override", "force" if style.get("overrideStyled") else "scale"])
+    return opts
+
+
+def run_style_case(case):
+    kind = case["kind"]
+    if kind == "derive":
+        t = derive_theme(case["themeName"], case["base"])
+        checks, warnings = theme_checks(t["colors"])
+        return {"theme": t, "checks": checks, "warnings": warnings, "json": theme_json(t), "link": theme_link(t)}
+    if kind == "parse":
+        t = parse_theme(case["text"])
+        if "error" in t:
+            return t
+        return {"theme": t, "json": theme_json(t)}
+    if kind == "subtitle":
+        return {"mpv": subtitle_mpv(case["style"])}
+    raise ValueError(kind)
+
 # ---------------------------------------------------------------- cases
 
 def run_case(case, devices, media):
@@ -402,26 +703,36 @@ def run_case(case, devices, media):
     return out
 
 
-def main():
-    mode = sys.argv[1] if len(sys.argv) > 1 else "--check"
-    devices, media, cases = load("devices.json"), load("media.json"), load("cases.json")
+def check_file(name, runner, mode):
+    data = load(name)
     stale = []
-    for case in cases["cases"]:
-        result = run_case(case, devices, media)
+    for case in data["cases"]:
+        result = runner(case)
         if case.get("expect") != result:
             stale.append(case["name"])
             case["expect"] = result
     if mode == "--write":
-        with open(os.path.join(HERE, "cases.json"), "w") as f:
-            json.dump(cases, f, indent=2)
+        with open(os.path.join(HERE, name), "w") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
             f.write("\n")
-        print(f"wrote {len(cases['cases'])} cases ({len(stale)} changed)")
-    else:
-        if stale:
-            print("cases.json is out of date for: " + ", ".join(stale))
-            print("Run `python3 spec/reference.py --write` if the rule change is deliberate.")
-            sys.exit(1)
-        print(f"all {len(cases['cases'])} cases match")
+        print(f"{name}: wrote {len(data['cases'])} cases ({len(stale)} changed)")
+        return True
+    if stale:
+        print(f"{name} is out of date for: " + ", ".join(stale))
+        return False
+    print(f"{name}: all {len(data['cases'])} cases match")
+    return True
+
+
+def main():
+    mode = sys.argv[1] if len(sys.argv) > 1 else "--check"
+    devices, media = load("devices.json"), load("media.json")
+    ok = check_file("cases.json", lambda c: run_case(c, devices, media), mode)
+    ok = check_file("library-cases.json", run_library_case, mode) and ok
+    ok = check_file("style-cases.json", run_style_case, mode) and ok
+    if not ok:
+        print("Run `python3 spec/reference.py --write` if the rule change is deliberate.")
+        sys.exit(1)
 
 
 if __name__ == "__main__":

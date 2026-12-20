@@ -1,0 +1,887 @@
+{
+  "description": "Shared cases for custom themes (derivation, contrast checks, the shared file and link) and subtitle styles. 'expect' is computed by reference.py; both apps must reproduce it exactly.",
+  "cases": [
+    {
+      "name": "theme-derive-dark",
+      "kind": "derive",
+      "themeName": "Night Brass",
+      "base": {
+        "bg": "#0B1612",
+        "surface": "#0F1E18",
+        "text": "#F1ECDD",
+        "accent": "#C9A35B"
+      },
+      "expect": {
+        "theme": {
+          "name": "Night Brass",
+          "light": false,
+          "colors": {
+            "bg": "#0B1612",
+            "surface": "#0F1E18",
+            "surface2": "#182620",
+            "surface3": "#212E28",
+            "line": "#2F3B34",
+            "text": "#F1ECDD",
+            "text2": "#ACACA0",
+            "text3": "#909288",
+            "accent": "#C9A35B",
+            "accentLight": "#E1CCA5",
+            "accentDeep": "#836A3B",
+            "onAccent": "#15120A",
+            "danger": "#E8735F",
+            "success": "#8FC79A"
+          }
+        },
+        "checks": {
+          "text": 15.63,
+          "text2": 8.05,
+          "text3": 5.85,
+          "accent": 7.8,
+          "onAccent": 7.9
+        },
+        "warnings": [],
+        "json": "{\"siphonTheme\":1,\"name\":\"Night Brass\",\"colors\":{\"bg\":\"#0B1612\",\"surface\":\"#0F1E18\",\"surface2\":\"#182620\",\"surface3\":\"#212E28\",\"line\":\"#2F3B34\",\"text\":\"#F1ECDD\",\"text2\":\"#ACACA0\",\"text3\":\"#909288\",\"accent\":\"#C9A35B\",\"accentLight\":\"#E1CCA5\",\"accentDeep\":\"#836A3B\",\"onAccent\":\"#15120A\",\"danger\":\"#E8735F\",\"success\":\"#8FC79A\"}}",
+        "link": "siphon://theme/eyJzaXBob25UaGVtZSI6MSwibmFtZSI6Ik5pZ2h0IEJyYXNzIiwiY29sb3JzIjp7ImJnIjoiIzBCMTYxMiIsInN1cmZhY2UiOiIjMEYxRTE4Iiwic3VyZmFjZTIiOiIjMTgyNjIwIiwic3VyZmFjZTMiOiIjMjEyRTI4IiwibGluZSI6IiMyRjNCMzQiLCJ0ZXh0IjoiI0YxRUNERCIsInRleHQyIjoiI0FDQUNBMCIsInRleHQzIjoiIzkwOTI4OCIsImFjY2VudCI6IiNDOUEzNUIiLCJhY2NlbnRMaWdodCI6IiNFMUNDQTUiLCJhY2NlbnREZWVwIjoiIzgzNkEzQiIsIm9uQWNjZW50IjoiIzE1MTIwQSIsImRhbmdlciI6IiNFODczNUYiLCJzdWNjZXNzIjoiIzhGQzc5QSJ9fQ"
+      }
+    },
+    {
+      "name": "theme-derive-light",
+      "kind": "derive",
+      "themeName": "Linen",
+      "base": {
+        "bg": "#F6F1E6",
+        "surface": "#FFFDF8",
+        "text": "#1F2620",
+        "accent": "#9A7430"
+      },
+      "expect": {
+        "theme": {
+          "name": "Linen",
+          "light": true,
+          "colors": {
+            "bg": "#F6F1E6",
+            "surface": "#FFFDF8",
+            "surface2": "#F6F4EF",
+            "surface3": "#EDECE7",
+            "line": "#E0DFDA",
+            "text": "#1F2620",
+            "text2": "#60635B",
+            "text3": "#797B73",
+            "accent": "#9A7430",
+            "accentLight": "#C7B38D",
+            "accentDeep": "#644B1F",
+            "onAccent": "#15120A",
+            "danger": "#B8442F",
+            "success": "#3E7D4C"
+          }
+        },
+        "checks": {
+          "text": 13.75,
+          "text2": 5.43,
+          "text3": 3.81,
+          "accent": 3.79,
+          "onAccent": 4.38
+        },
+        "warnings": [
+          "onAccent"
+        ],
+        "json": "{\"siphonTheme\":1,\"name\":\"Linen\",\"colors\":{\"bg\":\"#F6F1E6\",\"surface\":\"#FFFDF8\",\"surface2\":\"#F6F4EF\",\"surface3\":\"#EDECE7\",\"line\":\"#E0DFDA\",\"text\":\"#1F2620\",\"text2\":\"#60635B\",\"text3\":\"#797B73\",\"accent\":\"#9A7430\",\"accentLight\":\"#C7B38D\",\"accentDeep\":\"#644B1F\",\"onAccent\":\"#15120A\",\"danger\":\"#B8442F\",\"success\":\"#3E7D4C\"}}",
+        "link": "siphon://theme/eyJzaXBob25UaGVtZSI6MSwibmFtZSI6IkxpbmVuIiwiY29sb3JzIjp7ImJnIjoiI0Y2RjFFNiIsInN1cmZhY2UiOiIjRkZGREY4Iiwic3VyZmFjZTIiOiIjRjZGNEVGIiwic3VyZmFjZTMiOiIjRURFQ0U3IiwibGluZSI6IiNFMERGREEiLCJ0ZXh0IjoiIzFGMjYyMCIsInRleHQyIjoiIzYwNjM1QiIsInRleHQzIjoiIzc5N0I3MyIsImFjY2VudCI6IiM5QTc0MzAiLCJhY2NlbnRMaWdodCI6IiNDN0IzOEQiLCJhY2NlbnREZWVwIjoiIzY0NEIxRiIsIm9uQWNjZW50IjoiIzE1MTIwQSIsImRhbmdlciI6IiNCODQ0MkYiLCJzdWNjZXNzIjoiIzNFN0Q0QyJ9fQ"
+      }
+    },
+    {
+      "name": "theme-derive-low-contrast-warns",
+      "kind": "derive",
+      "themeName": "Fog",
+      "base": {
+        "bg": "#333333",
+        "surface": "#3A3A3A",
+        "text": "#555555",
+        "accent": "#3D3D3D"
+      },
+      "expect": {
+        "theme": {
+          "name": "Fog",
+          "light": false,
+          "colors": {
+            "bg": "#333333",
+            "surface": "#3A3A3A",
+            "surface2": "#3B3B3B",
+            "surface3": "#3C3C3C",
+            "line": "#3E3E3E",
+            "text": "#555555",
+            "text2": "#4B4B4B",
+            "text3": "#474747",
+            "accent": "#3D3D3D",
+            "accentLight": "#949494",
+            "accentDeep": "#282828",
+            "onAccent": "#FFFFFF",
+            "danger": "#E8735F",
+            "success": "#8FC79A"
+          }
+        },
+        "checks": {
+          "text": 1.69,
+          "text2": 1.45,
+          "text3": 1.36,
+          "accent": 1.16,
+          "onAccent": 10.86
+        },
+        "warnings": [
+          "text",
+          "text2",
+          "text3",
+          "accent"
+        ],
+        "json": "{\"siphonTheme\":1,\"name\":\"Fog\",\"colors\":{\"bg\":\"#333333\",\"surface\":\"#3A3A3A\",\"surface2\":\"#3B3B3B\",\"surface3\":\"#3C3C3C\",\"line\":\"#3E3E3E\",\"text\":\"#555555\",\"text2\":\"#4B4B4B\",\"text3\":\"#474747\",\"accent\":\"#3D3D3D\",\"accentLight\":\"#949494\",\"accentDeep\":\"#282828\",\"onAccent\":\"#FFFFFF\",\"danger\":\"#E8735F\",\"success\":\"#8FC79A\"}}",
+        "link": "siphon://theme/eyJzaXBob25UaGVtZSI6MSwibmFtZSI6IkZvZyIsImNvbG9ycyI6eyJiZyI6IiMzMzMzMzMiLCJzdXJmYWNlIjoiIzNBM0EzQSIsInN1cmZhY2UyIjoiIzNCM0IzQiIsInN1cmZhY2UzIjoiIzNDM0MzQyIsImxpbmUiOiIjM0UzRTNFIiwidGV4dCI6IiM1NTU1NTUiLCJ0ZXh0MiI6IiM0QjRCNEIiLCJ0ZXh0MyI6IiM0NzQ3NDciLCJhY2NlbnQiOiIjM0QzRDNEIiwiYWNjZW50TGlnaHQiOiIjOTQ5NDk0IiwiYWNjZW50RGVlcCI6IiMyODI4MjgiLCJvbkFjY2VudCI6IiNGRkZGRkYiLCJkYW5nZXIiOiIjRTg3MzVGIiwic3VjY2VzcyI6IiM4RkM3OUEifX0"
+      }
+    },
+    {
+      "name": "theme-derive-bright-accent-gets-dark-ink",
+      "kind": "derive",
+      "themeName": "Citrus",
+      "base": {
+        "bg": "#101010",
+        "surface": "#181818",
+        "text": "#FAFAFA",
+        "accent": "#F5D547"
+      },
+      "expect": {
+        "theme": {
+          "name": "Citrus",
+          "light": false,
+          "colors": {
+            "bg": "#101010",
+            "surface": "#181818",
+            "surface2": "#212121",
+            "surface3": "#2A2A2A",
+            "line": "#383838",
+            "text": "#FAFAFA",
+            "text2": "#B4B4B4",
+            "text3": "#989898",
+            "accent": "#F5D547",
+            "accentLight": "#FAE89A",
+            "accentDeep": "#9F8A2E",
+            "onAccent": "#15120A",
+            "danger": "#E8735F",
+            "success": "#8FC79A"
+          }
+        },
+        "checks": {
+          "text": 18.23,
+          "text2": 9.18,
+          "text3": 6.6,
+          "accent": 13.13,
+          "onAccent": 12.91
+        },
+        "warnings": [],
+        "json": "{\"siphonTheme\":1,\"name\":\"Citrus\",\"colors\":{\"bg\":\"#101010\",\"surface\":\"#181818\",\"surface2\":\"#212121\",\"surface3\":\"#2A2A2A\",\"line\":\"#383838\",\"text\":\"#FAFAFA\",\"text2\":\"#B4B4B4\",\"text3\":\"#989898\",\"accent\":\"#F5D547\",\"accentLight\":\"#FAE89A\",\"accentDeep\":\"#9F8A2E\",\"onAccent\":\"#15120A\",\"danger\":\"#E8735F\",\"success\":\"#8FC79A\"}}",
+        "link": "siphon://theme/eyJzaXBob25UaGVtZSI6MSwibmFtZSI6IkNpdHJ1cyIsImNvbG9ycyI6eyJiZyI6IiMxMDEwMTAiLCJzdXJmYWNlIjoiIzE4MTgxOCIsInN1cmZhY2UyIjoiIzIxMjEyMSIsInN1cmZhY2UzIjoiIzJBMkEyQSIsImxpbmUiOiIjMzgzODM4IiwidGV4dCI6IiNGQUZBRkEiLCJ0ZXh0MiI6IiNCNEI0QjQiLCJ0ZXh0MyI6IiM5ODk4OTgiLCJhY2NlbnQiOiIjRjVENTQ3IiwiYWNjZW50TGlnaHQiOiIjRkFFODlBIiwiYWNjZW50RGVlcCI6IiM5RjhBMkUiLCJvbkFjY2VudCI6IiMxNTEyMEEiLCJkYW5nZXIiOiIjRTg3MzVGIiwic3VjY2VzcyI6IiM4RkM3OUEifX0"
+      }
+    },
+    {
+      "name": "theme-derive-deep-accent-gets-white",
+      "kind": "derive",
+      "themeName": "Royal",
+      "base": {
+        "bg": "#0A0A14",
+        "surface": "#12121F",
+        "text": "#EDEDF7",
+        "accent": "#3B2DB5"
+      },
+      "expect": {
+        "theme": {
+          "name": "Royal",
+          "light": false,
+          "colors": {
+            "bg": "#0A0A14",
+            "surface": "#12121F",
+            "surface2": "#1B1B28",
+            "surface3": "#242430",
+            "line": "#31313D",
+            "text": "#EDEDF7",
+            "text2": "#A9A9B3",
+            "text3": "#8E8E98",
+            "accent": "#3B2DB5",
+            "accentLight": "#938CD6",
+            "accentDeep": "#261D76",
+            "onAccent": "#FFFFFF",
+            "danger": "#E8735F",
+            "success": "#8FC79A"
+          }
+        },
+        "checks": {
+          "text": 16.93,
+          "text2": 8.45,
+          "text3": 6.07,
+          "accent": 2.09,
+          "onAccent": 9.42
+        },
+        "warnings": [
+          "accent"
+        ],
+        "json": "{\"siphonTheme\":1,\"name\":\"Royal\",\"colors\":{\"bg\":\"#0A0A14\",\"surface\":\"#12121F\",\"surface2\":\"#1B1B28\",\"surface3\":\"#242430\",\"line\":\"#31313D\",\"text\":\"#EDEDF7\",\"text2\":\"#A9A9B3\",\"text3\":\"#8E8E98\",\"accent\":\"#3B2DB5\",\"accentLight\":\"#938CD6\",\"accentDeep\":\"#261D76\",\"onAccent\":\"#FFFFFF\",\"danger\":\"#E8735F\",\"success\":\"#8FC79A\"}}",
+        "link": "siphon://theme/eyJzaXBob25UaGVtZSI6MSwibmFtZSI6IlJveWFsIiwiY29sb3JzIjp7ImJnIjoiIzBBMEExNCIsInN1cmZhY2UiOiIjMTIxMjFGIiwic3VyZmFjZTIiOiIjMUIxQjI4Iiwic3VyZmFjZTMiOiIjMjQyNDMwIiwibGluZSI6IiMzMTMxM0QiLCJ0ZXh0IjoiI0VERURGNyIsInRleHQyIjoiI0E5QTlCMyIsInRleHQzIjoiIzhFOEU5OCIsImFjY2VudCI6IiMzQjJEQjUiLCJhY2NlbnRMaWdodCI6IiM5MzhDRDYiLCJhY2NlbnREZWVwIjoiIzI2MUQ3NiIsIm9uQWNjZW50IjoiI0ZGRkZGRiIsImRhbmdlciI6IiNFODczNUYiLCJzdWNjZXNzIjoiIzhGQzc5QSJ9fQ"
+      }
+    },
+    {
+      "name": "theme-name-is-cleaned",
+      "kind": "derive",
+      "themeName": "  Quote \"this\" \\ back\tslash and a name far longer than forty characters  ",
+      "base": {
+        "bg": "#0B1612",
+        "surface": "#0F1E18",
+        "text": "#F1ECDD",
+        "accent": "#C9A35B"
+      },
+      "expect": {
+        "theme": {
+          "name": "Quote \"this\" \\ backslash and a name far",
+          "light": false,
+          "colors": {
+            "bg": "#0B1612",
+            "surface": "#0F1E18",
+            "surface2": "#182620",
+            "surface3": "#212E28",
+            "line": "#2F3B34",
+            "text": "#F1ECDD",
+            "text2": "#ACACA0",
+            "text3": "#909288",
+            "accent": "#C9A35B",
+            "accentLight": "#E1CCA5",
+            "accentDeep": "#836A3B",
+            "onAccent": "#15120A",
+            "danger": "#E8735F",
+            "success": "#8FC79A"
+          }
+        },
+        "checks": {
+          "text": 15.63,
+          "text2": 8.05,
+          "text3": 5.85,
+          "accent": 7.8,
+          "onAccent": 7.9
+        },
+        "warnings": [],
+        "json": "{\"siphonTheme\":1,\"name\":\"Quote \\\"this\\\" \\\\ backslash and a name far\",\"colors\":{\"bg\":\"#0B1612\",\"surface\":\"#0F1E18\",\"surface2\":\"#182620\",\"surface3\":\"#212E28\",\"line\":\"#2F3B34\",\"text\":\"#F1ECDD\",\"text2\":\"#ACACA0\",\"text3\":\"#909288\",\"accent\":\"#C9A35B\",\"accentLight\":\"#E1CCA5\",\"accentDeep\":\"#836A3B\",\"onAccent\":\"#15120A\",\"danger\":\"#E8735F\",\"success\":\"#8FC79A\"}}",
+        "link": "siphon://theme/eyJzaXBob25UaGVtZSI6MSwibmFtZSI6IlF1b3RlIFwidGhpc1wiIFxcIGJhY2tzbGFzaCBhbmQgYSBuYW1lIGZhciIsImNvbG9ycyI6eyJiZyI6IiMwQjE2MTIiLCJzdXJmYWNlIjoiIzBGMUUxOCIsInN1cmZhY2UyIjoiIzE4MjYyMCIsInN1cmZhY2UzIjoiIzIxMkUyOCIsImxpbmUiOiIjMkYzQjM0IiwidGV4dCI6IiNGMUVDREQiLCJ0ZXh0MiI6IiNBQ0FDQTAiLCJ0ZXh0MyI6IiM5MDkyODgiLCJhY2NlbnQiOiIjQzlBMzVCIiwiYWNjZW50TGlnaHQiOiIjRTFDQ0E1IiwiYWNjZW50RGVlcCI6IiM4MzZBM0IiLCJvbkFjY2VudCI6IiMxNTEyMEEiLCJkYW5nZXIiOiIjRTg3MzVGIiwic3VjY2VzcyI6IiM4RkM3OUEifX0"
+      }
+    },
+    {
+      "name": "theme-name-keeps-unicode",
+      "kind": "derive",
+      "themeName": "Café Noir ☕",
+      "base": {
+        "bg": "#0B1612",
+        "surface": "#0F1E18",
+        "text": "#F1ECDD",
+        "accent": "#C9A35B"
+      },
+      "expect": {
+        "theme": {
+          "name": "Café Noir ☕",
+          "light": false,
+          "colors": {
+            "bg": "#0B1612",
+            "surface": "#0F1E18",
+            "surface2": "#182620",
+            "surface3": "#212E28",
+            "line": "#2F3B34",
+            "text": "#F1ECDD",
+            "text2": "#ACACA0",
+            "text3": "#909288",
+            "accent": "#C9A35B",
+            "accentLight": "#E1CCA5",
+            "accentDeep": "#836A3B",
+            "onAccent": "#15120A",
+            "danger": "#E8735F",
+            "success": "#8FC79A"
+          }
+        },
+        "checks": {
+          "text": 15.63,
+          "text2": 8.05,
+          "text3": 5.85,
+          "accent": 7.8,
+          "onAccent": 7.9
+        },
+        "warnings": [],
+        "json": "{\"siphonTheme\":1,\"name\":\"Café Noir ☕\",\"colors\":{\"bg\":\"#0B1612\",\"surface\":\"#0F1E18\",\"surface2\":\"#182620\",\"surface3\":\"#212E28\",\"line\":\"#2F3B34\",\"text\":\"#F1ECDD\",\"text2\":\"#ACACA0\",\"text3\":\"#909288\",\"accent\":\"#C9A35B\",\"accentLight\":\"#E1CCA5\",\"accentDeep\":\"#836A3B\",\"onAccent\":\"#15120A\",\"danger\":\"#E8735F\",\"success\":\"#8FC79A\"}}",
+        "link": "siphon://theme/eyJzaXBob25UaGVtZSI6MSwibmFtZSI6IkNhZsOpIE5vaXIg4piVIiwiY29sb3JzIjp7ImJnIjoiIzBCMTYxMiIsInN1cmZhY2UiOiIjMEYxRTE4Iiwic3VyZmFjZTIiOiIjMTgyNjIwIiwic3VyZmFjZTMiOiIjMjEyRTI4IiwibGluZSI6IiMyRjNCMzQiLCJ0ZXh0IjoiI0YxRUNERCIsInRleHQyIjoiI0FDQUNBMCIsInRleHQzIjoiIzkwOTI4OCIsImFjY2VudCI6IiNDOUEzNUIiLCJhY2NlbnRMaWdodCI6IiNFMUNDQTUiLCJhY2NlbnREZWVwIjoiIzgzNkEzQiIsIm9uQWNjZW50IjoiIzE1MTIwQSIsImRhbmdlciI6IiNFODczNUYiLCJzdWNjZXNzIjoiIzhGQzc5QSJ9fQ"
+      }
+    },
+    {
+      "name": "theme-empty-name-becomes-custom",
+      "kind": "derive",
+      "themeName": "   ",
+      "base": {
+        "bg": "#0B1612",
+        "surface": "#0F1E18",
+        "text": "#F1ECDD",
+        "accent": "#C9A35B"
+      },
+      "expect": {
+        "theme": {
+          "name": "Custom",
+          "light": false,
+          "colors": {
+            "bg": "#0B1612",
+            "surface": "#0F1E18",
+            "surface2": "#182620",
+            "surface3": "#212E28",
+            "line": "#2F3B34",
+            "text": "#F1ECDD",
+            "text2": "#ACACA0",
+            "text3": "#909288",
+            "accent": "#C9A35B",
+            "accentLight": "#E1CCA5",
+            "accentDeep": "#836A3B",
+            "onAccent": "#15120A",
+            "danger": "#E8735F",
+            "success": "#8FC79A"
+          }
+        },
+        "checks": {
+          "text": 15.63,
+          "text2": 8.05,
+          "text3": 5.85,
+          "accent": 7.8,
+          "onAccent": 7.9
+        },
+        "warnings": [],
+        "json": "{\"siphonTheme\":1,\"name\":\"Custom\",\"colors\":{\"bg\":\"#0B1612\",\"surface\":\"#0F1E18\",\"surface2\":\"#182620\",\"surface3\":\"#212E28\",\"line\":\"#2F3B34\",\"text\":\"#F1ECDD\",\"text2\":\"#ACACA0\",\"text3\":\"#909288\",\"accent\":\"#C9A35B\",\"accentLight\":\"#E1CCA5\",\"accentDeep\":\"#836A3B\",\"onAccent\":\"#15120A\",\"danger\":\"#E8735F\",\"success\":\"#8FC79A\"}}",
+        "link": "siphon://theme/eyJzaXBob25UaGVtZSI6MSwibmFtZSI6IkN1c3RvbSIsImNvbG9ycyI6eyJiZyI6IiMwQjE2MTIiLCJzdXJmYWNlIjoiIzBGMUUxOCIsInN1cmZhY2UyIjoiIzE4MjYyMCIsInN1cmZhY2UzIjoiIzIxMkUyOCIsImxpbmUiOiIjMkYzQjM0IiwidGV4dCI6IiNGMUVDREQiLCJ0ZXh0MiI6IiNBQ0FDQTAiLCJ0ZXh0MyI6IiM5MDkyODgiLCJhY2NlbnQiOiIjQzlBMzVCIiwiYWNjZW50TGlnaHQiOiIjRTFDQ0E1IiwiYWNjZW50RGVlcCI6IiM4MzZBM0IiLCJvbkFjY2VudCI6IiMxNTEyMEEiLCJkYW5nZXIiOiIjRTg3MzVGIiwic3VjY2VzcyI6IiM4RkM3OUEifX0"
+      }
+    },
+    {
+      "name": "theme-parse-link",
+      "kind": "parse",
+      "text": "siphon://theme/eyJzaXBob25UaGVtZSI6MSwibmFtZSI6Ik5pZ2h0IEJyYXNzIiwiY29sb3JzIjp7ImJnIjoiIzBCMTYxMiIsInN1cmZhY2UiOiIjMEYxRTE4Iiwic3VyZmFjZTIiOiIjMTgyNjIwIiwic3VyZmFjZTMiOiIjMjEyRTI4IiwibGluZSI6IiMyRjNCMzQiLCJ0ZXh0IjoiI0YxRUNERCIsInRleHQyIjoiI0FDQUNBMCIsInRleHQzIjoiIzkwOTI4OCIsImFjY2VudCI6IiNDOUEzNUIiLCJhY2NlbnRMaWdodCI6IiNFMUNDQTUiLCJhY2NlbnREZWVwIjoiIzgzNkEzQiIsIm9uQWNjZW50IjoiIzE1MTIwQSIsImRhbmdlciI6IiNFODczNUYiLCJzdWNjZXNzIjoiIzhGQzc5QSJ9fQ",
+      "expect": {
+        "theme": {
+          "name": "Night Brass",
+          "light": false,
+          "colors": {
+            "bg": "#0B1612",
+            "surface": "#0F1E18",
+            "surface2": "#182620",
+            "surface3": "#212E28",
+            "line": "#2F3B34",
+            "text": "#F1ECDD",
+            "text2": "#ACACA0",
+            "text3": "#909288",
+            "accent": "#C9A35B",
+            "accentLight": "#E1CCA5",
+            "accentDeep": "#836A3B",
+            "onAccent": "#15120A",
+            "danger": "#E8735F",
+            "success": "#8FC79A"
+          }
+        },
+        "json": "{\"siphonTheme\":1,\"name\":\"Night Brass\",\"colors\":{\"bg\":\"#0B1612\",\"surface\":\"#0F1E18\",\"surface2\":\"#182620\",\"surface3\":\"#212E28\",\"line\":\"#2F3B34\",\"text\":\"#F1ECDD\",\"text2\":\"#ACACA0\",\"text3\":\"#909288\",\"accent\":\"#C9A35B\",\"accentLight\":\"#E1CCA5\",\"accentDeep\":\"#836A3B\",\"onAccent\":\"#15120A\",\"danger\":\"#E8735F\",\"success\":\"#8FC79A\"}}"
+      }
+    },
+    {
+      "name": "theme-parse-link-with-unicode",
+      "kind": "parse",
+      "text": "siphon://theme/eyJzaXBob25UaGVtZSI6MSwibmFtZSI6IkNhZsOpIE5vaXIg4piVIiwiY29sb3JzIjp7ImJnIjoiIzBCMTYxMiIsInN1cmZhY2UiOiIjMEYxRTE4Iiwic3VyZmFjZTIiOiIjMTgyNjIwIiwic3VyZmFjZTMiOiIjMjEyRTI4IiwibGluZSI6IiMyRjNCMzQiLCJ0ZXh0IjoiI0YxRUNERCIsInRleHQyIjoiI0FDQUNBMCIsInRleHQzIjoiIzkwOTI4OCIsImFjY2VudCI6IiNDOUEzNUIiLCJhY2NlbnRMaWdodCI6IiNFMUNDQTUiLCJhY2NlbnREZWVwIjoiIzgzNkEzQiIsIm9uQWNjZW50IjoiIzE1MTIwQSIsImRhbmdlciI6IiNFODczNUYiLCJzdWNjZXNzIjoiIzhGQzc5QSJ9fQ",
+      "expect": {
+        "theme": {
+          "name": "Café Noir ☕",
+          "light": false,
+          "colors": {
+            "bg": "#0B1612",
+            "surface": "#0F1E18",
+            "surface2": "#182620",
+            "surface3": "#212E28",
+            "line": "#2F3B34",
+            "text": "#F1ECDD",
+            "text2": "#ACACA0",
+            "text3": "#909288",
+            "accent": "#C9A35B",
+            "accentLight": "#E1CCA5",
+            "accentDeep": "#836A3B",
+            "onAccent": "#15120A",
+            "danger": "#E8735F",
+            "success": "#8FC79A"
+          }
+        },
+        "json": "{\"siphonTheme\":1,\"name\":\"Café Noir ☕\",\"colors\":{\"bg\":\"#0B1612\",\"surface\":\"#0F1E18\",\"surface2\":\"#182620\",\"surface3\":\"#212E28\",\"line\":\"#2F3B34\",\"text\":\"#F1ECDD\",\"text2\":\"#ACACA0\",\"text3\":\"#909288\",\"accent\":\"#C9A35B\",\"accentLight\":\"#E1CCA5\",\"accentDeep\":\"#836A3B\",\"onAccent\":\"#15120A\",\"danger\":\"#E8735F\",\"success\":\"#8FC79A\"}}"
+      }
+    },
+    {
+      "name": "theme-parse-file-keeps-every-colour",
+      "kind": "parse",
+      "text": "{\n  \"colors\": {\n    \"success\": \"#8FC79A\",\n    \"danger\": \"#E8735F\",\n    \"onAccent\": \"#15120A\",\n    \"accentDeep\": \"#836A3B\",\n    \"accentLight\": \"#E1CCA5\",\n    \"accent\": \"#C9A35B\",\n    \"text3\": \"#909288\",\n    \"text2\": \"#C0C8BE\",\n    \"text\": \"#F1ECDD\",\n    \"line\": \"#2F3B34\",\n    \"surface3\": \"#212E28\",\n    \"surface2\": \"#182620\",\n    \"surface\": \"#0F1E18\",\n    \"bg\": \"#0B1612\"\n  },\n  \"name\": \"Hand Tuned\",\n  \"siphonTheme\": 1\n}",
+      "expect": {
+        "theme": {
+          "name": "Hand Tuned",
+          "light": false,
+          "colors": {
+            "bg": "#0B1612",
+            "surface": "#0F1E18",
+            "surface2": "#182620",
+            "surface3": "#212E28",
+            "line": "#2F3B34",
+            "text": "#F1ECDD",
+            "text2": "#C0C8BE",
+            "text3": "#909288",
+            "accent": "#C9A35B",
+            "accentLight": "#E1CCA5",
+            "accentDeep": "#836A3B",
+            "onAccent": "#15120A",
+            "danger": "#E8735F",
+            "success": "#8FC79A"
+          }
+        },
+        "json": "{\"siphonTheme\":1,\"name\":\"Hand Tuned\",\"colors\":{\"bg\":\"#0B1612\",\"surface\":\"#0F1E18\",\"surface2\":\"#182620\",\"surface3\":\"#212E28\",\"line\":\"#2F3B34\",\"text\":\"#F1ECDD\",\"text2\":\"#C0C8BE\",\"text3\":\"#909288\",\"accent\":\"#C9A35B\",\"accentLight\":\"#E1CCA5\",\"accentDeep\":\"#836A3B\",\"onAccent\":\"#15120A\",\"danger\":\"#E8735F\",\"success\":\"#8FC79A\"}}"
+      }
+    },
+    {
+      "name": "theme-parse-four-colours-derives-the-rest",
+      "kind": "parse",
+      "text": "{\"siphonTheme\": 1, \"name\": \"Four\", \"colors\": {\"bg\": \"#0B1612\", \"surface\": \"#0F1E18\", \"text\": \"#F1ECDD\", \"accent\": \"#c9a35b\"}}",
+      "expect": {
+        "theme": {
+          "name": "Four",
+          "light": false,
+          "colors": {
+            "bg": "#0B1612",
+            "surface": "#0F1E18",
+            "surface2": "#182620",
+            "surface3": "#212E28",
+            "line": "#2F3B34",
+            "text": "#F1ECDD",
+            "text2": "#ACACA0",
+            "text3": "#909288",
+            "accent": "#C9A35B",
+            "accentLight": "#E1CCA5",
+            "accentDeep": "#836A3B",
+            "onAccent": "#15120A",
+            "danger": "#E8735F",
+            "success": "#8FC79A"
+          }
+        },
+        "json": "{\"siphonTheme\":1,\"name\":\"Four\",\"colors\":{\"bg\":\"#0B1612\",\"surface\":\"#0F1E18\",\"surface2\":\"#182620\",\"surface3\":\"#212E28\",\"line\":\"#2F3B34\",\"text\":\"#F1ECDD\",\"text2\":\"#ACACA0\",\"text3\":\"#909288\",\"accent\":\"#C9A35B\",\"accentLight\":\"#E1CCA5\",\"accentDeep\":\"#836A3B\",\"onAccent\":\"#15120A\",\"danger\":\"#E8735F\",\"success\":\"#8FC79A\"}}"
+      }
+    },
+    {
+      "name": "theme-parse-missing-colour",
+      "kind": "parse",
+      "text": "{\"siphonTheme\": 1, \"name\": \"Broken\", \"colors\": {\"bg\": \"#0B1612\", \"surface\": \"#0F1E18\", \"text\": \"#F1ECDZ\", \"accent\": \"#C9A35B\"}}",
+      "expect": {
+        "error": "missing-colors"
+      }
+    },
+    {
+      "name": "theme-parse-wrong-version",
+      "kind": "parse",
+      "text": "{\"siphonTheme\": 2, \"colors\": {\"bg\": \"#0B1612\", \"surface\": \"#0F1E18\", \"text\": \"#F1ECDD\", \"accent\": \"#C9A35B\"}}",
+      "expect": {
+        "error": "not-a-theme"
+      }
+    },
+    {
+      "name": "theme-parse-not-json",
+      "kind": "parse",
+      "text": "hello there",
+      "expect": {
+        "error": "not-a-theme"
+      }
+    },
+    {
+      "name": "theme-parse-bad-link",
+      "kind": "parse",
+      "text": "siphon://theme/%%%",
+      "expect": {
+        "error": "bad-link"
+      }
+    },
+    {
+      "name": "theme-parse-link-not-utf8",
+      "kind": "parse",
+      "text": "siphon://theme/__8",
+      "expect": {
+        "error": "bad-link"
+      }
+    },
+    {
+      "name": "theme-parse-link-impossible-length",
+      "kind": "parse",
+      "text": "siphon://theme/abcde",
+      "expect": {
+        "error": "bad-link"
+      }
+    },
+    {
+      "name": "theme-parse-link-not-a-theme",
+      "kind": "parse",
+      "text": "siphon://theme/eyJhIjoxfQ",
+      "expect": {
+        "error": "not-a-theme"
+      }
+    },
+    {
+      "name": "theme-parse-name-not-text",
+      "kind": "parse",
+      "text": "{\"siphonTheme\": 1, \"name\": 42, \"colors\": {\"bg\": \"#0B1612\", \"surface\": \"#0F1E18\", \"text\": \"#F1ECDD\", \"accent\": \"#C9A35B\"}}",
+      "expect": {
+        "theme": {
+          "name": "Custom",
+          "light": false,
+          "colors": {
+            "bg": "#0B1612",
+            "surface": "#0F1E18",
+            "surface2": "#182620",
+            "surface3": "#212E28",
+            "line": "#2F3B34",
+            "text": "#F1ECDD",
+            "text2": "#ACACA0",
+            "text3": "#909288",
+            "accent": "#C9A35B",
+            "accentLight": "#E1CCA5",
+            "accentDeep": "#836A3B",
+            "onAccent": "#15120A",
+            "danger": "#E8735F",
+            "success": "#8FC79A"
+          }
+        },
+        "json": "{\"siphonTheme\":1,\"name\":\"Custom\",\"colors\":{\"bg\":\"#0B1612\",\"surface\":\"#0F1E18\",\"surface2\":\"#182620\",\"surface3\":\"#212E28\",\"line\":\"#2F3B34\",\"text\":\"#F1ECDD\",\"text2\":\"#ACACA0\",\"text3\":\"#909288\",\"accent\":\"#C9A35B\",\"accentLight\":\"#E1CCA5\",\"accentDeep\":\"#836A3B\",\"onAccent\":\"#15120A\",\"danger\":\"#E8735F\",\"success\":\"#8FC79A\"}}"
+      }
+    },
+    {
+      "name": "subtitle-default-outline",
+      "kind": "subtitle",
+      "style": {},
+      "expect": {
+        "mpv": [
+          [
+            "sub-scale",
+            "1.00"
+          ],
+          [
+            "sub-color",
+            "#FFFFFF"
+          ],
+          [
+            "sub-bold",
+            "no"
+          ],
+          [
+            "sub-border-style",
+            "outline-and-shadow"
+          ],
+          [
+            "sub-outline-size",
+            "2.5"
+          ],
+          [
+            "sub-shadow-offset",
+            "0"
+          ],
+          [
+            "sub-outline-color",
+            "#000000"
+          ],
+          [
+            "sub-margin-y",
+            "22"
+          ],
+          [
+            "sub-ass-override",
+            "scale"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "subtitle-yellow-box",
+      "kind": "subtitle",
+      "style": {
+        "size": 125,
+        "color": "#ffd700",
+        "edge": "box",
+        "edgeColor": "#101010",
+        "boxOpacity": 60,
+        "lift": 2
+      },
+      "expect": {
+        "mpv": [
+          [
+            "sub-scale",
+            "1.25"
+          ],
+          [
+            "sub-color",
+            "#FFD700"
+          ],
+          [
+            "sub-bold",
+            "no"
+          ],
+          [
+            "sub-border-style",
+            "background-box"
+          ],
+          [
+            "sub-outline-size",
+            "0"
+          ],
+          [
+            "sub-shadow-offset",
+            "4"
+          ],
+          [
+            "sub-back-color",
+            "#99101010"
+          ],
+          [
+            "sub-margin-y",
+            "54"
+          ],
+          [
+            "sub-ass-override",
+            "scale"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "subtitle-bold-shadow",
+      "kind": "subtitle",
+      "style": {
+        "size": 90,
+        "edge": "shadow",
+        "bold": true,
+        "edgeColor": "#000000"
+      },
+      "expect": {
+        "mpv": [
+          [
+            "sub-scale",
+            "0.90"
+          ],
+          [
+            "sub-color",
+            "#FFFFFF"
+          ],
+          [
+            "sub-bold",
+            "yes"
+          ],
+          [
+            "sub-border-style",
+            "outline-and-shadow"
+          ],
+          [
+            "sub-outline-size",
+            "0"
+          ],
+          [
+            "sub-shadow-offset",
+            "2"
+          ],
+          [
+            "sub-back-color",
+            "#CC000000"
+          ],
+          [
+            "sub-margin-y",
+            "22"
+          ],
+          [
+            "sub-ass-override",
+            "scale"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "subtitle-no-edge",
+      "kind": "subtitle",
+      "style": {
+        "edge": "none",
+        "color": "#E0E0E0"
+      },
+      "expect": {
+        "mpv": [
+          [
+            "sub-scale",
+            "1.00"
+          ],
+          [
+            "sub-color",
+            "#E0E0E0"
+          ],
+          [
+            "sub-bold",
+            "no"
+          ],
+          [
+            "sub-border-style",
+            "outline-and-shadow"
+          ],
+          [
+            "sub-outline-size",
+            "0"
+          ],
+          [
+            "sub-shadow-offset",
+            "0"
+          ],
+          [
+            "sub-margin-y",
+            "22"
+          ],
+          [
+            "sub-ass-override",
+            "scale"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "subtitle-values-are-clamped",
+      "kind": "subtitle",
+      "style": {
+        "size": 300,
+        "edge": "box",
+        "boxOpacity": 150,
+        "lift": 20
+      },
+      "expect": {
+        "mpv": [
+          [
+            "sub-scale",
+            "2.00"
+          ],
+          [
+            "sub-color",
+            "#FFFFFF"
+          ],
+          [
+            "sub-bold",
+            "no"
+          ],
+          [
+            "sub-border-style",
+            "background-box"
+          ],
+          [
+            "sub-outline-size",
+            "0"
+          ],
+          [
+            "sub-shadow-offset",
+            "4"
+          ],
+          [
+            "sub-back-color",
+            "#FF000000"
+          ],
+          [
+            "sub-margin-y",
+            "182"
+          ],
+          [
+            "sub-ass-override",
+            "scale"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "subtitle-small-and-styled-override",
+      "kind": "subtitle",
+      "style": {
+        "size": 50,
+        "overrideStyled": true,
+        "edgeColor": "#202020"
+      },
+      "expect": {
+        "mpv": [
+          [
+            "sub-scale",
+            "0.50"
+          ],
+          [
+            "sub-color",
+            "#FFFFFF"
+          ],
+          [
+            "sub-bold",
+            "no"
+          ],
+          [
+            "sub-border-style",
+            "outline-and-shadow"
+          ],
+          [
+            "sub-outline-size",
+            "2.5"
+          ],
+          [
+            "sub-shadow-offset",
+            "0"
+          ],
+          [
+            "sub-outline-color",
+            "#202020"
+          ],
+          [
+            "sub-margin-y",
+            "22"
+          ],
+          [
+            "sub-ass-override",
+            "force"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "theme-name-trims-only-spaces",
+      "kind": "derive",
+      "themeName": " Tide  ",
+      "base": {
+        "bg": "#0A121C",
+        "surface": "#0F1A27",
+        "text": "#EAF1F7",
+        "accent": "#5FB3C9"
+      },
+      "expect": {
+        "theme": {
+          "name": " Tide ",
+          "light": false,
+          "colors": {
+            "bg": "#0A121C",
+            "surface": "#0F1A27",
+            "surface2": "#18232F",
+            "surface3": "#212B38",
+            "line": "#2E3844",
+            "text": "#EAF1F7",
+            "text2": "#A7AEB5",
+            "text3": "#8C939B",
+            "accent": "#5FB3C9",
+            "accentLight": "#A7D5E1",
+            "accentDeep": "#3E7483",
+            "onAccent": "#15120A",
+            "danger": "#E8735F",
+            "success": "#8FC79A"
+          }
+        },
+        "checks": {
+          "text": 16.51,
+          "text2": 8.39,
+          "text3": 6.06,
+          "accent": 7.86,
+          "onAccent": 7.82
+        },
+        "warnings": [],
+        "json": "{\"siphonTheme\":1,\"name\":\" Tide \",\"colors\":{\"bg\":\"#0A121C\",\"surface\":\"#0F1A27\",\"surface2\":\"#18232F\",\"surface3\":\"#212B38\",\"line\":\"#2E3844\",\"text\":\"#EAF1F7\",\"text2\":\"#A7AEB5\",\"text3\":\"#8C939B\",\"accent\":\"#5FB3C9\",\"accentLight\":\"#A7D5E1\",\"accentDeep\":\"#3E7483\",\"onAccent\":\"#15120A\",\"danger\":\"#E8735F\",\"success\":\"#8FC79A\"}}",
+        "link": "siphon://theme/eyJzaXBob25UaGVtZSI6MSwibmFtZSI6IsKgVGlkZcKgIiwiY29sb3JzIjp7ImJnIjoiIzBBMTIxQyIsInN1cmZhY2UiOiIjMEYxQTI3Iiwic3VyZmFjZTIiOiIjMTgyMzJGIiwic3VyZmFjZTMiOiIjMjEyQjM4IiwibGluZSI6IiMyRTM4NDQiLCJ0ZXh0IjoiI0VBRjFGNyIsInRleHQyIjoiI0E3QUVCNSIsInRleHQzIjoiIzhDOTM5QiIsImFjY2VudCI6IiM1RkIzQzkiLCJhY2NlbnRMaWdodCI6IiNBN0Q1RTEiLCJhY2NlbnREZWVwIjoiIzNFNzQ4MyIsIm9uQWNjZW50IjoiIzE1MTIwQSIsImRhbmdlciI6IiNFODczNUYiLCJzdWNjZXNzIjoiIzhGQzc5QSJ9fQ"
+      }
+    }
+  ]
+}

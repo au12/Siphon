@@ -1,0 +1,1656 @@
+{
+  "description": "Shared cases for keep-downloaded rules, the storage limit and download conditions. 'expect' is computed by reference.py; both apps must reproduce it exactly.",
+  "cases": [
+    {
+      "name": "rule-fresh-show-keeps-first-three",
+      "kind": "rule",
+      "rule": {
+        "id": "r1",
+        "limit": 3,
+        "removeWatched": "now"
+      },
+      "now": 1766200000,
+      "episodes": [
+        {
+          "ratingKey": "e1",
+          "season": 1,
+          "episode": 1,
+          "watched": false
+        },
+        {
+          "ratingKey": "e2",
+          "season": 1,
+          "episode": 2,
+          "watched": false
+        },
+        {
+          "ratingKey": "e3",
+          "season": 1,
+          "episode": 3,
+          "watched": false
+        },
+        {
+          "ratingKey": "e4",
+          "season": 1,
+          "episode": 4,
+          "watched": false
+        },
+        {
+          "ratingKey": "e5",
+          "season": 1,
+          "episode": 5,
+          "watched": false
+        },
+        {
+          "ratingKey": "e6",
+          "season": 1,
+          "episode": 6,
+          "watched": false
+        }
+      ],
+      "records": [],
+      "expect": {
+        "add": [
+          "e1",
+          "e2",
+          "e3"
+        ],
+        "remove": []
+      }
+    },
+    {
+      "name": "rule-skips-specials",
+      "kind": "rule",
+      "rule": {
+        "id": "r1",
+        "limit": 3,
+        "removeWatched": "now"
+      },
+      "now": 1766200000,
+      "episodes": [
+        {
+          "ratingKey": "s0",
+          "season": 0,
+          "episode": 1,
+          "watched": false
+        },
+        {
+          "ratingKey": "e1",
+          "season": 1,
+          "episode": 1,
+          "watched": false
+        },
+        {
+          "ratingKey": "e2",
+          "season": 1,
+          "episode": 2,
+          "watched": false
+        },
+        {
+          "ratingKey": "e3",
+          "season": 1,
+          "episode": 3,
+          "watched": false
+        },
+        {
+          "ratingKey": "e4",
+          "season": 1,
+          "episode": 4,
+          "watched": false
+        }
+      ],
+      "records": [],
+      "expect": {
+        "add": [
+          "e1",
+          "e2",
+          "e3"
+        ],
+        "remove": []
+      }
+    },
+    {
+      "name": "rule-includes-specials-when-asked",
+      "kind": "rule",
+      "rule": {
+        "id": "r1",
+        "limit": 3,
+        "removeWatched": "now",
+        "includeSpecials": true
+      },
+      "now": 1766200000,
+      "episodes": [
+        {
+          "ratingKey": "s0",
+          "season": 0,
+          "episode": 1,
+          "watched": false
+        },
+        {
+          "ratingKey": "e1",
+          "season": 1,
+          "episode": 1,
+          "watched": false
+        },
+        {
+          "ratingKey": "e2",
+          "season": 1,
+          "episode": 2,
+          "watched": false
+        },
+        {
+          "ratingKey": "e3",
+          "season": 1,
+          "episode": 3,
+          "watched": false
+        },
+        {
+          "ratingKey": "e4",
+          "season": 1,
+          "episode": 4,
+          "watched": false
+        }
+      ],
+      "records": [],
+      "expect": {
+        "add": [
+          "s0",
+          "e1",
+          "e2"
+        ],
+        "remove": []
+      }
+    },
+    {
+      "name": "rule-starts-after-watched-episodes",
+      "kind": "rule",
+      "rule": {
+        "id": "r1",
+        "limit": 3,
+        "removeWatched": "now"
+      },
+      "now": 1766200000,
+      "episodes": [
+        {
+          "ratingKey": "e1",
+          "season": 1,
+          "episode": 1,
+          "watched": true
+        },
+        {
+          "ratingKey": "e2",
+          "season": 1,
+          "episode": 2,
+          "watched": true
+        },
+        {
+          "ratingKey": "e3",
+          "season": 1,
+          "episode": 3,
+          "watched": false
+        },
+        {
+          "ratingKey": "e4",
+          "season": 1,
+          "episode": 4,
+          "watched": false
+        },
+        {
+          "ratingKey": "e5",
+          "season": 1,
+          "episode": 5,
+          "watched": false
+        },
+        {
+          "ratingKey": "e6",
+          "season": 1,
+          "episode": 6,
+          "watched": false
+        }
+      ],
+      "records": [],
+      "expect": {
+        "add": [
+          "e3",
+          "e4",
+          "e5"
+        ],
+        "remove": []
+      }
+    },
+    {
+      "name": "rule-orders-by-season-then-episode",
+      "kind": "rule",
+      "rule": {
+        "id": "r1",
+        "limit": 3,
+        "removeWatched": "now"
+      },
+      "now": 1766200000,
+      "episodes": [
+        {
+          "ratingKey": "b2",
+          "season": 2,
+          "episode": 1,
+          "watched": false
+        },
+        {
+          "ratingKey": "a3",
+          "season": 1,
+          "episode": 10,
+          "watched": false
+        },
+        {
+          "ratingKey": "a1",
+          "season": 1,
+          "episode": 2,
+          "watched": false
+        },
+        {
+          "ratingKey": "a2",
+          "season": 1,
+          "episode": 9,
+          "watched": false
+        }
+      ],
+      "records": [],
+      "expect": {
+        "add": [
+          "a1",
+          "a2",
+          "a3"
+        ],
+        "remove": []
+      }
+    },
+    {
+      "name": "rule-local-watch-state-wins",
+      "kind": "rule",
+      "rule": {
+        "id": "r1",
+        "limit": 3,
+        "removeWatched": "now"
+      },
+      "now": 1766200000,
+      "episodes": [
+        {
+          "ratingKey": "e1",
+          "season": 1,
+          "episode": 1,
+          "watched": false
+        },
+        {
+          "ratingKey": "e2",
+          "season": 1,
+          "episode": 2,
+          "watched": false
+        },
+        {
+          "ratingKey": "e3",
+          "season": 1,
+          "episode": 3,
+          "watched": false
+        },
+        {
+          "ratingKey": "e4",
+          "season": 1,
+          "episode": 4,
+          "watched": false
+        },
+        {
+          "ratingKey": "e5",
+          "season": 1,
+          "episode": 5,
+          "watched": false
+        },
+        {
+          "ratingKey": "e6",
+          "season": 1,
+          "episode": 6,
+          "watched": false
+        }
+      ],
+      "records": [
+        {
+          "id": "srv-e1",
+          "ratingKey": "e1",
+          "ruleId": "r1",
+          "state": "ready",
+          "watched": true,
+          "watchedAt": 1766199940
+        },
+        {
+          "id": "srv-e2",
+          "ratingKey": "e2",
+          "ruleId": "r1",
+          "state": "ready",
+          "watched": false
+        },
+        {
+          "id": "srv-e3",
+          "ratingKey": "e3",
+          "ruleId": "r1",
+          "state": "ready",
+          "watched": false
+        }
+      ],
+      "expect": {
+        "add": [
+          "e4"
+        ],
+        "remove": [
+          "srv-e1"
+        ]
+      }
+    },
+    {
+      "name": "rule-removes-watched-right-away",
+      "kind": "rule",
+      "rule": {
+        "id": "r1",
+        "limit": 3,
+        "removeWatched": "now"
+      },
+      "now": 1766200000,
+      "episodes": [
+        {
+          "ratingKey": "e1",
+          "season": 1,
+          "episode": 1,
+          "watched": true
+        },
+        {
+          "ratingKey": "e2",
+          "season": 1,
+          "episode": 2,
+          "watched": false
+        },
+        {
+          "ratingKey": "e3",
+          "season": 1,
+          "episode": 3,
+          "watched": false
+        },
+        {
+          "ratingKey": "e4",
+          "season": 1,
+          "episode": 4,
+          "watched": false
+        },
+        {
+          "ratingKey": "e5",
+          "season": 1,
+          "episode": 5,
+          "watched": false
+        },
+        {
+          "ratingKey": "e6",
+          "season": 1,
+          "episode": 6,
+          "watched": false
+        }
+      ],
+      "records": [
+        {
+          "id": "srv-e1",
+          "ratingKey": "e1",
+          "ruleId": "r1",
+          "state": "ready",
+          "watched": true,
+          "watchedAt": 1766199990
+        },
+        {
+          "id": "srv-e2",
+          "ratingKey": "e2",
+          "ruleId": "r1",
+          "state": "ready",
+          "watched": false
+        },
+        {
+          "id": "srv-e3",
+          "ratingKey": "e3",
+          "ruleId": "r1",
+          "state": "ready",
+          "watched": false
+        }
+      ],
+      "expect": {
+        "add": [
+          "e4"
+        ],
+        "remove": [
+          "srv-e1"
+        ]
+      }
+    },
+    {
+      "name": "rule-keeps-watched-for-a-day",
+      "kind": "rule",
+      "rule": {
+        "id": "r1",
+        "limit": 3,
+        "removeWatched": "day"
+      },
+      "now": 1766200000,
+      "episodes": [
+        {
+          "ratingKey": "e1",
+          "season": 1,
+          "episode": 1,
+          "watched": false
+        },
+        {
+          "ratingKey": "e2",
+          "season": 1,
+          "episode": 2,
+          "watched": false
+        },
+        {
+          "ratingKey": "e3",
+          "season": 1,
+          "episode": 3,
+          "watched": false
+        },
+        {
+          "ratingKey": "e4",
+          "season": 1,
+          "episode": 4,
+          "watched": false
+        },
+        {
+          "ratingKey": "e5",
+          "season": 1,
+          "episode": 5,
+          "watched": false
+        },
+        {
+          "ratingKey": "e6",
+          "season": 1,
+          "episode": 6,
+          "watched": false
+        }
+      ],
+      "records": [
+        {
+          "id": "srv-e1",
+          "ratingKey": "e1",
+          "ruleId": "r1",
+          "state": "ready",
+          "watched": true,
+          "watchedAt": 1766113601
+        },
+        {
+          "id": "srv-e2",
+          "ratingKey": "e2",
+          "ruleId": "r1",
+          "state": "ready",
+          "watched": true,
+          "watchedAt": 1766113600
+        },
+        {
+          "id": "srv-e3",
+          "ratingKey": "e3",
+          "ruleId": "r1",
+          "state": "ready",
+          "watched": false
+        }
+      ],
+      "expect": {
+        "add": [
+          "e4",
+          "e5"
+        ],
+        "remove": [
+          "srv-e2"
+        ]
+      }
+    },
+    {
+      "name": "rule-day-policy-waits-for-a-watched-time",
+      "kind": "rule",
+      "rule": {
+        "id": "r1",
+        "limit": 3,
+        "removeWatched": "day"
+      },
+      "now": 1766200000,
+      "episodes": [
+        {
+          "ratingKey": "e1",
+          "season": 1,
+          "episode": 1,
+          "watched": false
+        },
+        {
+          "ratingKey": "e2",
+          "season": 1,
+          "episode": 2,
+          "watched": false
+        },
+        {
+          "ratingKey": "e3",
+          "season": 1,
+          "episode": 3,
+          "watched": false
+        },
+        {
+          "ratingKey": "e4",
+          "season": 1,
+          "episode": 4,
+          "watched": false
+        },
+        {
+          "ratingKey": "e5",
+          "season": 1,
+          "episode": 5,
+          "watched": false
+        },
+        {
+          "ratingKey": "e6",
+          "season": 1,
+          "episode": 6,
+          "watched": false
+        }
+      ],
+      "records": [
+        {
+          "id": "srv-e1",
+          "ratingKey": "e1",
+          "ruleId": "r1",
+          "state": "ready",
+          "watched": true
+        }
+      ],
+      "expect": {
+        "add": [
+          "e2",
+          "e3",
+          "e4"
+        ],
+        "remove": []
+      }
+    },
+    {
+      "name": "rule-never-removes-when-told-to-keep",
+      "kind": "rule",
+      "rule": {
+        "id": "r1",
+        "limit": 3,
+        "removeWatched": "never"
+      },
+      "now": 1766200000,
+      "episodes": [
+        {
+          "ratingKey": "e1",
+          "season": 1,
+          "episode": 1,
+          "watched": false
+        },
+        {
+          "ratingKey": "e2",
+          "season": 1,
+          "episode": 2,
+          "watched": false
+        },
+        {
+          "ratingKey": "e3",
+          "season": 1,
+          "episode": 3,
+          "watched": false
+        },
+        {
+          "ratingKey": "e4",
+          "season": 1,
+          "episode": 4,
+          "watched": false
+        },
+        {
+          "ratingKey": "e5",
+          "season": 1,
+          "episode": 5,
+          "watched": false
+        },
+        {
+          "ratingKey": "e6",
+          "season": 1,
+          "episode": 6,
+          "watched": false
+        }
+      ],
+      "records": [
+        {
+          "id": "srv-e1",
+          "ratingKey": "e1",
+          "ruleId": "r1",
+          "state": "ready",
+          "watched": true,
+          "watchedAt": 1765200001
+        },
+        {
+          "id": "srv-e2",
+          "ratingKey": "e2",
+          "ruleId": "r1",
+          "state": "ready",
+          "watched": false
+        },
+        {
+          "id": "srv-e3",
+          "ratingKey": "e3",
+          "ruleId": "r1",
+          "state": "ready",
+          "watched": false
+        }
+      ],
+      "expect": {
+        "add": [
+          "e4"
+        ],
+        "remove": []
+      }
+    },
+    {
+      "name": "rule-leaves-manual-downloads-alone",
+      "kind": "rule",
+      "rule": {
+        "id": "r1",
+        "limit": 3,
+        "removeWatched": "now"
+      },
+      "now": 1766200000,
+      "episodes": [
+        {
+          "ratingKey": "e1",
+          "season": 1,
+          "episode": 1,
+          "watched": false
+        },
+        {
+          "ratingKey": "e2",
+          "season": 1,
+          "episode": 2,
+          "watched": false
+        },
+        {
+          "ratingKey": "e3",
+          "season": 1,
+          "episode": 3,
+          "watched": false
+        },
+        {
+          "ratingKey": "e4",
+          "season": 1,
+          "episode": 4,
+          "watched": false
+        },
+        {
+          "ratingKey": "e5",
+          "season": 1,
+          "episode": 5,
+          "watched": false
+        },
+        {
+          "ratingKey": "e6",
+          "season": 1,
+          "episode": 6,
+          "watched": false
+        }
+      ],
+      "records": [
+        {
+          "id": "srv-e1",
+          "ratingKey": "e1",
+          "ruleId": null,
+          "state": "ready",
+          "watched": true,
+          "watchedAt": 1765200001
+        },
+        {
+          "id": "srv-e2",
+          "ratingKey": "e2",
+          "ruleId": null,
+          "state": "ready",
+          "watched": false
+        }
+      ],
+      "expect": {
+        "add": [
+          "e3",
+          "e4"
+        ],
+        "remove": []
+      }
+    },
+    {
+      "name": "rule-never-removes-what-is-playing",
+      "kind": "rule",
+      "rule": {
+        "id": "r1",
+        "limit": 3,
+        "removeWatched": "now"
+      },
+      "now": 1766200000,
+      "episodes": [
+        {
+          "ratingKey": "e1",
+          "season": 1,
+          "episode": 1,
+          "watched": false
+        },
+        {
+          "ratingKey": "e2",
+          "season": 1,
+          "episode": 2,
+          "watched": false
+        },
+        {
+          "ratingKey": "e3",
+          "season": 1,
+          "episode": 3,
+          "watched": false
+        },
+        {
+          "ratingKey": "e4",
+          "season": 1,
+          "episode": 4,
+          "watched": false
+        },
+        {
+          "ratingKey": "e5",
+          "season": 1,
+          "episode": 5,
+          "watched": false
+        },
+        {
+          "ratingKey": "e6",
+          "season": 1,
+          "episode": 6,
+          "watched": false
+        }
+      ],
+      "records": [
+        {
+          "id": "srv-e1",
+          "ratingKey": "e1",
+          "ruleId": "r1",
+          "state": "ready",
+          "watched": true,
+          "watchedAt": 1765200001,
+          "playing": true
+        },
+        {
+          "id": "srv-e2",
+          "ratingKey": "e2",
+          "ruleId": "r1",
+          "state": "ready",
+          "watched": false
+        },
+        {
+          "id": "srv-e3",
+          "ratingKey": "e3",
+          "ruleId": "r1",
+          "state": "ready",
+          "watched": false
+        }
+      ],
+      "expect": {
+        "add": [
+          "e4"
+        ],
+        "remove": []
+      }
+    },
+    {
+      "name": "rule-smaller-limit-keeps-ready-downloads",
+      "kind": "rule",
+      "rule": {
+        "id": "r1",
+        "limit": 2,
+        "removeWatched": "now"
+      },
+      "now": 1766200000,
+      "episodes": [
+        {
+          "ratingKey": "e1",
+          "season": 1,
+          "episode": 1,
+          "watched": false
+        },
+        {
+          "ratingKey": "e2",
+          "season": 1,
+          "episode": 2,
+          "watched": false
+        },
+        {
+          "ratingKey": "e3",
+          "season": 1,
+          "episode": 3,
+          "watched": false
+        },
+        {
+          "ratingKey": "e4",
+          "season": 1,
+          "episode": 4,
+          "watched": false
+        },
+        {
+          "ratingKey": "e5",
+          "season": 1,
+          "episode": 5,
+          "watched": false
+        },
+        {
+          "ratingKey": "e6",
+          "season": 1,
+          "episode": 6,
+          "watched": false
+        }
+      ],
+      "records": [
+        {
+          "id": "srv-e1",
+          "ratingKey": "e1",
+          "ruleId": "r1",
+          "state": "ready",
+          "watched": false
+        },
+        {
+          "id": "srv-e2",
+          "ratingKey": "e2",
+          "ruleId": "r1",
+          "state": "ready",
+          "watched": false
+        },
+        {
+          "id": "srv-e3",
+          "ratingKey": "e3",
+          "ruleId": "r1",
+          "state": "ready",
+          "watched": false
+        },
+        {
+          "id": "srv-e4",
+          "ratingKey": "e4",
+          "ruleId": "r1",
+          "state": "downloading",
+          "watched": false
+        },
+        {
+          "id": "srv-e5",
+          "ratingKey": "e5",
+          "ruleId": "r1",
+          "state": "waitingForServer",
+          "watched": false
+        }
+      ],
+      "expect": {
+        "add": [],
+        "remove": [
+          "srv-e4",
+          "srv-e5"
+        ]
+      }
+    },
+    {
+      "name": "rule-all-unwatched-when-limit-is-zero",
+      "kind": "rule",
+      "rule": {
+        "id": "r1",
+        "limit": 0,
+        "removeWatched": "now"
+      },
+      "now": 1766200000,
+      "episodes": [
+        {
+          "ratingKey": "e1",
+          "season": 1,
+          "episode": 1,
+          "watched": true
+        },
+        {
+          "ratingKey": "e2",
+          "season": 1,
+          "episode": 2,
+          "watched": false
+        },
+        {
+          "ratingKey": "e3",
+          "season": 1,
+          "episode": 3,
+          "watched": false
+        },
+        {
+          "ratingKey": "e4",
+          "season": 1,
+          "episode": 4,
+          "watched": false
+        },
+        {
+          "ratingKey": "e5",
+          "season": 1,
+          "episode": 5,
+          "watched": false
+        },
+        {
+          "ratingKey": "e6",
+          "season": 1,
+          "episode": 6,
+          "watched": false
+        }
+      ],
+      "records": [],
+      "expect": {
+        "add": [
+          "e2",
+          "e3",
+          "e4",
+          "e5",
+          "e6"
+        ],
+        "remove": []
+      }
+    },
+    {
+      "name": "rule-episode-gone-from-server",
+      "kind": "rule",
+      "rule": {
+        "id": "r1",
+        "limit": 3,
+        "removeWatched": "now"
+      },
+      "now": 1766200000,
+      "episodes": [
+        {
+          "ratingKey": "e3",
+          "season": 1,
+          "episode": 3,
+          "watched": false
+        },
+        {
+          "ratingKey": "e4",
+          "season": 1,
+          "episode": 4,
+          "watched": false
+        },
+        {
+          "ratingKey": "e5",
+          "season": 1,
+          "episode": 5,
+          "watched": false
+        },
+        {
+          "ratingKey": "e6",
+          "season": 1,
+          "episode": 6,
+          "watched": false
+        }
+      ],
+      "records": [
+        {
+          "id": "srv-e1",
+          "ratingKey": "e1",
+          "ruleId": "r1",
+          "state": "ready",
+          "watched": false
+        },
+        {
+          "id": "srv-e2",
+          "ratingKey": "e2",
+          "ruleId": "r1",
+          "state": "downloading",
+          "watched": false
+        }
+      ],
+      "expect": {
+        "add": [
+          "e3",
+          "e4",
+          "e5"
+        ],
+        "remove": [
+          "srv-e2"
+        ]
+      }
+    },
+    {
+      "name": "rule-failed-download-is-not-added-again",
+      "kind": "rule",
+      "rule": {
+        "id": "r1",
+        "limit": 3,
+        "removeWatched": "now"
+      },
+      "now": 1766200000,
+      "episodes": [
+        {
+          "ratingKey": "e1",
+          "season": 1,
+          "episode": 1,
+          "watched": false
+        },
+        {
+          "ratingKey": "e2",
+          "season": 1,
+          "episode": 2,
+          "watched": false
+        },
+        {
+          "ratingKey": "e3",
+          "season": 1,
+          "episode": 3,
+          "watched": false
+        },
+        {
+          "ratingKey": "e4",
+          "season": 1,
+          "episode": 4,
+          "watched": false
+        },
+        {
+          "ratingKey": "e5",
+          "season": 1,
+          "episode": 5,
+          "watched": false
+        },
+        {
+          "ratingKey": "e6",
+          "season": 1,
+          "episode": 6,
+          "watched": false
+        }
+      ],
+      "records": [
+        {
+          "id": "srv-e1",
+          "ratingKey": "e1",
+          "ruleId": "r1",
+          "state": "ready",
+          "watched": false
+        },
+        {
+          "id": "srv-e2",
+          "ratingKey": "e2",
+          "ruleId": "r1",
+          "state": "failed",
+          "watched": false
+        },
+        {
+          "id": "srv-e3",
+          "ratingKey": "e3",
+          "ruleId": "r1",
+          "state": "paused",
+          "watched": false
+        }
+      ],
+      "expect": {
+        "add": [],
+        "remove": []
+      }
+    },
+    {
+      "name": "rule-other-rule-downloads-untouched",
+      "kind": "rule",
+      "rule": {
+        "id": "r1",
+        "limit": 3,
+        "removeWatched": "now"
+      },
+      "now": 1766200000,
+      "episodes": [
+        {
+          "ratingKey": "e1",
+          "season": 1,
+          "episode": 1,
+          "watched": false
+        },
+        {
+          "ratingKey": "e2",
+          "season": 1,
+          "episode": 2,
+          "watched": false
+        },
+        {
+          "ratingKey": "e3",
+          "season": 1,
+          "episode": 3,
+          "watched": false
+        },
+        {
+          "ratingKey": "e4",
+          "season": 1,
+          "episode": 4,
+          "watched": false
+        },
+        {
+          "ratingKey": "e5",
+          "season": 1,
+          "episode": 5,
+          "watched": false
+        },
+        {
+          "ratingKey": "e6",
+          "season": 1,
+          "episode": 6,
+          "watched": false
+        }
+      ],
+      "records": [
+        {
+          "id": "srv-e1",
+          "ratingKey": "e1",
+          "ruleId": "r2",
+          "state": "ready",
+          "watched": true,
+          "watchedAt": 1765200001
+        }
+      ],
+      "expect": {
+        "add": [
+          "e2",
+          "e3",
+          "e4"
+        ],
+        "remove": []
+      }
+    },
+    {
+      "name": "storage-fits-without-a-limit",
+      "kind": "storage",
+      "settings": {
+        "limitBytes": null,
+        "keepFreeBytes": 2000000000,
+        "makeRoom": true
+      },
+      "disk": {
+        "freeBytes": 40000000000,
+        "usedBytes": 10000000000,
+        "pendingBytes": 0
+      },
+      "adds": [
+        {
+          "id": "a",
+          "bytes": 5000000000
+        }
+      ],
+      "evictable": [],
+      "expect": {
+        "accept": [
+          "a"
+        ],
+        "evict": [],
+        "blocked": null
+      }
+    },
+    {
+      "name": "storage-keeps-free-space-on-the-device",
+      "kind": "storage",
+      "settings": {
+        "limitBytes": null,
+        "keepFreeBytes": 2000000000,
+        "makeRoom": false
+      },
+      "disk": {
+        "freeBytes": 6000000000,
+        "usedBytes": 10000000000,
+        "pendingBytes": 0
+      },
+      "adds": [
+        {
+          "id": "a",
+          "bytes": 5000000000
+        }
+      ],
+      "evictable": [
+        {
+          "id": "w1",
+          "bytes": 3000000000,
+          "watchedAt": 100
+        }
+      ],
+      "expect": {
+        "accept": [],
+        "evict": [],
+        "blocked": {
+          "id": "a",
+          "shortBytes": 1000000000,
+          "reason": "disk"
+        }
+      }
+    },
+    {
+      "name": "storage-makes-room-oldest-watched-first",
+      "kind": "storage",
+      "settings": {
+        "limitBytes": 20000000000,
+        "keepFreeBytes": 2000000000,
+        "makeRoom": true
+      },
+      "disk": {
+        "freeBytes": 100000000000,
+        "usedBytes": 18000000000,
+        "pendingBytes": 0
+      },
+      "adds": [
+        {
+          "id": "a",
+          "bytes": 4000000000
+        }
+      ],
+      "evictable": [
+        {
+          "id": "w-new",
+          "bytes": 3000000000,
+          "watchedAt": 300
+        },
+        {
+          "id": "w-old",
+          "bytes": 1000000000,
+          "watchedAt": 100
+        },
+        {
+          "id": "w-mid",
+          "bytes": 2000000000,
+          "watchedAt": 200
+        }
+      ],
+      "expect": {
+        "accept": [
+          "a"
+        ],
+        "evict": [
+          "w-old",
+          "w-mid"
+        ],
+        "blocked": null
+      }
+    },
+    {
+      "name": "storage-not-enough-room-even-after-removing",
+      "kind": "storage",
+      "settings": {
+        "limitBytes": 20000000000,
+        "keepFreeBytes": 2000000000,
+        "makeRoom": true
+      },
+      "disk": {
+        "freeBytes": 100000000000,
+        "usedBytes": 18000000000,
+        "pendingBytes": 0
+      },
+      "adds": [
+        {
+          "id": "a",
+          "bytes": 1000000000
+        },
+        {
+          "id": "b",
+          "bytes": 9000000000
+        }
+      ],
+      "evictable": [
+        {
+          "id": "w1",
+          "bytes": 2000000000,
+          "watchedAt": 100
+        }
+      ],
+      "expect": {
+        "accept": [
+          "a"
+        ],
+        "evict": [],
+        "blocked": {
+          "id": "b",
+          "shortBytes": 6000000000,
+          "reason": "limit"
+        }
+      }
+    },
+    {
+      "name": "storage-manual-download-may-pass-the-limit",
+      "kind": "storage",
+      "settings": {
+        "limitBytes": 20000000000,
+        "keepFreeBytes": 2000000000,
+        "makeRoom": false
+      },
+      "disk": {
+        "freeBytes": 7000000000,
+        "usedBytes": 19000000000,
+        "pendingBytes": 0
+      },
+      "adds": [
+        {
+          "id": "a",
+          "bytes": 4000000000,
+          "ignoreLimit": true
+        },
+        {
+          "id": "b",
+          "bytes": 2000000000,
+          "ignoreLimit": true
+        }
+      ],
+      "evictable": [],
+      "expect": {
+        "accept": [
+          "a"
+        ],
+        "evict": [],
+        "blocked": {
+          "id": "b",
+          "shortBytes": 1000000000,
+          "reason": "disk"
+        }
+      }
+    },
+    {
+      "name": "storage-counts-downloads-still-coming",
+      "kind": "storage",
+      "settings": {
+        "limitBytes": 30000000000,
+        "keepFreeBytes": 2000000000,
+        "makeRoom": true
+      },
+      "disk": {
+        "freeBytes": 50000000000,
+        "usedBytes": 10000000000,
+        "pendingBytes": 15000000000
+      },
+      "adds": [
+        {
+          "id": "a",
+          "bytes": 4000000000
+        },
+        {
+          "id": "b",
+          "bytes": 2000000000
+        }
+      ],
+      "evictable": [],
+      "expect": {
+        "accept": [
+          "a"
+        ],
+        "evict": [],
+        "blocked": {
+          "id": "b",
+          "shortBytes": 1000000000,
+          "reason": "limit"
+        }
+      }
+    },
+    {
+      "name": "storage-stops-at-the-first-that-does-not-fit",
+      "kind": "storage",
+      "settings": {
+        "limitBytes": null,
+        "keepFreeBytes": 2000000000,
+        "makeRoom": false
+      },
+      "disk": {
+        "freeBytes": 12000000000,
+        "usedBytes": 0,
+        "pendingBytes": 0
+      },
+      "adds": [
+        {
+          "id": "a",
+          "bytes": 4000000000
+        },
+        {
+          "id": "b",
+          "bytes": 7000000000
+        },
+        {
+          "id": "c",
+          "bytes": 1000000000
+        }
+      ],
+      "evictable": [],
+      "expect": {
+        "accept": [
+          "a"
+        ],
+        "evict": [],
+        "blocked": {
+          "id": "b",
+          "shortBytes": 1000000000,
+          "reason": "disk"
+        }
+      }
+    },
+    {
+      "name": "storage-removed-room-is-reused",
+      "kind": "storage",
+      "settings": {
+        "limitBytes": 10000000000,
+        "keepFreeBytes": 2000000000,
+        "makeRoom": true
+      },
+      "disk": {
+        "freeBytes": 80000000000,
+        "usedBytes": 9000000000,
+        "pendingBytes": 0
+      },
+      "adds": [
+        {
+          "id": "a",
+          "bytes": 2000000000
+        },
+        {
+          "id": "b",
+          "bytes": 1000000000
+        }
+      ],
+      "evictable": [
+        {
+          "id": "w1",
+          "bytes": 3000000000,
+          "watchedAt": 50
+        },
+        {
+          "id": "w2",
+          "bytes": 3000000000,
+          "watchedAt": 60
+        }
+      ],
+      "expect": {
+        "accept": [
+          "a",
+          "b"
+        ],
+        "evict": [
+          "w1"
+        ],
+        "blocked": null
+      }
+    },
+    {
+      "name": "storage-unknown-watched-time-goes-first",
+      "kind": "storage",
+      "settings": {
+        "limitBytes": 10000000000,
+        "keepFreeBytes": 2000000000,
+        "makeRoom": true
+      },
+      "disk": {
+        "freeBytes": 80000000000,
+        "usedBytes": 10000000000,
+        "pendingBytes": 0
+      },
+      "adds": [
+        {
+          "id": "a",
+          "bytes": 1000000000
+        }
+      ],
+      "evictable": [
+        {
+          "id": "w-known",
+          "bytes": 2000000000,
+          "watchedAt": 50
+        },
+        {
+          "id": "w-unknown",
+          "bytes": 2000000000
+        }
+      ],
+      "expect": {
+        "accept": [
+          "a"
+        ],
+        "evict": [
+          "w-unknown"
+        ],
+        "blocked": null
+      }
+    },
+    {
+      "name": "gate-offline-waits-even-with-override",
+      "kind": "gate",
+      "settings": {
+        "wifiOnly": true,
+        "chargingOnly": false
+      },
+      "env": {
+        "online": false,
+        "metered": false,
+        "constrained": false,
+        "charging": false
+      },
+      "override": true,
+      "expect": {
+        "allowed": false,
+        "reason": "offline"
+      }
+    },
+    {
+      "name": "gate-wifi-only-waits-on-cellular",
+      "kind": "gate",
+      "settings": {
+        "wifiOnly": true,
+        "chargingOnly": false
+      },
+      "env": {
+        "online": true,
+        "metered": true,
+        "constrained": false,
+        "charging": false
+      },
+      "expect": {
+        "allowed": false,
+        "reason": "metered"
+      }
+    },
+    {
+      "name": "gate-low-data-mode-waits",
+      "kind": "gate",
+      "settings": {
+        "wifiOnly": true,
+        "chargingOnly": false
+      },
+      "env": {
+        "online": true,
+        "metered": false,
+        "constrained": true,
+        "charging": false
+      },
+      "expect": {
+        "allowed": false,
+        "reason": "low-data"
+      }
+    },
+    {
+      "name": "gate-download-now-uses-cellular",
+      "kind": "gate",
+      "settings": {
+        "wifiOnly": true,
+        "chargingOnly": false
+      },
+      "env": {
+        "online": true,
+        "metered": true,
+        "constrained": false,
+        "charging": false
+      },
+      "override": true,
+      "expect": {
+        "allowed": true,
+        "reason": null
+      }
+    },
+    {
+      "name": "gate-cellular-allowed-when-not-wifi-only",
+      "kind": "gate",
+      "settings": {
+        "wifiOnly": false,
+        "chargingOnly": false
+      },
+      "env": {
+        "online": true,
+        "metered": true,
+        "constrained": true,
+        "charging": false
+      },
+      "expect": {
+        "allowed": true,
+        "reason": null
+      }
+    },
+    {
+      "name": "gate-charging-only-waits-for-a-charger",
+      "kind": "gate",
+      "settings": {
+        "wifiOnly": true,
+        "chargingOnly": true
+      },
+      "env": {
+        "online": true,
+        "metered": false,
+        "constrained": false,
+        "charging": false
+      },
+      "expect": {
+        "allowed": false,
+        "reason": "charging"
+      }
+    },
+    {
+      "name": "gate-charging-and-wifi-go",
+      "kind": "gate",
+      "settings": {
+        "wifiOnly": true,
+        "chargingOnly": true
+      },
+      "env": {
+        "online": true,
+        "metered": false,
+        "constrained": false,
+        "charging": true
+      },
+      "expect": {
+        "allowed": true,
+        "reason": null
+      }
+    },
+    {
+      "name": "gate-reports-network-before-charger",
+      "kind": "gate",
+      "settings": {
+        "wifiOnly": true,
+        "chargingOnly": true
+      },
+      "env": {
+        "online": true,
+        "metered": true,
+        "constrained": false,
+        "charging": false
+      },
+      "expect": {
+        "allowed": false,
+        "reason": "metered"
+      }
+    }
+  ]
+}
