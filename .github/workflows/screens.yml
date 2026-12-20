@@ -182,6 +182,9 @@ jobs:
             launch downloads --es demoPlay $engine --ez demoSubs true
             sleep 16; shot player-$engine
           done
+          # Next episode: the player moves on after 6 s; the picture and controls must belong to the new episode.
+          launch downloads --es demoPlay episode --ez demoNext true
+          sleep 18; shot player-next
           "$adb" logcat -d -s Siphon:V AndroidRuntime:E > "$out/android-log.txt" || true
           "$adb" shell "ls -laR /sdcard/Android/data/com.au12.siphon/files/Downloads" > "$out/android-downloads.txt" 2>&1 || true
           cp "$RUNNER_TEMP/mock.log" "$out/android-mock.log"

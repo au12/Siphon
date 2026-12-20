@@ -17,6 +17,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
@@ -403,9 +404,14 @@ class PlayerActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
         if (!open(intent.getStringExtra("id"))) { finish(); return }
+        if (com.au12.siphon.Demo.server != null && com.au12.siphon.Demo.next) {
+            Handler(Looper.getMainLooper()).postDelayed({ if (!isFinishing) { AppLog.info("Demo: going on to the next episode"); playNext() } }, 6000)
+        }
         setContent {
             SiphonTheme {
-                model?.let { m -> PlayerScreen(m, next = SiphonApp.instance.downloads.nextEpisode(m.record), onClose = { finish() }, onNext = { playNext() }, onPip = { enterPip() }) }
+                // Keyed by the model: the next episode gets a fresh surface and controls (the old ones belonged to the
+                // released player, so the picture stayed black and taps went nowhere).
+                model?.let { m -> key(m) { PlayerScreen(m, next = SiphonApp.instance.downloads.nextEpisode(m.record), onClose = { finish() }, onNext = { playNext() }, onPip = { enterPip() }) } }
             }
         }
     }

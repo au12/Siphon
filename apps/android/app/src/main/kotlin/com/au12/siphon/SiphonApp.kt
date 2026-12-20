@@ -152,6 +152,8 @@ object Demo {
     @Volatile var rule = false
     @Volatile var watch = false
     @Volatile var subs = false
+    /** End-to-end runs: in the player, go on to the next episode after a few seconds. */
+    @Volatile var next = false
 
     fun load(prefs: Prefs) { if (BuildConfig.DEBUG) server = prefs.string("demoServer") }
 
@@ -164,6 +166,7 @@ object Demo {
         rule = intent.getBooleanExtra("demoRule", false)
         watch = intent.getBooleanExtra("demoWatch", false)
         subs = intent.getBooleanExtra("demoSubs", false)
+        next = intent.getBooleanExtra("demoNext", false)
         return server != null
     }
 

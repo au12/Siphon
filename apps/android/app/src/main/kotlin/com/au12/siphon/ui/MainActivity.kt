@@ -86,11 +86,15 @@ class MainActivity : ComponentActivity() {
                 if (com.au12.siphon.Demo.queue) com.au12.siphon.Demo.queueSamples(app)
                 if (com.au12.siphon.Demo.rule) com.au12.siphon.Demo.keepShow(app)
                 com.au12.siphon.Demo.play?.let { which ->
-                    // End-to-end runs: open a ready download in the player ("native", "mpv" or "any").
-                    repeat(60) {
-                        if (app.downloads.records.value.none { r -> r.state == com.au12.siphon.core.DownloadState.READY && (which == "any" || r.engine == which) }) kotlinx.coroutines.delay(500)
+                    // End-to-end runs: open a ready download in the player ("native", "mpv", "any", or "episode": one
+                    // with a downloaded next episode).
+                    fun pick(r: DownloadRecord) = r.state == com.au12.siphon.core.DownloadState.READY && when (which) {
+                        "any" -> true
+                        "episode" -> app.downloads.nextEpisode(r) != null
+                        else -> r.engine == which
                     }
-                    app.downloads.records.value.firstOrNull { r -> r.state == com.au12.siphon.core.DownloadState.READY && (which == "any" || r.engine == which) }
+                    repeat(60) { if (app.downloads.records.value.none(::pick)) kotlinx.coroutines.delay(500) }
+                    app.downloads.records.value.filter(::pick).minByOrNull { (it.seasonIndex ?: 0) * 10_000 + (it.episodeIndex ?: 0) }
                         ?.let { com.au12.siphon.player.PlayerActivity.start(this@MainActivity, it.id) }
                 }
             }
