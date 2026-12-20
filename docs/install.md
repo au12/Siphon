@@ -10,7 +10,7 @@ Download `Siphon-X.Y.Z-mac.zip`, unzip it and move **Siphon** to Applications. U
 
 ## iPhone and iPad (iOS / iPadOS 18 or later)
 
-- **TestFlight**, once it's set up for the repo: every release is uploaded by CI when the App Store Connect secrets are present (see [development.md](development.md)).
+- **TestFlight**, for invited testers: every release is uploaded by CI when the App Store Connect secrets are present (see [development.md](development.md)).
 - **Build it yourself** with an Apple developer account: `brew install xcodegen`, clone the repo, run `xcodegen generate` in `apps/apple`, open `Siphon.xcodeproj`, choose your team for the Siphon and SiphonWidgets targets, pick your device and Run. The device needs Developer Mode on; the first build downloads MPVKit, which takes a few minutes.
 - **Sideload** `Siphon-X.Y.Z-unsigned.ipa` from a release with a tool that signs it with your own Apple account.
 

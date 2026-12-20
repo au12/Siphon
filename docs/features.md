@@ -1,6 +1,6 @@
 # Features
 
-Siphon does one job above all: take movies and shows from your Plex server, put them on your device, and make sure they play with no connection. On iPhone, iPad and Mac it also streams, searches and browses like a full Plex app; Android catches up in 0.4.
+Siphon does one job above all: take movies and shows from your Plex server, put them on your device, and make sure they play with no connection. Around that it's a full Plex app on iPhone, iPad, Mac and Android: streaming, search, music, a play queue, Watch Together and tracker sync.
 
 ## Browsing
 
@@ -9,10 +9,11 @@ Siphon does one job above all: take movies and shows from your Plex server, put 
 - Libraries as poster grids, sorted by title, recently added, year or rating, with an unwatched filter. Small, medium or large posters.
 - Shows by season, with **Download season**, **Next 3 unwatched** and **Keep downloaded**.
 - Every poster carries a small badge for its download: progress, converting, ready or failed.
-- **Search** across the server: movies, shows, episodes, collections and playlists, as you type (iPhone, iPad and Mac).
-- Each library has three views: **Recommended** (its own rows from the server), **Library** (the poster grid) and **Collections** (iPhone, iPad and Mac).
-- **Collections and playlists** with Play all and Download all; your video playlists have a row on Home (iPhone, iPad and Mac).
-- **Plex Home profiles**: switch between the people in your Plex Home, with their PIN when a profile has one (iPhone, iPad and Mac).
+- **Search** across the server as you type: movies, shows, episodes, collections, playlists, artists, albums and tracks.
+- Each library has three views: **Recommended** (its own rows from the server), **Library** (the poster grid) and **Collections**.
+- **Collections and playlists** with Play all and Download all; your video playlists have a row on Home.
+- **Plex Home profiles**: switch between the people in your Plex Home, with their PIN when a profile has one.
+- **Ratings**: your star rating, set with a tap and saved on the server, beside the critics' and audience scores.
 
 ## Downloading
 
@@ -31,7 +32,7 @@ Siphon does one job above all: take movies and shows from your Plex server, put 
 
 ## Streaming
 
-On iPhone, iPad and Mac, **Play** streams a title from the server: the original file when this device can play it within the quality you chose, otherwise a conversion by your server. A quality for home, away and cellular in Settings, changeable while watching. Details: [streaming.md](streaming.md).
+**Play** streams a title from the server: the original file when this device can play it within the quality you chose, otherwise a conversion by your server. A quality for home, away and cellular in Settings, changeable while watching. Details: [streaming.md](streaming.md).
 
 ## The check before "Ready"
 
@@ -43,13 +44,33 @@ Every finished download is checked before it's called ready: the size matches ex
 
 - mpv plays everything; the built-in player (AVPlayer, ExoPlayer) is used when it can play the file in hardware, for picture in picture, AirPlay and battery life. Settings can force either.
 - Resume where you left off; playback speed from 0.5× to 2× (to 4× on mpv); ±10 second skips; double-tap the sides to skip on phones.
-- Audio and subtitle choices, including subtitle files saved next to the download. Siphon **remembers the languages you pick** for each show and movie (iPhone, iPad and Mac).
-- **Find subtitles…** while watching: Plex's subtitle search, saved on the server and next to the download (iPhone, iPad and Mac).
-- **Open in another app**: hand a downloaded file to VLC, Infuse or the Files app on iPhone and iPad, or to any player or Finder on the Mac.
+- Audio and subtitle choices, including subtitle files saved next to the download. Siphon **remembers the languages you pick** for each show and movie.
+- **Find subtitles…** while watching: Plex's subtitle search, saved on the server and next to the download.
+- **Open in another app**: hand a downloaded file to VLC, Infuse or the Files app on iPhone and iPad, to any player or Finder on the Mac, or to any video app on Android.
 - **Subtitle style** (size, font, colour, outline, shadow or box, position) on both players, and **subtitle timing** in 0.1 s steps while watching. See [playback.md](playback.md#subtitles).
 - **Skip intro** and **Skip credits** from Plex's markers, offline too; **Next episode** with a five-second countdown when the next one is downloaded.
 - Picture in picture; lock-screen and Control Center controls on Apple devices.
 - Keyboard on the Mac: space, ← and →, Esc.
+
+## Play queue
+
+Line up movies and episodes to play one after another: **Play Next** or **Add to Queue** on a movie or episode, and **Queue** on a show for its season or the whole show, in order or **shuffled**. The queue (in Downloads) can be dragged into a new order, shuffled or cleared; each item plays from its download when there is one, otherwise from the server. Details: [playback.md](playback.md#play-queue).
+
+## Music
+
+Music libraries with gapless playback, lock-screen and headset controls, synced lyrics and album downloads. Details: [music.md](music.md).
+
+## Watch Together
+
+Watch in step with someone nearby, each from your own copy, peer to peer over Wi-Fi, a hotspot or Tailscale: works offline with downloads. Details: [watch-together.md](watch-together.md).
+
+## Trackers
+
+Trakt, Simkl, MyAnimeList and AniList: what you watch, offline included, is marked there when you're back online. Details: [trackers.md](trackers.md).
+
+## Shortcuts and widgets
+
+Keep watching and Downloads widgets and Siri shortcuts on iPhone and iPad; launcher shortcuts and a Keep watching widget on Android. Details: [shortcuts-and-widgets.md](shortcuts-and-widgets.md).
 
 ## Watch state
 

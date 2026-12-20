@@ -28,9 +28,16 @@
 - Plex Home profiles; downloads keep the profile that made them.
 - Remembered audio and subtitle languages per show; subtitle search through Plex; Open in another app for downloads.
 
+### v0.4
+- Android catches up: streaming, search, collections and playlists, Plex Home profiles, subtitle search, remembered tracks, Open in another app.
+- Music on every platform: gapless, lock-screen and headset controls, synced lyrics, album downloads, drag to reorder Up next.
+- A play queue: movies, episodes, seasons and whole shows, in order or shuffled; drag to reorder.
+- Watch Together, peer to peer between any of the apps, over Wi-Fi, a hotspot or a tailnet.
+- Trakt, Simkl, MyAnimeList and AniList sync, offline watches included; ratings.
+- Widgets and Siri shortcuts on iPhone and iPad, Shortcuts actions on the Mac, launcher shortcuts and a widget on Android.
+
 ## Next
 
-- **v0.4**: v0.3's streaming, search, collections, playlists and profiles on Android; music on every platform (gapless, lock-screen controls, album downloads, synced lyrics); Watch Together; Trakt, Simkl, MyAnimeList and AniList sync; ratings; Live TV and DVR; Shortcuts and widgets.
 - **libmpv 1.1** on Android once the build moves to Android Gradle Plugin 9 and compile SDK 37.
 
 ## Matching and passing Plezy
@@ -49,11 +56,13 @@ Plezy is a full Plex and Jellyfin client; Siphon's focus is downloads that alway
 | Multiple servers | **v0.1** |
 | Advanced subtitle styling | **v0.2**, plus subtitle timing |
 | Grid density, continue-watching settings | **v0.2** |
-| Search, collections, playlists | v0.3 on Apple, v0.4 on Android |
-| Plex Home profile switcher | v0.3 on Apple, v0.4 on Android |
-| Trakt, AniList, Simkl scrobbling | v0.4 |
-| Watch Together | v0.4 |
-| Live TV and DVR | v0.4 (not downloadable) |
+| Search, collections, playlists | **v0.3** on Apple, **v0.4** on Android |
+| Plex Home profile switcher | **v0.3** on Apple, **v0.4** on Android |
+| Trakt, AniList, Simkl scrobbling | **v0.4**, plus MyAnimeList, with offline watches queued |
+| Watch Together | **v0.4**, peer to peer (no relay server), works offline with downloads |
+| Play queue | **v0.4**, with shuffle season and shuffle show |
+| Music | **v0.4**, with album downloads |
+| Live TV and DVR | Deferred (see below) |
 | Jellyfin and Emby servers | Later: the server layer is kept separate so a second one can be added |
 | Desktop (Windows, Linux) and TV apps | Later: Apple TV first |
 
@@ -63,5 +72,7 @@ Plezy is a full Plex and Jellyfin client; Siphon's focus is downloads that alway
 - **Share a download** to another of your devices on the same network without asking the server again.
 
 ## Deferred
+
+- **Live TV and DVR.** Plex's tuner sessions, keep-alive heartbeats and recording templates aren't documented, and nothing here has a tuner to test with; a guessed version could break on real hardware. Revisit with an HDHomeRun (or similar) to test against and a debug log from it (2026-12-20).
 
 - **Plex's JWT device sign-in.** Its tokens last seven days and need a signed refresh; an offline week would break watch-state sync. Revisit if Plex retires the long-lived token.

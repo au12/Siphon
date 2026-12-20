@@ -38,6 +38,16 @@ If subtitles are early or late, the subtitles menu in the player has **Earlier**
 
 0.5× to 2× on the built-in player; mpv adds 2.5×, 3× and 4×. mpv keeps the pitch natural at every speed.
 
+## Play queue
+
+- **Play Next** puts a movie or episode at the front of the queue, and **Add to Queue** puts it at the end. Both are on its page, and in a download's menu.
+- On a show, **Queue** adds the season you're looking at or the whole show (specials left out), in order or shuffled, or plays the season next.
+- Adding something that's already queued moves it, so nothing plays twice.
+- The **Queue** in Downloads lists what's waiting and says whether each item is downloaded or will stream. Drag to reorder (long-press and drag on Android), swipe or tap × to remove, **Shuffle** to mix up the rest, **Clear** to empty it, **Play** to start.
+- When something ends, the player shows the next queued item with the usual countdown. It plays from your download if there is one, otherwise it streams. An item that isn't downloaded while the server is out of reach is skipped, with a note.
+- A playlist or collection started with Play all plays its own list first. The queue takes over when that list ends.
+- The queue is saved, so it survives a restart.
+
 ## Skip intro and credits
 
 Plex's intro and credits markers are saved with every download, including episodes downloaded from a season list, so **Skip intro** and **Skip credits** work with no connection.
