@@ -34,6 +34,13 @@ Read this before changing anything. `docs/development.md` has the build commands
 - **Android 14+ downloads run as user-initiated data transfer jobs** (no daily time cap; the system waits for Wi-Fi or a charger). Older versions use the dataSync foreground service.
 - **Android's libmpv stays the GPL-3.0 build** (`dev.jdtech.mpv:libmpv`, built from mpv-android's scripts with `--enable-gpl --enable-version3`); Adam decided against an LGPL rebuild (2026-12-19). Siphon's own code stays MIT. mpv-android itself isn't an option: its `MPVLib` is a single global object, and Siphon runs several mpv instances at once (player, checker, music).
 - **mpv on Android** gets a fonts config folder (fonts.conf plus `subfont.ttf`), and starts with `vo=null`, loading the file once the surface exists (or after 3 s), because mpv gives up on the picture for the whole file if the surface isn't there.
+- **Streaming never becomes a download.** A stream plays the original (direct play, token in the URL, never logged) or Plex's transcoder as HLS; a seek in a conversion starts a new session at that point (as Plex's apps do), and every session is stopped when it ends. Downloads still convert only through the Downloads queue.
+- **Streaming qualities** come from `spec/presets.json` ("streaming"), with one setting each for home (`lan`, including tailnet addresses), away and cellular. A conversion leaves the file's own subtitles out; subtitle files are fetched and drawn by Siphon, offset by the stream's start point.
+- **Remembered tracks** are kept per server and show (or movie) in Application Support/track-memory.json, chosen with `TrackPicker` (spec `pick_tracks`), on both players.
+- **Plex Home profiles**: switching keeps the signed-in account's token in the Keychain to switch from; a download records the profile (`accountId`) that made it, and watch state syncs only for the current profile's downloads (and older ones without a profile).
+- **Open in another app** is for downloaded files only: a stream's address carries the Plex token.
+- **Music is built but switched off** (`Features.music`) until 0.4.0: no music libraries, music search rows, audio playlists or now-playing bar in the apps.
+- **0.3.0 is Apple only** (Adam, 2026-12-19). The Android v0.3 work in progress lives on the `android-04` branch and ships in 0.4.0 with music.
 - **Sign-in** uses Plex's PIN flow and the long-lived account token, kept in the Keychain / EncryptedSharedPreferences. Plex's newer JWT device tokens are on the roadmap; they expire every 7 days and would break watch-state sync on long trips.
 - **Network.** Plain http only to home-network and tailnet addresses (`NetworkPolicy.isPrivate`); everything else is https. System certificate authorities only.
 - **Bundle ID** `com.au12.siphon` on every platform; iOS and Mac are one universal purchase. Minimum iOS/iPadOS 18, macOS 15, Android 10 (API 29).
@@ -57,6 +64,7 @@ Read this before changing anything. `docs/development.md` has the build commands
 - Nothing personal in fixtures or screenshots: the mock server's titles are made up.
 - iOS-only SwiftUI modifiers go in a `View` extension with `#if os(iOS)` inside (see `inlineTitle()`); a generic closure is still type-checked on macOS and breaks the Mac build.
 - Android libmpv stays on 1.0.0 until the build moves to compile SDK 37 (1.1.0 requires it). 1.0.0's observer has no end-file reason: with `keep-open`, an END_FILE event means an error.
+- Android's built-in player draws to the whole SurfaceView: size the surface to the video's aspect ratio (mpv letterboxes by itself). Key the player screen by its player so a new episode gets a new surface.
 - Don't call `MediaCodec.flush()` before the codec's first output: it drops the codec-specific data given to `configure()` and the decoder then produces nothing (this made good files fail the Android check at random).
 
 ## Releases
