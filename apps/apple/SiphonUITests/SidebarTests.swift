@@ -49,3 +49,92 @@ final class SidebarTests: XCTestCase {
         open("Downloads")
     }
 }
+
+/// The player on iPad in landscape: the picture fills the screen on both players, and the timeline goes where it's
+/// dragged. Downloads come from the mock server first (-demoQueue), then -demoPlay opens one.
+final class PlayerTests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() {
+        continueAfterFailure = true
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app = XCUIApplication()
+        app.launchEnvironment["SIPHON_DEMO"] = ProcessInfo.processInfo.environment["SIPHON_DEMO"] ?? "http://127.0.0.1:32400"
+    }
+
+    private func attach(_ name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    /// Fraction of sample points across the middle band of the screen that aren't black: the mock video is colour bars.
+    private func coverage() -> Double {
+        guard let image = XCUIScreen.main.screenshot().image.cgImage else { return 0 }
+        let w = image.width, h = image.height
+        guard let data = image.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { return 0 }
+        let bpp = image.bitsPerPixel / 8, row = image.bytesPerRow
+        var lit = 0, total = 0
+        for yf in stride(from: 0.4, through: 0.6, by: 0.05) {
+            for xf in stride(from: 0.05, through: 0.95, by: 0.05) {
+                let x = Int(Double(w) * xf), y = Int(Double(h) * yf)
+                let p = bytes + y * row + x * bpp
+                if Int(p[0]) + Int(p[1]) + Int(p[2]) > 120 { lit += 1 }
+                total += 1
+            }
+        }
+        return Double(lit) / Double(total)
+    }
+
+    private func clock(_ text: String) -> Double {
+        let parts = text.split(separator: ":").compactMap { Double($0) }
+        return parts.reduce(0) { $0 * 60 + $1 }
+    }
+
+    private func prepareDownloads() {
+        app.launchArguments = ["-demoQueue", "YES", "-screen", "downloads"]
+        app.launch()
+        sleep(100)
+        app.terminate()
+    }
+
+    private func check(engine: String) {
+        app.launchArguments = ["-demoPlay", engine]
+        app.launch()
+        sleep(14)
+        XCUIDevice.shared.orientation = .portrait
+        sleep(3)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(4)
+        attach("\(engine) in landscape")
+        let lit = coverage()
+        print("PLAYER-TEST: \(engine) landscape coverage \(lit)")
+        XCTAssertGreaterThan(lit, 0.8, "\(engine): the picture doesn't fill the screen in landscape (\(Int(lit * 100)) % of the middle band lit)")
+
+        // Scrub: show the controls, drag the timeline to 30 %, read where it ended up.
+        app.tap()
+        let timeline = app.sliders["player-timeline"]
+        XCTAssertTrue(timeline.waitForExistence(timeout: 5), "\(engine): no timeline")
+        let from = timeline.coordinate(withNormalizedOffset: CGVector(dx: max(0.02, Double(timeline.normalizedSliderPosition)), dy: 0.5))
+        let to = timeline.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        from.press(forDuration: 0.4, thenDragTo: to)
+        sleep(1)
+        attach("\(engine) after scrubbing to 30 %")
+        let elapsed = app.staticTexts["player-elapsed"]
+        if !elapsed.exists { app.tap() }
+        let value = clock(elapsed.label)
+        let total = Double(timeline.value as? String ?? "") ?? 0
+        print("PLAYER-TEST: \(engine) after scrubbing to 30 %: elapsed \(elapsed.label), slider \(timeline.normalizedSliderPosition)")
+        XCTAssertTrue(timeline.normalizedSliderPosition > 0.15 && timeline.normalizedSliderPosition < 0.5,
+                      "\(engine): dragged the timeline to 30 % but it ended at \(Int(timeline.normalizedSliderPosition * 100)) % (\(elapsed.label))")
+        _ = (value, total)
+        app.terminate()
+    }
+
+    func testLandscapeAndScrubbing() {
+        prepareDownloads()
+        check(engine: "native")
+        check(engine: "mpv")
+    }
+}
