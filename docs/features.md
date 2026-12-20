@@ -1,6 +1,6 @@
 # Features
 
-Siphon does one job: take movies and shows from your Plex server, put them on your device, and make sure they play with no connection.
+Siphon does one job above all: take movies and shows from your Plex server, put them on your device, and make sure they play with no connection. On iPhone, iPad and Mac it also streams, searches and browses like a full Plex app; Android catches up in 0.4.
 
 ## Browsing
 
@@ -9,6 +9,10 @@ Siphon does one job: take movies and shows from your Plex server, put them on yo
 - Libraries as poster grids, sorted by title, recently added, year or rating, with an unwatched filter. Small, medium or large posters.
 - Shows by season, with **Download season**, **Next 3 unwatched** and **Keep downloaded**.
 - Every poster carries a small badge for its download: progress, converting, ready or failed.
+- **Search** across the server: movies, shows, episodes, collections and playlists, as you type (iPhone, iPad and Mac).
+- Each library has three views: **Recommended** (its own rows from the server), **Library** (the poster grid) and **Collections** (iPhone, iPad and Mac).
+- **Collections and playlists** with Play all and Download all; your video playlists have a row on Home (iPhone, iPad and Mac).
+- **Plex Home profiles**: switch between the people in your Plex Home, with their PIN when a profile has one (iPhone, iPad and Mac).
 
 ## Downloading
 
@@ -25,6 +29,10 @@ Siphon does one job: take movies and shows from your Plex server, put them on yo
 - **Wi-Fi only** (the default) and **charging only**, with **Download now** to skip them for one download.
 - A notification when downloads are ready or need attention; a Live Activity on the iPhone Lock Screen and Dynamic Island; a count on the Mac's Dock icon; Android 16's progress notification.
 
+## Streaming
+
+On iPhone, iPad and Mac, **Play** streams a title from the server: the original file when this device can play it within the quality you chose, otherwise a conversion by your server. A quality for home, away and cellular in Settings, changeable while watching. Details: [streaming.md](streaming.md).
+
 ## The check before "Ready"
 
 Every finished download is checked before it's called ready: the size matches exactly, the file starts with the right signature for its container (so an error page saved as a movie is caught), and the player that will play it decodes a little at 2 %, 50 % and 95 %. Conversions that stopped early (a known Plex failure) are caught by their length. A failed check downloads the file again once; if it fails again, the download says why and offers what to do. Details: [downloads.md](downloads.md).
@@ -35,7 +43,9 @@ Every finished download is checked before it's called ready: the size matches ex
 
 - mpv plays everything; the built-in player (AVPlayer, ExoPlayer) is used when it can play the file in hardware, for picture in picture, AirPlay and battery life. Settings can force either.
 - Resume where you left off; playback speed from 0.5× to 2× (to 4× on mpv); ±10 second skips; double-tap the sides to skip on phones.
-- Audio and subtitle choices, including subtitle files saved next to the download.
+- Audio and subtitle choices, including subtitle files saved next to the download. Siphon **remembers the languages you pick** for each show and movie (iPhone, iPad and Mac).
+- **Find subtitles…** while watching: Plex's subtitle search, saved on the server and next to the download (iPhone, iPad and Mac).
+- **Open in another app**: hand a downloaded file to VLC, Infuse or the Files app on iPhone and iPad, or to any player or Finder on the Mac.
 - **Subtitle style** (size, font, colour, outline, shadow or box, position) on both players, and **subtitle timing** in 0.1 s steps while watching. See [playback.md](playback.md#subtitles).
 - **Skip intro** and **Skip credits** from Plex's markers, offline too; **Next episode** with a five-second countdown when the next one is downloaded.
 - Picture in picture; lock-screen and Control Center controls on Apple devices.

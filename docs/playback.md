@@ -45,3 +45,7 @@ Plex's intro and credits markers are saved with every download, including episod
 ## Controls
 
 Tap to show or hide controls; double-tap the left or right third to skip 10 seconds (phones); drag the bar to seek. On the Mac: space plays and pauses, ← and → skip, Esc closes.
+
+## Another player
+
+A downloaded file can be opened in another app: **Open in another app** in a download's menu (the ⋯ button on its page, or a long press in Downloads). On iPhone and iPad that's the share sheet, so VLC, Infuse, the Files app and others that take video files appear; on the Mac it opens the file in your default player, with **Show in Finder** beside it. Streams can't be handed on, because their address carries your Plex sign-in; players such as Infuse can sign in to Plex themselves.

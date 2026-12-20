@@ -20,6 +20,7 @@ The official Plex app's downloads are slow to convert, fail often, and sometimes
 - **Keep downloaded**: the next few episodes of a show stay on the device as you watch, within a storage limit you set, on Wi-Fi or while charging if you like.
 - **Watched offline, synced later**: progress and watched marks go back to Plex when you're online.
 - **Free themes**, including your own made from four colours and shared by link; subtitle styles and timing; skip intro and credits, next episode.
+- **A full Plex app on iPhone, iPad and Mac**: streaming with a quality for home, away and cellular, search, collections and playlists, Plex Home profiles, subtitle search, and remembered audio and subtitle choices. Android gets these in 0.4.
 
 More in [docs/features.md](docs/features.md).
 
@@ -54,6 +55,7 @@ More, including what each platform does in the background: [docs/install.md](doc
 | [Qualities and sizes](docs/quality-and-sizes.md) | The presets, how sizes are estimated, what "Original" decides |
 | [Downloads](docs/downloads.md) | How downloads stay reliable, the check before Ready, keep downloaded, Wi-Fi and storage limits |
 | [Playback](docs/playback.md) | mpv and the built-in players, formats, HDR and Dolby Vision, subtitle style and timing |
+| [Streaming](docs/streaming.md) | Playing from the server, qualities, away from home, subtitle search, remembered choices, profiles |
 | [Themes](docs/themes.md) | Making, sharing and the theme file |
 | [Plex Pass](docs/plex-pass.md) | What needs it, and the server settings that matter |
 | [Install](docs/install.md) | Every platform |
