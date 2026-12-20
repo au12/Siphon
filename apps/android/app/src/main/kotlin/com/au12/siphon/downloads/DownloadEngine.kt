@@ -775,6 +775,15 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
     }
 
     /** Fetches artwork and subtitle files that an earlier attempt missed. Once per download per launch, at most 30. */
+    /** Saves a subtitle file found while watching (subtitle search) next to a download, and adds it to the record. */
+    suspend fun addSubtitle(id: String, sub: LocalSubtitle, bytes: ByteArray): java.io.File? = withContext(Dispatchers.IO) {
+        val r = record(id) ?: return@withContext null
+        val file = java.io.File(dir(r), sub.fileName)
+        if (runCatching { file.writeBytes(bytes) }.isFailure) return@withContext null
+        update(id) { rec -> if (rec.subtitles.any { it.streamId == sub.streamId }) rec else rec.copy(subtitles = rec.subtitles + sub) }
+        file
+    }
+
     suspend fun repairExtras() = withContext(Dispatchers.IO) {
         val todo = _records.value.filter { it.id !in extrasTried && missingExtras(it) }.take(30)
         for (r in todo) {

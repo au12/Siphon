@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -85,6 +86,14 @@ class MainActivity : ComponentActivity() {
                 app.session.ensureDemoSignIn()
                 if (com.au12.siphon.Demo.queue) com.au12.siphon.Demo.queueSamples(app)
                 if (com.au12.siphon.Demo.rule) com.au12.siphon.Demo.keepShow(app)
+                com.au12.siphon.Demo.stream?.let { title ->
+                    if (app.waitForConnection()) {
+                        val st = app.session.state.value
+                        val movie = runCatching { st.client?.items("1", 0, 20)?.first }.getOrNull()?.firstOrNull { it.title == title }
+                        if (movie != null && st.server != null) com.au12.siphon.player.PlayerActivity.stream(this@MainActivity, st.server!!.id, movie.ratingKey, quality = com.au12.siphon.Demo.streamQuality)
+                        else com.au12.siphon.AppLog.error("Demo: nothing to stream")
+                    }
+                }
                 com.au12.siphon.Demo.play?.let { which ->
                     // End-to-end runs: open a ready download in the player ("native", "mpv", "any", or "episode": one
                     // with a downloaded next episode).
@@ -129,6 +138,9 @@ object ThemeLinks {
 
 sealed class Screen {
     object Home : Screen()
+    object Search : Screen()
+    data class Collection(val item: PlexMetadata) : Screen()
+    data class Playlist(val item: PlexMetadata) : Screen()
     data class Library(val section: PlexDirectory) : Screen()
     data class Show(val show: PlexMetadata, val season: String? = null) : Screen()
     data class Detail(val item: PlexMetadata) : Screen()
@@ -143,7 +155,8 @@ sealed class Screen {
 /** One back stack per tab. */
 class Nav {
     var tab by mutableStateOf(0)
-    val stacks = listOf(mutableStateListOf<Screen>(Screen.Home), mutableStateListOf<Screen>(Screen.Downloads), mutableStateListOf<Screen>(Screen.Settings))
+    val stacks = listOf(mutableStateListOf<Screen>(Screen.Home), mutableStateListOf<Screen>(Screen.Downloads), mutableStateListOf<Screen>(Screen.Settings),
+        mutableStateListOf<Screen>(Screen.Search))
     val current: Screen get() = stacks[tab].last()
     fun push(s: Screen) { stacks[tab].add(s) }
     fun pop(): Boolean = if (stacks[tab].size > 1) { stacks[tab].removeAt(stacks[tab].lastIndex); true } else false
@@ -178,6 +191,7 @@ fun MainScreen() {
         when (com.au12.siphon.Demo.screen) {
             "downloads" -> nav.tab = 1
             "settings" -> nav.tab = 2
+            "search" -> nav.tab = 3
             "theme" -> { nav.tab = 2; nav.push(Screen.ThemeEditor) }
             "subtitles" -> { nav.tab = 2; nav.push(Screen.SubtitleStyle) }
             "keep" -> {
@@ -197,12 +211,16 @@ fun MainScreen() {
     }
     BackHandler(enabled = nav.stacks[nav.tab].size > 1) { nav.pop() }
     val active = records.count { it.state.isActive }
-    val items = listOf(Triple("Browse", Icons.Filled.Home, 0), Triple("Downloads", SiphonIcons.Download, 1), Triple("Settings", Icons.Filled.Settings, 2))
+    val items = listOf(Triple("Browse", Icons.Filled.Home, 0), Triple("Search", Icons.Filled.Search, 3), Triple("Downloads", SiphonIcons.Download, 1),
+        Triple("Settings", Icons.Filled.Settings, 2))
     val content: @Composable () -> Unit = {
         Box(Modifier.fillMaxSize()) {
             AnimatedContent(nav.current, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "screen") { screen ->
                 when (screen) {
                     Screen.Home -> HomeScreen(nav)
+                    Screen.Search -> SearchScreen(nav)
+                    is Screen.Collection -> CollectionScreen(nav, screen.item)
+                    is Screen.Playlist -> PlaylistScreen(nav, screen.item)
                     is Screen.Library -> LibraryScreen(nav, screen.section)
                     is Screen.Show -> ShowScreen(nav, screen.show, screen.season)
                     is Screen.Detail -> DetailScreen(nav, screen.item)

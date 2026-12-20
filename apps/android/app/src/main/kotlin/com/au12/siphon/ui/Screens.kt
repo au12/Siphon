@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -135,7 +136,7 @@ fun PosterCell(item: PlexMetadata, onClick: () -> Unit) {
     val state by session.state.collectAsState()
     val records by SiphonApp.instance.downloads.records.collectAsState()
     val record = state.server?.let { s -> records.firstOrNull { it.id == DownloadRecord.makeId(s.id, item.ratingKey) } }
-    val poster = if (item.type == "episode") item.grandparentThumb ?: item.thumb else item.thumb
+    val poster = when (item.type) { "episode" -> item.grandparentThumb ?: item.thumb; "playlist" -> item.composite ?: item.thumb; else -> item.thumb }
     Column(Modifier.clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Box {
             Poster(session.imageUrl(poster, 300, 450), title = item.title)
@@ -180,9 +181,11 @@ fun HomeScreen(nav: Nav) {
     val scope = rememberCoroutineScope()
     val showContinue by app.prefs.showContinueWatching.collectAsState()
     val cardWidth = posterWidth() + 14.dp
+    var playlists by remember { mutableStateOf<List<PlexMetadata>>(emptyList()) }
     LaunchedEffect(state.client?.base) {
         val c = state.client ?: return@LaunchedEffect
         try { hubs = c.hubs(); error = null } catch (e: Exception) { error = "Couldn't load your server's home screen: ${e.message}" }
+        playlists = runCatching { c.playlists("video") }.getOrDefault(emptyList())
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
@@ -238,6 +241,14 @@ fun HomeScreen(nav: Nav) {
                     }
                 }
             }
+            if (playlists.isNotEmpty()) {
+                item(key = "hub-playlists") { SectionTitle("Playlists", Modifier.padding(start = 20.dp, top = 22.dp, bottom = 10.dp)) }
+                item(key = "row-playlists") {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        items(playlists, key = { it.ratingKey }) { m -> Box(Modifier.width(cardWidth)) { PosterCell(m) { nav.push(route(m)) } } }
+                    }
+                }
+            }
             if (state.sections.isNotEmpty()) {
                 item { SectionTitle("Libraries", Modifier.padding(start = 20.dp, top = 22.dp, bottom = 10.dp)) }
                 items(state.sections, key = { "lib-${it.key}" }) { s ->
@@ -256,6 +267,8 @@ fun HomeScreen(nav: Nav) {
 
 fun route(m: PlexMetadata): Screen = when (m.type) {
     "show" -> Screen.Show(m)
+    "collection" -> Screen.Collection(m)
+    "playlist" -> Screen.Playlist(m)
     "season" -> Screen.Show(m, m.ratingKey)
     else -> Screen.Detail(m)
 }
@@ -299,6 +312,7 @@ fun LibraryScreen(nav: Nav, section: PlexDirectory) {
         } catch (e: Exception) { error = "Couldn't load ${section.title}: ${e.message}" }
         loading = false
     }
+    var mode by remember { mutableStateOf("library") }
     LaunchedEffect(section.key, sort, state.client?.base) { items = emptyList(); total = 0; more() }
     Column(Modifier.fillMaxSize()) {
         TopBar(section.title, onBack = { nav.pop() }) {
@@ -312,12 +326,25 @@ fun LibraryScreen(nav: Nav, section: PlexDirectory) {
                 }
             }
         }
-        error?.let { Banner(it, "error", Modifier.padding(20.dp)) }
-        LazyVerticalGrid(GridCells.Adaptive(posterWidth()), Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            items(items, key = { it.ratingKey }) { m ->
-                PosterCell(m) { nav.push(route(m)) }
-                if (m.ratingKey == items.lastOrNull()?.ratingKey) LaunchedEffect(m.ratingKey) { scope.launch { more() } }
+        Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("recommended" to "Recommended", "library" to "Library", "collections" to "Collections").forEach { (k, v) ->
+                Text(v, color = if (mode == k) t.onAccent else t.text2, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(if (mode == k) t.accent else t.surface2).clickable { mode = k }
+                        .padding(horizontal = 14.dp, vertical = 7.dp))
+            }
+        }
+        when (mode) {
+            "recommended" -> SectionHubs(nav, section)
+            "collections" -> SectionCollections(nav, section)
+            else -> {
+                error?.let { Banner(it, "error", Modifier.padding(20.dp)) }
+                LazyVerticalGrid(GridCells.Adaptive(posterWidth()), Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    items(items, key = { it.ratingKey }) { m ->
+                        PosterCell(m) { nav.push(route(m)) }
+                        if (m.ratingKey == items.lastOrNull()?.ratingKey) LaunchedEffect(m.ratingKey) { scope.launch { more() } }
+                    }
+                }
             }
         }
     }
@@ -453,10 +480,16 @@ fun DetailScreen(nav: Nav, item: PlexMetadata) {
             Hero(if (m.type == "episode") m.thumb ?: m.grandparentArt else m.art, if (m.type == "episode") m.grandparentThumb ?: m.parentThumb else m.thumb,
                 m.title, listOfNotNull(m.episodeLabel, if (m.type != "episode") m.year?.toString() else null, m.contentRating,
                     m.duration?.let { Format.duration(it) }, if (m.isWatched) "Watched" else null), m.summary)
-            if (record != null) {
+            val context = LocalContext.current
+            if (record != null && record.state == DownloadState.READY) {
                 StatusCard(record) { nav.pop() }
             } else {
-                PrimaryButton("Download", enabled = full != null && state.downloadsAllowed) { showSheet = true }
+                val server = state.server
+                if (state.isOnline && server != null && m.isPlayable) {
+                    PrimaryButton(if ((m.viewOffset ?: 0) > 20_000) "Resume" else "Play") { PlayerActivity.stream(context, server.id, m.ratingKey) }
+                }
+                if (record != null) StatusCard(record) { nav.pop() }
+                else SecondaryButton("Download", Modifier.fillMaxWidth()) { if (full != null && state.downloadsAllowed) showSheet = true }
                 if (!state.downloadsAllowed) Banner("The owner of ${state.server?.name ?: "this server"} hasn't allowed downloads for your account.", "error")
             }
             full?.let { f -> f.sourceMedia(f.bestMediaIndex)?.let { TechCard(it) } }
@@ -510,6 +543,7 @@ fun StatusCard(r: DownloadRecord, onRemoved: () -> Unit = {}) {
                     }
                 }
             }
+            if (r.state == DownloadState.READY) IconButton(onClick = { openElsewhere(context, r) }) { Icon(Icons.Filled.Share, "Open in another app", tint = t.text2) }
             IconButton(onClick = { confirm = true }) { Icon(Icons.Filled.Delete, "Remove download", tint = t.text2) }
         }
     }
@@ -853,6 +887,12 @@ fun SettingsScreen(nav: Nav) {
     var confirmRemoveWatched by remember { mutableStateOf(false) }
     val themeId by prefs.themeId.collectAsState()
     val debug by prefs.debugLog.collectAsState()
+    val streamHome by prefs.streamQualityHome.collectAsState()
+    val streamAway by prefs.streamQualityAway.collectAsState()
+    val streamCell by prefs.streamQualityCellular.collectAsState()
+    val rememberTracks by prefs.rememberTracks.collectAsState()
+    var switching by remember { mutableStateOf(false) }
+    LaunchedEffect(state.isOnline) { if (state.isOnline && state.homeUsers.isEmpty()) app.session.loadHomeUsers() }
 
     @Composable fun section(title: String, footer: String? = null, content: @Composable () -> Unit) {
         Text(title, color = t.text3, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 18.dp, bottom = 6.dp))
@@ -887,6 +927,7 @@ fun SettingsScreen(nav: Nav) {
                 row("Plex Pass", if (state.account?.hasPlexPass == true) "Yes" else "No")
                 if (state.servers.size > 1) choice("Server", state.server?.id ?: "", state.servers.map { it.id to it.name }) { id -> scope.launch { app.session.select(id) } }
                 else row("Server", state.server?.name ?: "—")
+                if (state.homeUsers.isNotEmpty()) row("Profile", state.account?.title ?: state.account?.username ?: "—") { switching = true }
                 row("Connection", when (state.link) { Session.Link.Online -> state.client?.base?.substringAfter("://")?.substringBefore("/") ?: "Online"; Session.Link.Connecting -> "Connecting…"; Session.Link.Idle -> "—"; is Session.Link.Offline -> "Offline" })
                 if (state.isOnline) row("Downloads allowed", if (state.downloadsAllowed) "Yes" else "No")
                 if (state.isOnline && state.server?.owned == true) row("HEVC encoding", state.hevcEncoding?.let { if (it) "On" else "Off" } ?: "Unknown")
@@ -910,6 +951,13 @@ fun SettingsScreen(nav: Nav) {
                 toggle("Remove watched to make room", makeRoom, "makeRoom")
                 row("Used", Format.bytes(app.downloads.usedBytes))
                 if (records.any { it.state == DownloadState.READY && it.watched }) row("Remove watched downloads") { confirmRemoveWatched = true }
+            }
+            section("Streaming", "Original plays the file as it is. A lower quality asks your server to convert it as you watch; you can change it in the player. Siphon remembers the audio and subtitle languages you pick for each show and movie.") {
+                val qualities = com.au12.siphon.core.Spec.streaming.map { it.id to it.name }
+                choice("At home", streamHome, qualities) { prefs.set("streamQualityHome", it) }
+                choice("Away from home", streamAway, qualities) { prefs.set("streamQualityAway", it) }
+                choice("On mobile data", streamCell, qualities) { prefs.set("streamQualityCellular", it) }
+                toggle("Remember audio and subtitles", rememberTracks, "rememberTracks")
             }
             section("Playback", "Automatic uses the built-in player when it can play a file with hardware decoding, and mpv for everything else.") {
                 choice("Player", engineChoice, listOf("auto" to "Automatic", "mpv" to "mpv", "native" to "Built-in")) { prefs.set("engine", it) }
@@ -966,6 +1014,7 @@ fun SettingsScreen(nav: Nav) {
             confirmButton = { TextButton(onClick = { confirmRemoveWatched = false; scope.launch { watched.forEach { app.downloads.remove(it.id) } } }) { Text("Remove", color = t.danger) } },
             dismissButton = { TextButton(onClick = { confirmRemoveWatched = false }) { Text("Cancel") } })
     }
+    if (switching) ProfileSwitcher { switching = false }
     if (confirmSignOut) AlertDialog(onDismissRequest = { confirmSignOut = false }, title = { Text("Sign out of Plex?") },
         text = { Text("Your downloads stay on this device and keep playing.") },
         confirmButton = { TextButton(onClick = { confirmSignOut = false; app.session.signOut() }) { Text("Sign out", color = t.danger) } },

@@ -154,6 +154,10 @@ object Demo {
     @Volatile var subs = false
     /** End-to-end runs: in the player, go on to the next episode after a few seconds. */
     @Volatile var next = false
+    /** End-to-end runs: start Search with this query, or stream this mock movie (at demoStreamQuality). */
+    @Volatile var search: String? = null
+    @Volatile var stream: String? = null
+    @Volatile var streamQuality: String? = null
 
     fun load(prefs: Prefs) { if (BuildConfig.DEBUG) server = prefs.string("demoServer") }
 
@@ -167,6 +171,9 @@ object Demo {
         watch = intent.getBooleanExtra("demoWatch", false)
         subs = intent.getBooleanExtra("demoSubs", false)
         next = intent.getBooleanExtra("demoNext", false)
+        search = intent.getStringExtra("demoSearch")
+        stream = intent.getStringExtra("demoStream")
+        streamQuality = intent.getStringExtra("demoStreamQuality")
         return server != null
     }
 

@@ -63,8 +63,39 @@ import com.au12.siphon.core.Format
 import com.au12.siphon.player.PlayerModel
 import kotlinx.coroutines.delay
 
+/** What plays next: a downloaded episode, or the next item of a stream. */
+data class UpNext(val title: String, val label: String?) {
+    companion object { fun of(r: DownloadRecord) = UpNext(r.title, r.episodeLabel) }
+}
+
+/** The quality menu of a stream. */
+class StreamControls(val quality: String, val detail: String, val change: (String) -> Unit)
+
+/** While a stream is being prepared, or when it couldn't start. */
 @Composable
-fun PlayerScreen(model: PlayerModel, next: DownloadRecord?, onClose: () -> Unit, onNext: () -> Unit, onPip: () -> Unit) {
+fun StreamLoading(stage: String?, failure: String?, onClose: () -> Unit, onRetry: () -> Unit) {
+    val t = LocalSiphon.current
+    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        Column(Modifier.widthIn(max = 420.dp).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (failure != null) {
+                Text(failure, color = Color.White, textAlign = TextAlign.Center)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PrimaryButton("Try again") { onRetry() }
+                    SecondaryButton("Close") { onClose() }
+                }
+            } else {
+                CircularProgressIndicator(color = t.accent)
+                Text(stage ?: "Starting…", color = Color.White.copy(alpha = 0.8f))
+            }
+        }
+        Box(Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(12.dp)) {
+            RoundIcon({ Icon(Icons.Filled.Close, "Close", tint = Color.White) }, onClose)
+        }
+    }
+}
+
+@Composable
+fun PlayerScreen(model: PlayerModel, next: UpNext?, stream: StreamControls? = null, onClose: () -> Unit, onNext: () -> Unit, onPip: () -> Unit) {
     val t = LocalSiphon.current
     val prefs = SiphonApp.instance.prefs
     val autoplay by prefs.autoplayNext.collectAsState()
@@ -73,6 +104,7 @@ fun PlayerScreen(model: PlayerModel, next: DownloadRecord?, onClose: () -> Unit,
     var poked by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var scrub by remember { mutableStateOf<Float?>(null) }
     var countdown by remember { mutableStateOf<Int?>(null) }
+    var findingSubs by remember { mutableStateOf(false) }
     fun poke() { controls = true; poked = System.currentTimeMillis() }
 
     LaunchedEffect(poked, model.paused) {
@@ -141,12 +173,13 @@ fun PlayerScreen(model: PlayerModel, next: DownloadRecord?, onClose: () -> Unit,
                     RoundIcon({ Icon(Icons.Filled.Close, "Close", tint = Color.White) }, onClose)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(if (model.record.isEpisode) model.record.showTitle ?: model.record.title else model.record.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        if (model.record.isEpisode) Text(listOfNotNull(model.record.episodeLabel, model.record.title).joinToString(" · "), color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, maxLines = 1)
+                        val it0 = model.item
+                        Text(if (it0.isEpisode) it0.showTitle ?: it0.title else it0.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        if (it0.isEpisode) Text(listOfNotNull(it0.episodeLabel, it0.title).joinToString(" · "), color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, maxLines = 1)
                     }
                     RoundIcon({ Icon(SiphonIcons.Pip, "Picture in picture", tint = Color.White) }, onPip)
                     Spacer(Modifier.width(8.dp))
-                    TrackMenu(model)
+                    TrackMenu(model, stream, onFindSubtitles = { findingSubs = true })
                 }
                 Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(44.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { model.skip(-10.0); poke() }) { Icon(SiphonIcons.Back10, "Back 10 seconds", tint = Color.White, modifier = Modifier.size(34.dp)) }
@@ -188,7 +221,7 @@ fun PlayerScreen(model: PlayerModel, next: DownloadRecord?, onClose: () -> Unit,
             if (c != null && next != null) {
                 Column(Modifier.width(300.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.75f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Up next · $c", color = t.accentLight, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Text(listOfNotNull(next.episodeLabel, next.title).joinToString(" · "), color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text(listOfNotNull(next.label, next.title).joinToString(" · "), color = Color.White, fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         PrimaryButton("Play now", Modifier.weight(1f)) { onNext() }
                         SecondaryButton("Cancel") { countdown = null }
@@ -202,6 +235,8 @@ fun PlayerScreen(model: PlayerModel, next: DownloadRecord?, onClose: () -> Unit,
             }
         }
 
+        PlayerDialogs(model, findingSubs) { findingSubs = false }
+
         model.error?.let { message ->
             Column(Modifier.align(Alignment.Center).widthIn(max = 420.dp).clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = 0.85f)).padding(28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -212,19 +247,32 @@ fun PlayerScreen(model: PlayerModel, next: DownloadRecord?, onClose: () -> Unit,
     }
 }
 
+@Composable
+private fun PlayerDialogs(model: PlayerModel, findingSubs: Boolean, onDone: () -> Unit) {
+    if (findingSubs) SubtitleSearchDialog(model, onDone)
+}
+
 private fun formatSpeed(s: Double) = if (s % 1.0 == 0.0) "${s.toInt()}" else "$s"
 
 @Composable
-private fun RoundIcon(icon: @Composable () -> Unit, onClick: () -> Unit) {
+internal fun RoundIcon(icon: @Composable () -> Unit, onClick: () -> Unit) {
     Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)).clickable(onClick = onClick), contentAlignment = Alignment.Center) { icon() }
 }
 
 @Composable
-private fun TrackMenu(model: PlayerModel) {
+private fun TrackMenu(model: PlayerModel, stream: StreamControls?, onFindSubtitles: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        RoundIcon({ Icon(SiphonIcons.Subtitles, "Audio and subtitles", tint = Color.White) }) { open = true }
+        RoundIcon({ Icon(SiphonIcons.Subtitles, "Audio, subtitles and quality", tint = Color.White) }) { open = true }
         DropdownMenu(open, { open = false }) {
+            if (stream != null) {
+                Text("Quality · ${stream.detail}", fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).widthIn(max = 280.dp))
+                com.au12.siphon.core.Spec.streaming.forEach { q ->
+                    DropdownMenuItem(text = { Text((if (q.id == stream.quality) "✓ " else "") + q.name) },
+                        onClick = { open = false; if (q.id != stream.quality) stream.change(q.id) })
+                }
+                HorizontalDivider()
+            }
             if (model.audio.isNotEmpty()) {
                 Text("Audio", fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 model.audio.forEach { a -> DropdownMenuItem(text = { Text((if (a.selected) "✓ " else "") + a.title) }, onClick = { open = false; model.selectAudio(a.id) }) }
@@ -241,6 +289,8 @@ private fun TrackMenu(model: PlayerModel) {
             DropdownMenuItem(text = { Text("Later by 0.1 s") }, onClick = { model.setSubtitleDelay(model.subtitleDelayMs + 100) })
             DropdownMenuItem(text = { Text("Later by 0.5 s") }, onClick = { model.setSubtitleDelay(model.subtitleDelayMs + 500) })
             if (model.subtitleDelayMs != 0) DropdownMenuItem(text = { Text("Reset timing") }, onClick = { model.setSubtitleDelay(0) })
+            HorizontalDivider()
+            DropdownMenuItem(text = { Text("Find subtitles…") }, onClick = { open = false; onFindSubtitles() })
             if (model.engine == "native" && model.overlayCues == null && model.subtitleDelayMs != 0) {
                 Text("Timing applies to subtitle files; mpv also shifts subtitles inside the file.", fontSize = 11.sp,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).widthIn(max = 260.dp))

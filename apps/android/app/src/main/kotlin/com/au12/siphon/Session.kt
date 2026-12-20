@@ -154,7 +154,7 @@ class Session(private val context: Context, private val prefs: Prefs) {
             update { it.copy(client = null, link = Link.Offline("${server.name} isn't reachable from this network right now.")) }
             return
         }
-        val sections = runCatching { c.sections() }.getOrDefault(emptyList()).filter { it.type == "movie" || it.type == "show" || it.type == "artist" }
+        val sections = runCatching { c.sections() }.getOrDefault(emptyList()).filter { it.type == "movie" || it.type == "show" || (com.au12.siphon.ui.Features.music && it.type == "artist") }
         val info = runCatching { c.info() }.getOrNull()
         val hevc = if (server.owned) c.hevcEncoding() else null
         update { it.copy(client = c, link = Link.Online, sections = sections, info = info, hevcEncoding = hevc) }

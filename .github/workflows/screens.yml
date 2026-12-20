@@ -192,6 +192,10 @@ jobs:
           # Next episode: the player moves on after 6 s; the picture and controls must belong to the new episode.
           launch downloads --es demoPlay episode --ez demoNext true
           sleep 18; shot player-next
+          # Streaming: the original as it is, then a 1 Mbps 480p conversion (the mock makes HLS with ffmpeg); then search.
+          launch home --es demoStream Northbound; sleep 18; shot stream
+          launch home --es demoStream Northbound --es demoStreamQuality 1m; sleep 22; shot stream-converted
+          launch search --es demoSearch light; sleep 14; shot search
           "$adb" logcat -d -s Siphon:V AndroidRuntime:E > "$out/android-log.txt" || true
           "$adb" shell "ls -laR /sdcard/Android/data/com.au12.siphon/files/Downloads" > "$out/android-downloads.txt" 2>&1 || true
           cp "$RUNNER_TEMP/mock.log" "$out/android-mock.log"
