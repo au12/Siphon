@@ -13,11 +13,24 @@ import android.util.Log
 import android.view.WindowManager
 import com.au12.siphon.core.ClientInfo
 import com.au12.siphon.core.DeviceCaps
+import com.au12.siphon.core.DownloadConditions
 import com.au12.siphon.core.EngineCaps
 import com.au12.siphon.core.PlaybackPolicy
 import com.au12.siphon.core.Spec
+import com.au12.siphon.core.StorageSettings
+import com.au12.siphon.core.SubtitleStyle
+import com.au12.siphon.core.ThemePalette
 import com.au12.siphon.core.VideoDecoder
+import com.au12.siphon.downloads.AppVisibility
+import com.au12.siphon.downloads.ConditionsMonitor
 import com.au12.siphon.downloads.DownloadEngine
+import com.au12.siphon.downloads.DownloadEvent
+import com.au12.siphon.downloads.DownloadNotifications
+import com.au12.siphon.downloads.RuleEngine
+import kotlinx.coroutines.CompletableDeferred
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ProcessLifecycleOwner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,8 +52,11 @@ import javax.crypto.spec.GCMParameterSpec
 class SiphonApp : Application() {
     lateinit var prefs: Prefs
     lateinit var session: Session
+    lateinit var conditions: ConditionsMonitor
     lateinit var downloads: DownloadEngine
+    lateinit var rules: RuleEngine
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val started = CompletableDeferred<Unit>()
 
     override fun onCreate() {
         super.onCreate()
@@ -49,12 +65,68 @@ class SiphonApp : Application() {
         AppLog.init(this, prefs)
         Demo.load(prefs)
         if (Demo.server != null) prefs.set("debugLog", true)
+        DownloadNotifications.channels(this)
         session = Session(this, prefs)
-        downloads = DownloadEngine(this, session, prefs)
+        conditions = ConditionsMonitor(this)
+        downloads = DownloadEngine(this, session, prefs, conditions)
+        rules = RuleEngine(this, session, downloads, prefs)
+        conditions.onChange = { downloads.pump(); downloads.ensureService() }
+        ProcessLifecycleOwner.get().lifecycle.addObserver(LifecycleEventObserver { _, e ->
+            when (e) {
+                Lifecycle.Event.ON_START -> {
+                    AppVisibility.visible = true
+                    downloads.appVisible = true
+                    downloads.pump()
+                    downloads.ensureService()
+                    scope.launch {
+                        session.refresh()
+                        downloads.syncWatchState()
+                        rules.refresh(reason = "app opened")
+                    }
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    AppVisibility.visible = false
+                    downloads.appVisible = false
+                }
+                else -> {}
+            }
+        })
         scope.launch {
+            downloads.events.collect { event ->
+                DownloadNotifications.finished(this@SiphonApp, event, AppVisibility.visible, prefs.notify.value)
+                if (event is DownloadEvent.Watched) {
+                    val r = event.record
+                    if (r.ruleId != null || rules.rule(r.serverId, r.showRatingKey ?: "") != null) {
+                        launch { rules.refresh(force = true, reason = "${r.displayTitle} ${if (r.watched) "watched" else "unwatched"}") }
+                    }
+                }
+            }
+        }
+        scope.launch {
+            conditions.start()
             session.start()
             downloads.start()
+            rules.start()
+            started.complete(Unit)
+            if (waitForConnection()) rules.refresh(force = true, reason = "launch") else rules.tidyOffline()
         }
+    }
+
+    /** True once a server answers, waiting up to [seconds]. */
+    suspend fun waitForConnection(seconds: Int = 20): Boolean {
+        repeat(seconds * 2) { if (session.state.value.client == null) kotlinx.coroutines.delay(500) }
+        return session.state.value.client != null
+    }
+
+    /** Background refresh: sync watch state, check keep-downloaded rules, let downloads move. */
+    suspend fun backgroundWork() {
+        started.await()
+        downloads.pump()
+        if (waitForConnection(10)) {
+            downloads.syncWatchState()
+            rules.refresh(force = true, reason = "background")
+        }
+        downloads.ensureService()
     }
 
     companion object {
@@ -72,6 +144,9 @@ object Demo {
     @Volatile var screen: String? = null
     @Volatile var queue = false
     @Volatile var play: String? = null
+    @Volatile var rule = false
+    @Volatile var watch = false
+    @Volatile var subs = false
 
     fun load(prefs: Prefs) { if (BuildConfig.DEBUG) server = prefs.string("demoServer") }
 
@@ -81,7 +156,38 @@ object Demo {
         screen = intent.getStringExtra("screen")
         queue = intent.getBooleanExtra("demoQueue", false)
         play = intent.getStringExtra("demoPlay")
+        rule = intent.getBooleanExtra("demoRule", false)
+        watch = intent.getBooleanExtra("demoWatch", false)
+        subs = intent.getBooleanExtra("demoSubs", false)
         return server != null
+    }
+
+    /**
+     * Keeps the next three unwatched episodes of a mock show downloaded, then marks the first one watched once it's
+     * ready, so the run shows a rule adding, removing and adding the next episode.
+     */
+    suspend fun keepShow(app: SiphonApp) {
+        if (!app.waitForConnection()) { AppLog.error("Demo: no show to keep"); return }
+        val state = app.session.state.value
+        val client = state.client ?: return
+        val server = state.server ?: return
+        val show = runCatching { client.items("2", 0, 20).first }.getOrNull()?.firstOrNull { it.title == "Kitchen Physics" }
+            ?: run { AppLog.error("Demo: no show to keep"); return }
+        if (app.rules.rule(server.id, show.ratingKey) == null) {
+            app.rules.save(com.au12.siphon.core.KeepRule(serverId = server.id, serverName = server.name, ratingKey = show.ratingKey,
+                title = show.title, thumb = show.thumb, limit = 3, presetId = "original", removeWatched = com.au12.siphon.core.RemoveWatched.NOW))
+        }
+        if (!watch) return
+        repeat(120) {
+            val first = app.downloads.records.value.filter { it.ruleId != null && it.state == com.au12.siphon.core.DownloadState.READY && !it.watched }
+                .minByOrNull { (it.seasonIndex ?: 0) * 10_000 + (it.episodeIndex ?: 0) }
+            if (first != null) {
+                AppLog.info("Demo: marking ${first.displayTitle} watched")
+                app.downloads.setWatched(first.id, true)
+                return
+            }
+            kotlinx.coroutines.delay(1000)
+        }
     }
 
     suspend fun queueSamples(app: SiphonApp) {
@@ -105,6 +211,7 @@ object Demo {
 /** Settings people change. Every theme and option is free. */
 class Prefs(context: Context) {
     private val sp: SharedPreferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     private fun <T> flow(initial: T) = MutableStateFlow(initial)
 
@@ -116,10 +223,27 @@ class Prefs(context: Context) {
     val avoidSoftwareDecode = flow(sp.getBoolean("avoidSoftwareDecode", false))
     val autoplayNext = flow(sp.getBoolean("autoplayNext", true))
     val showSkipButtons = flow(sp.getBoolean("showSkipButtons", true))
-    val subtitleScale = flow(sp.getFloat("subtitleScale", 1f))
     val themeId = flow(sp.getString("themeId", "forest")!!)
     val accentHex = flow(sp.getString("accentHex", "")!!)
     val debugLog = flow(sp.getBoolean("debugLog", false))
+    /** Only download while charging. */
+    val chargingOnly = flow(sp.getBoolean("chargingOnly", false))
+    /** Most Siphon's downloads may take, in GB; 0 is no limit. */
+    val storageLimitGB = flow(sp.getInt("storageLimitGB", 0).coerceAtLeast(0))
+    /** Space always left free on the device, in GB. */
+    val keepFreeGB = flow(sp.getInt("keepFreeGB", 2).coerceAtLeast(1))
+    /** Remove watched episodes that a keep-downloaded rule added when a new download needs the room. */
+    val makeRoom = flow(sp.getBoolean("makeRoom", true))
+    /** Tell me when a download is ready or needs attention. */
+    val notify = flow(sp.getBoolean("notify", true))
+    /** "small", "medium" or "large" posters in library grids. */
+    val posterSize = flow(sp.getString("posterSize", "medium")!!)
+    val showContinueWatching = flow(sp.getBoolean("showContinueWatching", true))
+    /** How subtitles look on every player. */
+    val subtitleStyle = flow(sp.getString("subtitleStyle", null)?.let { runCatching { json.decodeFromString<SubtitleStyle>(it) }.getOrNull() }
+        ?: SubtitleStyle(size = (sp.getFloat("subtitleScale", 1f) * 100).toInt()))
+    /** The theme made in the theme editor; used when [themeId] is "custom". */
+    val customTheme = flow(sp.getString("customTheme", null)?.let { runCatching { json.decodeFromString<ThemePalette>(it) }.getOrNull() })
 
     fun set(key: String, value: Any) {
         sp.edit().apply {
@@ -140,12 +264,34 @@ class Prefs(context: Context) {
             "avoidSoftwareDecode" -> avoidSoftwareDecode.value = value as Boolean
             "autoplayNext" -> autoplayNext.value = value as Boolean
             "showSkipButtons" -> showSkipButtons.value = value as Boolean
-            "subtitleScale" -> subtitleScale.value = value as Float
             "themeId" -> themeId.value = value as String
             "accentHex" -> accentHex.value = value as String
             "debugLog" -> debugLog.value = value as Boolean
+            "chargingOnly" -> chargingOnly.value = value as Boolean
+            "storageLimitGB" -> storageLimitGB.value = (value as Int).coerceAtLeast(0)
+            "keepFreeGB" -> keepFreeGB.value = (value as Int).coerceAtLeast(1)
+            "makeRoom" -> makeRoom.value = value as Boolean
+            "notify" -> notify.value = value as Boolean
+            "posterSize" -> posterSize.value = value as String
+            "showContinueWatching" -> showContinueWatching.value = value as Boolean
         }
     }
+
+    fun setSubtitleStyle(style: SubtitleStyle) {
+        sp.edit().putString("subtitleStyle", json.encodeToString(SubtitleStyle.serializer(), style)).apply()
+        subtitleStyle.value = style
+    }
+
+    fun setCustomTheme(theme: ThemePalette?) {
+        sp.edit().apply { if (theme == null) remove("customTheme") else putString("customTheme", json.encodeToString(ThemePalette.serializer(), theme)) }.apply()
+        customTheme.value = theme
+    }
+
+    val conditions: DownloadConditions get() = DownloadConditions(wifiOnly = !allowCellular.value, chargingOnly = chargingOnly.value)
+
+    val storage: StorageSettings
+        get() = StorageSettings(limitBytes = storageLimitGB.value.takeIf { it > 0 }?.let { it * 1_000_000_000L },
+            keepFreeBytes = keepFreeGB.value * 1_000_000_000L, makeRoom = makeRoom.value)
 
     fun string(key: String): String? = sp.getString(key, null)
     fun long(key: String): Long = sp.getLong(key, 0)

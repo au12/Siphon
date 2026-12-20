@@ -2,7 +2,6 @@ package com.au12.siphon.downloads
 
 import android.content.Context
 import android.content.Intent
-import android.net.ConnectivityManager
 import android.os.StatFs
 import androidx.core.content.ContextCompat
 import com.au12.siphon.AppLog
@@ -11,6 +10,13 @@ import com.au12.siphon.Session
 import com.au12.siphon.SiphonApp
 import com.au12.siphon.core.ByteRange
 import com.au12.siphon.core.ContentRange
+import com.au12.siphon.core.DiskState
+import com.au12.siphon.core.Evictable
+import com.au12.siphon.core.StorageAdd
+import com.au12.siphon.core.StoragePlan
+import com.au12.siphon.core.StoragePlanner
+import com.au12.siphon.core.TransferGate
+import com.au12.siphon.ui.statusLine
 import com.au12.siphon.core.DownloadPlan
 import com.au12.siphon.core.DownloadRecord
 import com.au12.siphon.core.DownloadState
@@ -35,8 +41,11 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -54,7 +63,15 @@ import java.util.concurrent.ConcurrentHashMap
  * Runs every download: asks Plex to convert when needed, moves the bytes in chunks (each written at its
  * offset and synced before it counts), checks the result, and keeps the offline library and watch state.
  */
-class DownloadEngine(private val app: SiphonApp, private val session: Session, private val prefs: Prefs) {
+/** What the download engine tells the rest of the app. */
+sealed class DownloadEvent {
+    data class Ready(val record: DownloadRecord) : DownloadEvent()
+    data class Failed(val record: DownloadRecord) : DownloadEvent()
+    /** The watched state changed (here, on another device, or on the server). */
+    data class Watched(val record: DownloadRecord) : DownloadEvent()
+}
+
+class DownloadEngine(private val app: SiphonApp, private val session: Session, private val prefs: Prefs, val conditions: ConditionsMonitor) {
     val root: File = File(app.getExternalFilesDir(null) ?: app.filesDir, "Downloads")
     val store = LibraryStore(root)
     private val _records = MutableStateFlow<List<DownloadRecord>>(emptyList())
@@ -63,6 +80,12 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
     val live: StateFlow<Map<String, Long>> = _live.asStateFlow()
     private val _unreadable = MutableStateFlow<List<String>>(emptyList())
     val unreadable: StateFlow<List<String>> = _unreadable.asStateFlow()
+    private val _holds = MutableStateFlow<Map<String, TransferGate.Reason>>(emptyMap())
+    /** Why a download is waiting instead of moving bytes (Wi-Fi only, charging only, offline). */
+    val holds: StateFlow<Map<String, TransferGate.Reason>> = _holds.asStateFlow()
+    private val _events = MutableSharedFlow<DownloadEvent>(extraBufferCapacity = 32)
+    /** Ready, failed and watched changes: notifications and keep-downloaded rules listen. */
+    val events: SharedFlow<DownloadEvent> = _events.asSharedFlow()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Any()
@@ -101,6 +124,61 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
     fun file(r: DownloadRecord, part: Int = 0) = store.file(r, part)
     fun dir(r: DownloadRecord) = store.directory(r.id)
     val usedBytes: Long get() = _records.value.sumOf { it.bytesDone }
+
+    // MARK: Storage
+
+    /** Free space, what downloads take, and what queued downloads still have to bring. */
+    fun diskState(): DiskState {
+        val pending = _records.value.filter { it.state != DownloadState.READY && it.state != DownloadState.FAILED }
+            .sumOf { maxOf(0L, it.bytesTotal - it.bytesDone) }
+        return DiskState(freeBytes(), usedBytes, pending)
+    }
+
+    /** Watched downloads that a keep-downloaded rule added: the only ones removed automatically to make room. */
+    fun evictable(except: String?): List<Evictable> = _records.value
+        .filter { it.state == DownloadState.READY && it.watched && it.ruleId != null && it.id != except }
+        .map { Evictable(it.id, it.bytesTotal, it.watchedAt?.let { at -> at / 1000 }) }
+
+    /** Which of [adds] fit under the storage settings, and what to remove to make room for them. */
+    fun storagePlan(adds: List<StorageAdd>, playing: String?): StoragePlan =
+        StoragePlanner.plan(prefs.storage, diskState(), adds, evictable(playing))
+
+    // MARK: Conditions
+
+    /** Why this download may not move bytes right now, or null. */
+    fun gate(r: DownloadRecord): TransferGate.Reason? = TransferGate.check(prefs.conditions, conditions.current.value, r.downloadNow)
+
+    /** "Download now": this one ignores Wi-Fi only and charging only from here on. */
+    fun downloadNow(id: String) {
+        update(id) { if (it.state == DownloadState.PAUSED) it.copy(downloadNow = true, state = DownloadState.QUEUED, error = null) else it.copy(downloadNow = true) }
+        _holds.value = _holds.value - id
+        ensureService()
+        pump()
+    }
+
+    private fun hold(id: String, reason: TransferGate.Reason) {
+        if (_holds.value[id] == reason) return
+        _holds.value = _holds.value + (id to reason)
+        jobs.remove(id)?.cancel()
+        clearLive(id)
+        AppLog.info("${record(id)?.displayTitle ?: id}: ${TransferGate.message(reason)}")
+    }
+
+    private fun release(id: String) {
+        if (id in _holds.value) _holds.value = _holds.value - id
+    }
+
+    /** The line under a download: why it waits, or where it stands. */
+    fun status(r: DownloadRecord): String {
+        val reason = _holds.value[r.id]
+        if (reason != null && (r.state == DownloadState.DOWNLOADING || r.state == DownloadState.QUEUED)) {
+            return TransferGate.message(reason) + if (r.bytesDone > 0) " · ${(fraction(r) * 100).toInt()} %" else ""
+        }
+        return statusLine(r, fraction(r), bytesDone(r))
+    }
+
+    /** A rule stopped keeping this download: it becomes an ordinary one the person manages. */
+    fun adopt(id: String) { update(id) { it.copy(ruleId = null) } }
     fun freeBytes(): Long = runCatching { root.mkdirs(); StatFs(root.path).availableBytes }.getOrDefault(0)
 
     fun nextEpisode(after: DownloadRecord): DownloadRecord? {
@@ -128,17 +206,18 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
         return updated
     }
 
-    suspend fun add(item: PlexMetadata, presetId: String, plan: DownloadPlan, source: SourceMedia, mediaIndex: Int, server: PlexServer): DownloadRecord? =
+    suspend fun add(item: PlexMetadata, presetId: String, plan: DownloadPlan, source: SourceMedia, mediaIndex: Int, server: PlexServer,
+                    ruleId: String? = null): DownloadRecord? =
         withContext(Dispatchers.IO) {
             record(server.id, item.ratingKey)?.let { existing ->
                 if (existing.state != DownloadState.FAILED && existing.state != DownloadState.PAUSED) return@withContext existing
                 remove(existing.id)
             }
             val order = (_records.value.maxOfOrNull { it.order } ?: 0.0) + 1
-            val r = DownloadRecord.create(server.id, server.name, item, presetId, plan, source, mediaIndex, order)
+            val r = DownloadRecord.create(server.id, server.name, item, presetId, plan, source, mediaIndex, order).copy(ruleId = ruleId)
             try { store.save(r) } catch (e: Exception) { AppLog.error("Couldn't save the new download: ${e.message}"); return@withContext null }
             synchronized(lock) { _records.value = _records.value + r }
-            AppLog.info("Queued ${r.displayTitle} [$presetId, ${plan.kind}, engine ${r.engine}, ${Format.size(plan)}]")
+            AppLog.info("Queued ${r.displayTitle} [$presetId, ${plan.kind}, engine ${r.engine}, ${Format.size(plan)}${if (ruleId != null) ", kept by a rule" else ""}]")
             scope.launch { fetchExtras(r, item) }
             ensureService()
             pump()
@@ -150,6 +229,7 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
         jobs.remove(id)?.cancel()
         synchronized(lock) { _records.value = _records.value.filter { it.id != id } }
         clearLive(id)
+        release(id)
         store.remove(id)
         cleanupServer(r)
         pump()
@@ -192,15 +272,18 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
     // MARK: Watch state
 
     fun saveProgress(id: String, ms: Long, durationMs: Long) {
-        update(id) { r ->
+        val was = record(id)?.watched
+        val changed = update(id) { r ->
             val watched = durationMs > 0 && ms >= durationMs * 0.9
-            r.copy(viewOffsetMs = if (watched) 0 else maxOf(0, ms), watched = r.watched || watched, watchDirty = true,
+            (if (watched) r.markWatched(true) else r).copy(viewOffsetMs = if (watched) 0 else maxOf(0, ms), watchDirty = true,
                 watchChangedAt = System.currentTimeMillis(), lastPlayedAt = System.currentTimeMillis())
         }
+        if (changed != null && was == false && changed.watched) _events.tryEmit(DownloadEvent.Watched(changed))
     }
 
     fun setWatched(id: String, watched: Boolean) {
-        update(id) { it.copy(watched = watched, viewOffsetMs = 0, watchDirty = true, watchChangedAt = System.currentTimeMillis()) }
+        val changed = update(id) { it.markWatched(watched).copy(viewOffsetMs = 0, watchDirty = true, watchChangedAt = System.currentTimeMillis()) }
+        if (changed != null) _events.tryEmit(DownloadEvent.Watched(changed))
         scope.launch { syncWatchState() }
     }
 
@@ -222,7 +305,10 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
             val items = runCatching { client.metadata(recs.map { it.ratingKey }) }.getOrNull() ?: continue
             for (item in items) {
                 val id = DownloadRecord.makeId(serverId, item.ratingKey)
-                update(id) { r -> if (r.watchDirty) r else r.copy(watched = item.isWatched, viewOffsetMs = item.viewOffset ?: 0) }
+                val before = record(id)
+                val seen = item.lastViewedAt?.let { it * 1000 } ?: System.currentTimeMillis()
+                val after = update(id) { r -> if (r.watchDirty) r else r.markWatched(item.isWatched, seen).copy(viewOffsetMs = item.viewOffset ?: 0) }
+                if (before != null && after != null && before.watched != after.watched) _events.tryEmit(DownloadEvent.Watched(after))
             }
         }
     }
@@ -233,7 +319,8 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
         if (!loaded) return
         val list = _records.value.sortedBy { it.order }
         val slots = prefs.simultaneous.value
-        var transferring = list.count { it.state == DownloadState.DOWNLOADING && jobs[it.id]?.isActive == true }
+        // Downloads held back by Wi-Fi only or charging only don't take a slot from one the person said to download now.
+        var transferring = list.count { it.state == DownloadState.DOWNLOADING && jobs[it.id]?.isActive == true && gate(it) == null }
         var atServer = list.count { it.state == DownloadState.WAITING_FOR_SERVER || it.state == DownloadState.CONVERTING }
         for (r in list) {
             val current = record(r.id) ?: continue
@@ -244,11 +331,20 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
                         current.parts.all { it.queueItem != null } -> update(current.id) { it.copy(state = DownloadState.WAITING_FOR_SERVER) }
                         atServer < slots + 1 -> { atServer++; beginConversion(current) }
                     }
-                    transferring < slots -> { transferring++; startTransfer(current) }
+                    transferring < slots -> {
+                        val reason = gate(current)
+                        if (reason != null) hold(current.id, reason) else { release(current.id); transferring++; startTransfer(current) }
+                    }
                 }
-                DownloadState.DOWNLOADING -> if (jobs[current.id]?.isActive != true && (transferring < slots || current.needsServer)) {
-                    transferring++
-                    startTransfer(current)
+                DownloadState.DOWNLOADING -> {
+                    val reason = gate(current)
+                    if (reason != null) {
+                        hold(current.id, reason)
+                    } else if (jobs[current.id]?.isActive != true && (transferring < slots || current.needsServer)) {
+                        release(current.id)
+                        transferring++
+                        startTransfer(current)
+                    }
                 }
                 DownloadState.VERIFYING -> verify(current.id)
                 else -> {}
@@ -258,18 +354,11 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
         ensureService()
     }
 
-    private fun ensureService() {
-        val active = _records.value.any { it.state.isActive }
-        if (active && !DownloadService.running) {
-            runCatching { ContextCompat.startForegroundService(app, Intent(app, DownloadService::class.java)) }
-                .onFailure { AppLog.info("Couldn't start the download service yet: ${it.message}") }
-        }
-    }
-
-    private fun canTransfer(): Boolean {
-        if (prefs.allowCellular.value) return true
-        val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        return !cm.isActiveNetworkMetered
+    /** Keeps the process working while downloads are active: a transfer job, the foreground service, or a background job. */
+    fun ensureService() {
+        if (_records.value.none { it.state.isActive }) return
+        runCatching { TransferJobs.ensure(app, this, AppVisibility.visible) }
+            .onFailure { AppLog.info("Couldn't arrange background downloading: ${it.message}") }
     }
 
     private fun startTransfer(r: DownloadRecord) {
@@ -354,10 +443,7 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
         val key = "$id|$part|$chunk"
         var attempt = 0
         while (true) {
-            while (!canTransfer()) {
-                update(id) { it.copy(error = "Waiting for Wi-Fi (downloads over mobile data are off).") }
-                delay(15_000)
-            }
+            record(id)?.let { r -> gate(r)?.let { reason -> hold(id, reason); throw CancellationException("waiting: ${reason.wire}") } }
             try {
                 val request = client.authorized(url, mapOf("Range" to range.header))
                 session.http.ok.newCall(request).await().use { resp ->
@@ -422,6 +508,9 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
                 }
             } catch (e: IOException) {
                 inFlightBytes.remove(key)
+                // Wi-Fi went away (or the charger) and the person asked to wait for it: not a failure, just a pause.
+                conditions.refresh()
+                record(id)?.let { r -> gate(r)?.let { reason -> hold(id, reason); throw CancellationException("waiting: ${reason.wire}") } }
                 // The connection may have changed (left home): pick a fresh one for the retry.
                 record(id)?.let { session.forget(it.serverId) }
                 attempt = retryOrFail(id, chunk, attempt, e.message ?: "network error")
@@ -456,8 +545,9 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
     private fun fail(id: String, message: String) {
         jobs.remove(id)?.cancel()
         clearLive(id)
-        update(id) { it.copy(state = DownloadState.FAILED, error = message) }
+        val failed = update(id) { it.copy(state = DownloadState.FAILED, error = message) }
         AppLog.error("${record(id)?.displayTitle ?: id}: $message")
+        if (failed != null) _events.tryEmit(DownloadEvent.Failed(failed))
     }
 
     // MARK: Conversions
@@ -569,8 +659,9 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
                 val result = Verifier.verify(app, r, (0 until r.parts.size).map { file(r, it) })
                 if (record(id) == null) return@launch
                 if (result.ok) {
-                    update(id) { it.copy(state = DownloadState.READY, verify = result, completedAt = it.completedAt ?: System.currentTimeMillis(), error = null, serverProgress = null) }
+                    val ready = update(id) { it.copy(state = DownloadState.READY, verify = result, completedAt = it.completedAt ?: System.currentTimeMillis(), error = null, serverProgress = null) }
                     AppLog.info("${r.displayTitle} is ready: ${result.detail}")
+                    if (ready != null) _events.tryEmit(DownloadEvent.Ready(ready))
                     cleanupServer(r)
                 } else {
                     val attempts = (verifyAttempts[id] ?: 0) + 1
@@ -581,8 +672,9 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
                         update(id) { rec -> rec.copy(parts = rec.parts.map { it.reset(it.total) }, state = if (rec.needsServer) DownloadState.DOWNLOADING else DownloadState.QUEUED,
                             verify = result, error = "Downloading again: ${result.detail}") }
                     } else {
-                        update(id) { it.copy(state = DownloadState.FAILED, verify = result,
+                        val failed = update(id) { it.copy(state = DownloadState.FAILED, verify = result,
                             error = "Downloaded, but it won't play: ${result.detail}" + if (it.plan.kind == DownloadPlan.Kind.ORIGINAL) " Try a converted quality." else "") }
+                        if (failed != null) _events.tryEmit(DownloadEvent.Failed(failed))
                     }
                 }
             } finally {

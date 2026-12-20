@@ -79,19 +79,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val app = SiphonApp.instance
-        ProcessLifecycleOwner.get().lifecycle.addObserver(LifecycleEventObserver { _, e ->
-            if (e == Lifecycle.Event.ON_START) {
-                app.downloads.appVisible = true
-                app.downloads.pump()
-                app.scope.launch { app.session.refresh(); app.downloads.syncWatchState() }
-            }
-            if (e == Lifecycle.Event.ON_STOP) app.downloads.appVisible = false
-        })
         if (com.au12.siphon.Demo.fromIntent(intent, app.prefs)) {
             app.prefs.set("debugLog", true)
             app.scope.launch {
                 app.session.ensureDemoSignIn()
                 if (com.au12.siphon.Demo.queue) com.au12.siphon.Demo.queueSamples(app)
+                if (com.au12.siphon.Demo.rule) com.au12.siphon.Demo.keepShow(app)
                 com.au12.siphon.Demo.play?.let { which ->
                     // End-to-end runs: open a ready download in the player ("native", "mpv" or "any").
                     repeat(60) {

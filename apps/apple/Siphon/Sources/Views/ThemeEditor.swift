@@ -159,6 +159,11 @@ struct ThemeImportView: View {
         text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : ThemeMath.parse(text)
     }
 
+    private var failure: String? {
+        if case .failure(let e)? = result { return e.message }
+        return nil
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -172,17 +177,14 @@ struct ThemeImportView: View {
                     .buttonStyle(.borderless)
                 }
                 .listRowBackground(theme.surface)
-                switch result {
-                case .success(let p):
+                if let parsed = try? result?.get() {
                     Section("Preview") {
-                        ThemePreview(theme: Theme(palette: p)).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-                        Button { use(p) } label: { Label("Use \(p.name)", systemImage: "checkmark.circle") }
+                        ThemePreview(theme: Theme(palette: parsed)).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                        Button { use(parsed) } label: { Label("Use \(parsed.name)", systemImage: "checkmark.circle") }
                             .listRowBackground(theme.surface)
                     }
-                case .failure(let e):
-                    Section { Label(e.message, systemImage: "xmark.octagon").foregroundStyle(theme.danger) }.listRowBackground(theme.surface)
-                case nil:
-                    EmptyView()
+                } else if let message = failure {
+                    Section { Label(message, systemImage: "xmark.octagon").foregroundStyle(theme.danger) }.listRowBackground(theme.surface)
                 }
             }
             .formStyle(.grouped)

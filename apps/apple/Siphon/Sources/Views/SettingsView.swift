@@ -99,7 +99,7 @@ struct SettingsView: View {
             Section("Appearance") {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 12) {
-                        ForEach(Theme.all + (prefs.customTheme.map { [Theme(palette: $0)] } ?? [])) { t in
+                        ForEach(themes) { t in
                             Button { prefs.themeId = t.id } label: {
                                 VStack(spacing: 6) {
                                     ZStack {
@@ -168,6 +168,13 @@ struct SettingsView: View {
                 Task { for r in downloads.ready where r.watched { await downloads.remove(r.id) } }
             }
         }
+    }
+
+    /// The built-in themes, then the person's own if they made one.
+    private var themes: [Theme] {
+        var list = Theme.all
+        if let custom = prefs.customTheme { list.append(Theme(palette: custom)) }
+        return list
     }
 
     private var connectionText: String {

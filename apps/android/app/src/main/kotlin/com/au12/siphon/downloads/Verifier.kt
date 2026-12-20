@@ -213,8 +213,7 @@ object Verifier {
 class DownloadService : Service() {
     companion object {
         @Volatile var running = false
-        private const val CHANNEL = "downloads"
-        private const val ID = 7
+        private const val ID = DownloadNotifications.PROGRESS_ID
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -225,27 +224,25 @@ class DownloadService : Service() {
     override fun onCreate() {
         super.onCreate()
         running = true
-        val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW).apply {
-            description = "Progress of downloads and conversions"
-        })
+        DownloadNotifications.channels(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val n = notification("Preparing downloads", null)
+        val engine = SiphonApp.instance.downloads
+        val n = DownloadNotifications.current(this, engine)
         if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(ID, n)
         if (job == null) {
             job = scope.launch {
-                val engine = SiphonApp.instance.downloads
                 var idleSince = 0L
                 while (isActive) {
-                    val active = engine.records.value.filter { it.state.isActive }
-                    if (active.isEmpty()) {
+                    val summary = DownloadNotifications.summary(engine)
+                    if (summary == null) {
                         if (idleSince == 0L) idleSince = System.currentTimeMillis()
                         if (System.currentTimeMillis() - idleSince > 5000) break
                     } else {
                         idleSince = 0L
-                        getSystemService(NotificationManager::class.java).notify(ID, summary(active))
+                        getSystemService(NotificationManager::class.java)
+                            .notify(ID, DownloadNotifications.progress(this@DownloadService, summary.first, summary.second, summary.third))
                     }
                     delay(1500)
                 }
@@ -254,38 +251,6 @@ class DownloadService : Service() {
             }
         }
         return START_NOT_STICKY
-    }
-
-    private fun summary(active: List<DownloadRecord>): Notification {
-        val engine = SiphonApp.instance.downloads
-        val downloading = active.filter { it.state == DownloadState.DOWNLOADING }
-        val converting = active.firstOrNull { it.state == DownloadState.CONVERTING }
-        return when {
-            downloading.isNotEmpty() -> {
-                val done = downloading.sumOf { engine.bytesDone(it) }
-                val total = downloading.sumOf { it.bytesTotal }.coerceAtLeast(1)
-                notification(if (downloading.size == 1) downloading[0].displayTitle else "Downloading ${downloading.size}",
-                    "${Format.bytes(done)} of ${Format.bytes(total)}", (done * 100 / total).toInt())
-            }
-            converting != null -> notification(converting.displayTitle, "Converting on ${converting.serverName}", converting.serverProgress?.toInt())
-            active.any { it.state == DownloadState.VERIFYING } -> notification("Checking downloads play", null)
-            else -> notification("Waiting to download", "${active.size} in line")
-        }
-    }
-
-    private fun notification(title: String, text: String?, progress: Int? = null): Notification {
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        return NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setSilent(true)
-            .setContentIntent(open)
-            .setProgress(100, progress ?: 0, progress == null)
-            .build()
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {

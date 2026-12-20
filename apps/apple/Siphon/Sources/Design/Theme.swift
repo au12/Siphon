@@ -1,4 +1,5 @@
 import SwiftUI
+import SiphonCore
 #if os(iOS)
 import UIKit
 #else
