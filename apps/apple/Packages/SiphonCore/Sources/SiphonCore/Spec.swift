@@ -41,6 +41,22 @@ public enum Spec {
 
     public static func preset(_ id: String) -> Preset? { presets.first { $0.id == id } }
 
+    /// Streaming qualities (v0.3), best first.
+    public static let streaming: [StreamQuality] = [
+        StreamQuality(id: "original", name: "Original"),
+        StreamQuality(id: "20m", name: "20 Mbps 1080p", videoKbps: 20000, maxWidth: 1920, maxHeight: 1080),
+        StreamQuality(id: "12m", name: "12 Mbps 1080p", videoKbps: 12000, maxWidth: 1920, maxHeight: 1080),
+        StreamQuality(id: "8m", name: "8 Mbps 1080p", videoKbps: 8000, maxWidth: 1920, maxHeight: 1080),
+        StreamQuality(id: "4m", name: "4 Mbps 720p", videoKbps: 4000, maxWidth: 1280, maxHeight: 720),
+        StreamQuality(id: "2m", name: "2 Mbps 720p", videoKbps: 2000, maxWidth: 1280, maxHeight: 720),
+        StreamQuality(id: "1m", name: "1 Mbps 480p", videoKbps: 1000, maxWidth: 854, maxHeight: 480),
+    ]
+
+    /// What Automatic means on each kind of network.
+    public static let streamingAuto: [String: String] = ["lan": "original", "remote": "12m", "cellular": "4m"]
+
+    public static func streamQuality(_ id: String) -> StreamQuality? { streaming.first { $0.id == id } }
+
     static func eff(_ codec: String) -> Double { efficiency[codec] ?? 1.0 }
 
     static func bounds(_ codec: String, _ height: Int) -> (Int, Int) {

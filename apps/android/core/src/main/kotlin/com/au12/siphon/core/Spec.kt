@@ -43,6 +43,22 @@ object Spec {
 
     fun preset(id: String): Preset? = presets.firstOrNull { it.id == id }
 
+    /** Streaming qualities (v0.3), best first. */
+    val streaming: List<StreamQuality> = listOf(
+        StreamQuality("original", "Original"),
+        StreamQuality("20m", "20 Mbps 1080p", 20000, 1920, 1080),
+        StreamQuality("12m", "12 Mbps 1080p", 12000, 1920, 1080),
+        StreamQuality("8m", "8 Mbps 1080p", 8000, 1920, 1080),
+        StreamQuality("4m", "4 Mbps 720p", 4000, 1280, 720),
+        StreamQuality("2m", "2 Mbps 720p", 2000, 1280, 720),
+        StreamQuality("1m", "1 Mbps 480p", 1000, 854, 480),
+    )
+
+    /** What Automatic means on each kind of network. */
+    val streamingAuto: Map<String, String> = mapOf("lan" to "original", "remote" to "12m", "cellular" to "4m")
+
+    fun streamQuality(id: String): StreamQuality? = streaming.firstOrNull { it.id == id }
+
     internal fun eff(codec: String): Double = efficiency[codec] ?: 1.0
 
     internal fun bounds(codec: String, height: Int): Pair<Int, Int> {

@@ -798,6 +798,197 @@ def run_case(case, devices, media):
     return out
 
 
+# ---------------------------------------------------------------- streaming (v0.3)
+
+LANGS = load("languages.json")
+
+
+def stream_preset(qid):
+    for p in SPEC["streaming"]:
+        if p["id"] == qid:
+            return p
+    raise KeyError(qid)
+
+
+def stream_total_kbps(m):
+    a = default_audio(m)
+    return source_video_kbps(m) + (audio_kbps(a) if a else 0)
+
+
+def stream_plan(m, caps, policy, quality, network, hls_engine):
+    """How to play a file without downloading it: the file itself, or Plex's transcoder at a bitrate (HLS)."""
+    reasons = []
+    qid = quality
+    if quality == "auto":
+        qid = SPEC["streamingAuto"][network]
+        reasons.append("auto-" + network)
+    verdicts = evaluate_all(m, caps, policy)
+    engine = choose_engine(verdicts, policy.get("engine", "auto"))
+    playable = any(v["playable"] for v in verdicts)
+    v = m.get("video") or {}
+    w, h = v.get("width", 0), v.get("height", 0)
+    total = stream_total_kbps(m)
+    if qid == "original":
+        reasons.append("original" if playable else "original-unplayable")
+        return {"kind": "direct", "engine": engine, "kbps": total, "width": w, "height": h, "reasons": reasons}
+    p = stream_preset(qid)
+    if not playable:
+        reasons.append("unplayable")
+    elif total <= p["videoKbps"] and h <= p["maxHeight"] and w <= p["maxWidth"]:
+        reasons.append("fits")
+        return {"kind": "direct", "engine": engine, "kbps": total, "width": w, "height": h, "reasons": reasons}
+    else:
+        reasons.append("over-bitrate" if total > p["videoKbps"] else "over-resolution")
+    tw, th = fit(w, h, p["maxWidth"], p["maxHeight"]) if w and h else (0, 0)
+    return {"kind": "transcode", "engine": hls_engine, "kbps": p["videoKbps"], "width": tw, "height": th, "reasons": reasons}
+
+
+def stream_query(sp, rating_key, media_index, network):
+    """The transcoder request, less the per-session parts (offset, session) that clients add."""
+    return [["path", f"/library/metadata/{rating_key}"], ["mediaIndex", str(media_index)], ["partIndex", "0"],
+            ["protocol", "hls"], ["fastSeek", "1"], ["directPlay", "0"], ["directStream", "1"],
+            ["directStreamAudio", "1"], ["videoQuality", "100"], ["maxVideoBitrate", str(sp["kbps"])],
+            ["videoResolution", f'{sp["width"]}x{sp["height"]}'], ["subtitles", "none"],
+            ["location", "lan" if network == "lan" else "wan"], ["autoAdjustQuality", "0"]]
+
+
+def stream_profile_extra(sp):
+    """HLS in MPEG-TS: H.264 for the built-in player (AVPlayer can't take HEVC in TS), H.264 or HEVC for mpv."""
+    vcodecs = "h264" if sp["engine"] == "native" else "h264,hevc"
+    return ("add-transcode-target(type=videoProfile&context=streaming&protocol=hls&container=mpegts"
+            f"&videoCodec={vcodecs}&audioCodec=aac,ac3,eac3&replace=true)")
+
+
+# ---------------------------------------------------------------- languages and remembered tracks (v0.3)
+
+def lang_key(code):
+    """One spelling per language: ISO 639-2/T, three letters. 'en', 'eng' and 'EN' are the same; 'ger' is 'deu'."""
+    if not code:
+        return None
+    c = code.strip().lower().replace("_", "-").split("-")[0]
+    if not c:
+        return None
+    if c in LANGS["twoLetter"]:
+        return LANGS["twoLetter"][c]
+    return LANGS["bibliographic"].get(c, c)
+
+
+def pick_tracks(streams, memory):
+    """The audio and subtitle streams to start with: the person's last choice for this show, else the file's own."""
+    audio = streams.get("audio") or []
+    subs = streams.get("subtitles") or []
+    mem = memory or {}
+    chosen = None
+    want = lang_key(mem.get("audioLanguage"))
+    if want:
+        same = [a for a in audio if lang_key(a.get("language")) == want]
+        if same:
+            chosen = next((a for a in same if a.get("default")), None)
+            if chosen is None:
+                best = same[0]
+                for a in same[1:]:
+                    if a.get("channels", 2) > best.get("channels", 2):
+                        best = a
+                chosen = best
+    if chosen is None:
+        chosen = (next((a for a in audio if a.get("selected")), None) or next((a for a in audio if a.get("default")), None)
+                  or (audio[0] if audio else None))
+    sub = None
+    mode = mem.get("subtitleMode")
+    if mode == "off":
+        heard = lang_key(chosen.get("language")) if chosen else None
+        sub = next((x for x in subs if x.get("forced") and heard and lang_key(x.get("language")) == heard), None)
+    elif mode == "language":
+        lang = lang_key(mem.get("subtitleLanguage"))
+        same = [x for x in subs if lang and lang_key(x.get("language")) == lang]
+        pool = [x for x in same if not x.get("forced")] or same
+        if pool:
+            sub = next((x for x in pool if x.get("text")), None) or pool[0]
+    else:
+        sub = next((x for x in subs if x.get("selected")), None)
+    return {"audio": chosen["id"] if chosen else None, "subtitles": sub["id"] if sub else None}
+
+
+# ---------------------------------------------------------------- synced lyrics (v0.3)
+
+_LRC_TIME = _re.compile(r"\[([0-9]+):([0-9]{1,2})(?:[.:]([0-9]{1,3}))?\]")
+_LRC_META = _re.compile(r"^\[([A-Za-z]+):(.*)\]$")
+_LRC_WORD = _re.compile(r"<[0-9]+:[0-9]{1,2}(?:[.:][0-9]{1,3})?>")
+
+
+def parse_lrc(text):
+    """LRC lyrics: [mm:ss.xx] lines (several tags may share one line), [offset:±ms], word tags removed.
+    Text without any time tag is returned as plain (unsynced) lyrics."""
+    offset = 0
+    synced, plain = [], []
+    order = 0
+    for raw in text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        line = raw.strip(" \t")
+        if not line:
+            continue
+        tags, pos = [], 0
+        while True:
+            m = _LRC_TIME.match(line, pos)
+            if not m:
+                break
+            tags.append(m)
+            pos = m.end()
+        if tags:
+            body = _LRC_WORD.sub("", line[pos:]).strip(" \t")
+            for m in tags:
+                frac = m.group(3) or "0"
+                ms = int(m.group(1)) * 60000 + int(m.group(2)) * 1000 + int((frac + "00")[:3])
+                synced.append([ms, order, body])
+                order += 1
+            continue
+        meta = _LRC_META.match(line)
+        if meta:
+            if meta.group(1).lower() == "offset":
+                v = meta.group(2).strip(" \t")
+                if _re.fullmatch(r"[+-]?[0-9]+", v):
+                    offset = int(v)
+            continue
+        plain.append(line)
+    synced.sort(key=lambda x: (x[0], x[1]))
+    lines = [[max(0, ms - offset), body] for ms, _, body in synced]
+    return {"synced": lines, "plain": [] if lines else plain}
+
+
+def lyric_index(lines, time_ms):
+    """The line being sung at time_ms: the last one that has started, or -1 before the first."""
+    found = -1
+    for i, (ms, _) in enumerate(lines):
+        if ms <= time_ms:
+            found = i
+        else:
+            break
+    return found
+
+
+def run_client_case(case, devices, media):
+    k = case["kind"]
+    if k == "stream":
+        m = media[case["media"]] if isinstance(case["media"], str) else case["media"]
+        caps = devices[case["device"]]
+        sp = stream_plan(m, caps, case.get("policy", {}), case["quality"], case["network"], case.get("hlsEngine", "mpv"))
+        out = {"plan": sp}
+        if sp["kind"] == "transcode":
+            out["query"] = stream_query(sp, 1234, 0, case["network"])
+            out["profileExtra"] = stream_profile_extra(sp)
+        return out
+    if k == "lang":
+        return {"keys": [lang_key(c) for c in case["codes"]]}
+    if k == "tracks":
+        return pick_tracks(case["streams"], case.get("memory"))
+    if k == "lrc":
+        parsed = parse_lrc(case["text"])
+        out = {"lyrics": parsed}
+        if "times" in case:
+            out["index"] = [lyric_index(parsed["synced"], t) for t in case["times"]]
+        return out
+    raise ValueError(k)
+
+
 def check_file(name, runner, mode):
     data = load(name)
     stale = []
@@ -825,6 +1016,7 @@ def main():
     ok = check_file("cases.json", lambda c: run_case(c, devices, media), mode)
     ok = check_file("library-cases.json", run_library_case, mode) and ok
     ok = check_file("style-cases.json", run_style_case, mode) and ok
+    ok = check_file("client-cases.json", lambda c: run_client_case(c, devices, media), mode) and ok
     if not ok:
         print("Run `python3 spec/reference.py --write` if the rule change is deliberate.")
         sys.exit(1)

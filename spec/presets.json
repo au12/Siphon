@@ -2,20 +2,218 @@
   "version": 1,
   "overhead": 1.01,
   "fitTolerance": 1.15,
-  "efficiency": { "h264": 1.0, "hevc": 0.6, "av1": 0.5, "vp9": 0.6, "vp8": 1.0, "mpeg2": 2.0, "mpeg4": 1.4, "vc1": 1.4 },
-  "bitrateBounds": {
-    "h264": [[576, 1000, 4000], [720, 2000, 8000], [1080, 4000, 20000], [1440, 8000, 30000], [2160, 16000, 60000]],
-    "hevc": [[576, 700, 3000], [720, 1500, 6000], [1080, 3000, 15000], [1440, 6000, 22000], [2160, 10000, 40000]]
+  "efficiency": {
+    "h264": 1.0,
+    "hevc": 0.6,
+    "av1": 0.5,
+    "vp9": 0.6,
+    "vp8": 1.0,
+    "mpeg2": 2.0,
+    "mpeg4": 1.4,
+    "vc1": 1.4
   },
-  "stereoKbps": { "aac": 256, "eac3": 224, "ac3": 192 },
-  "audioKbpsGuess": { "aac": 192, "ac3": 640, "eac3": 768, "dts": 1536, "truehd": 4000, "flac": 1000, "opus": 128, "mp3": 192, "vorbis": 160, "pcm": 1536, "alac": 1000 },
-  "softwareBudget": { "phone": 62208000, "tablet": 62208000, "desktop": 497664000 },
+  "bitrateBounds": {
+    "h264": [
+      [
+        576,
+        1000,
+        4000
+      ],
+      [
+        720,
+        2000,
+        8000
+      ],
+      [
+        1080,
+        4000,
+        20000
+      ],
+      [
+        1440,
+        8000,
+        30000
+      ],
+      [
+        2160,
+        16000,
+        60000
+      ]
+    ],
+    "hevc": [
+      [
+        576,
+        700,
+        3000
+      ],
+      [
+        720,
+        1500,
+        6000
+      ],
+      [
+        1080,
+        3000,
+        15000
+      ],
+      [
+        1440,
+        6000,
+        22000
+      ],
+      [
+        2160,
+        10000,
+        40000
+      ]
+    ]
+  },
+  "stereoKbps": {
+    "aac": 256,
+    "eac3": 224,
+    "ac3": 192
+  },
+  "audioKbpsGuess": {
+    "aac": 192,
+    "ac3": 640,
+    "eac3": 768,
+    "dts": 1536,
+    "truehd": 4000,
+    "flac": 1000,
+    "opus": 128,
+    "mp3": 192,
+    "vorbis": 160,
+    "pcm": 1536,
+    "alac": 1000
+  },
+  "softwareBudget": {
+    "phone": 62208000,
+    "tablet": 62208000,
+    "desktop": 497664000
+  },
   "presets": [
-    { "id": "original", "name": "Original", "kind": "original" },
-    { "id": "4k-hdr", "name": "4K HDR", "kind": "convert", "videoCodec": "hevc", "maxWidth": 3840, "maxHeight": 2160, "videoKbps": 20000, "hdr": true, "audioCodec": "eac3", "audioChannels": 6, "audioKbps": 640 },
-    { "id": "1080-hdr", "name": "1080p HDR", "kind": "convert", "videoCodec": "hevc", "maxWidth": 1920, "maxHeight": 1080, "videoKbps": 10000, "hdr": true, "audioCodec": "eac3", "audioChannels": 6, "audioKbps": 640 },
-    { "id": "1080", "name": "1080p", "kind": "convert", "videoCodec": "h264", "maxWidth": 1920, "maxHeight": 1080, "videoKbps": 8000, "hdr": false, "audioCodec": "aac", "audioChannels": 2, "audioKbps": 256 },
-    { "id": "720", "name": "720p", "kind": "convert", "videoCodec": "h264", "maxWidth": 1280, "maxHeight": 720, "videoKbps": 4000, "hdr": false, "audioCodec": "aac", "audioChannels": 2, "audioKbps": 192 },
-    { "id": "480", "name": "Data saver", "kind": "convert", "videoCodec": "h264", "maxWidth": 854, "maxHeight": 480, "videoKbps": 1500, "hdr": false, "audioCodec": "aac", "audioChannels": 2, "audioKbps": 128 }
-  ]
+    {
+      "id": "original",
+      "name": "Original",
+      "kind": "original"
+    },
+    {
+      "id": "4k-hdr",
+      "name": "4K HDR",
+      "kind": "convert",
+      "videoCodec": "hevc",
+      "maxWidth": 3840,
+      "maxHeight": 2160,
+      "videoKbps": 20000,
+      "hdr": true,
+      "audioCodec": "eac3",
+      "audioChannels": 6,
+      "audioKbps": 640
+    },
+    {
+      "id": "1080-hdr",
+      "name": "1080p HDR",
+      "kind": "convert",
+      "videoCodec": "hevc",
+      "maxWidth": 1920,
+      "maxHeight": 1080,
+      "videoKbps": 10000,
+      "hdr": true,
+      "audioCodec": "eac3",
+      "audioChannels": 6,
+      "audioKbps": 640
+    },
+    {
+      "id": "1080",
+      "name": "1080p",
+      "kind": "convert",
+      "videoCodec": "h264",
+      "maxWidth": 1920,
+      "maxHeight": 1080,
+      "videoKbps": 8000,
+      "hdr": false,
+      "audioCodec": "aac",
+      "audioChannels": 2,
+      "audioKbps": 256
+    },
+    {
+      "id": "720",
+      "name": "720p",
+      "kind": "convert",
+      "videoCodec": "h264",
+      "maxWidth": 1280,
+      "maxHeight": 720,
+      "videoKbps": 4000,
+      "hdr": false,
+      "audioCodec": "aac",
+      "audioChannels": 2,
+      "audioKbps": 192
+    },
+    {
+      "id": "480",
+      "name": "Data saver",
+      "kind": "convert",
+      "videoCodec": "h264",
+      "maxWidth": 854,
+      "maxHeight": 480,
+      "videoKbps": 1500,
+      "hdr": false,
+      "audioCodec": "aac",
+      "audioChannels": 2,
+      "audioKbps": 128
+    }
+  ],
+  "streaming": [
+    {
+      "id": "original",
+      "name": "Original"
+    },
+    {
+      "id": "20m",
+      "name": "20 Mbps 1080p",
+      "videoKbps": 20000,
+      "maxWidth": 1920,
+      "maxHeight": 1080
+    },
+    {
+      "id": "12m",
+      "name": "12 Mbps 1080p",
+      "videoKbps": 12000,
+      "maxWidth": 1920,
+      "maxHeight": 1080
+    },
+    {
+      "id": "8m",
+      "name": "8 Mbps 1080p",
+      "videoKbps": 8000,
+      "maxWidth": 1920,
+      "maxHeight": 1080
+    },
+    {
+      "id": "4m",
+      "name": "4 Mbps 720p",
+      "videoKbps": 4000,
+      "maxWidth": 1280,
+      "maxHeight": 720
+    },
+    {
+      "id": "2m",
+      "name": "2 Mbps 720p",
+      "videoKbps": 2000,
+      "maxWidth": 1280,
+      "maxHeight": 720
+    },
+    {
+      "id": "1m",
+      "name": "1 Mbps 480p",
+      "videoKbps": 1000,
+      "maxWidth": 854,
+      "maxHeight": 480
+    }
+  ],
+  "streamingAuto": {
+    "lan": "original",
+    "remote": "12m",
+    "cellular": "4m"
+  }
 }

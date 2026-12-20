@@ -156,7 +156,7 @@ object Planner {
 
     fun bytesFor(kbps: Int, durationMs: Long): Long = rnd64(kbps.toDouble() * durationMs.toDouble() / 8 * Spec.OVERHEAD)
 
-    private fun fit(w: Int, h: Int, maxW: Int, maxH: Int): Pair<Int, Int> {
+    internal fun fit(w: Int, h: Int, maxW: Int, maxH: Int): Pair<Int, Int> {
         val scale = minOf(1.0, maxW.toDouble() / w.toDouble(), maxH.toDouble() / h.toDouble())
         return even(w.toDouble() * scale) to even(h.toDouble() * scale)
     }

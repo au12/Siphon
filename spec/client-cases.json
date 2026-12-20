@@ -1,0 +1,1178 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "stream: original on the home network plays the file in the built-in player",
+      "kind": "stream",
+      "media": "fhd-hevc-mp4",
+      "device": "iphone-16-pro",
+      "quality": "original",
+      "network": "lan",
+      "hlsEngine": "native",
+      "expect": {
+        "plan": {
+          "kind": "direct",
+          "engine": "native",
+          "kbps": 5192,
+          "width": 1920,
+          "height": 1080,
+          "reasons": [
+            "original"
+          ]
+        }
+      }
+    },
+    {
+      "name": "stream: original MKV with DTS plays the file in mpv",
+      "kind": "stream",
+      "media": "fhd-h264-dts-mkv",
+      "device": "iphone-16-pro",
+      "quality": "original",
+      "network": "lan",
+      "hlsEngine": "native",
+      "expect": {
+        "plan": {
+          "kind": "direct",
+          "engine": "mpv",
+          "kbps": 11536,
+          "width": 1920,
+          "height": 1080,
+          "reasons": [
+            "original"
+          ]
+        }
+      }
+    },
+    {
+      "name": "stream: auto at home is the original",
+      "kind": "stream",
+      "media": "uhd-hdr10-mkv",
+      "device": "iphone-16-pro",
+      "quality": "auto",
+      "network": "lan",
+      "hlsEngine": "native",
+      "expect": {
+        "plan": {
+          "kind": "direct",
+          "engine": "mpv",
+          "kbps": 58822,
+          "width": 3840,
+          "height": 2160,
+          "reasons": [
+            "auto-lan",
+            "original"
+          ]
+        }
+      }
+    },
+    {
+      "name": "stream: auto away converts a 4K remux to 12 Mbps 1080p",
+      "kind": "stream",
+      "media": "uhd-hdr10-mkv",
+      "device": "iphone-16-pro",
+      "quality": "auto",
+      "network": "remote",
+      "hlsEngine": "native",
+      "expect": {
+        "plan": {
+          "kind": "transcode",
+          "engine": "native",
+          "kbps": 12000,
+          "width": 1920,
+          "height": 1080,
+          "reasons": [
+            "auto-remote",
+            "over-bitrate"
+          ]
+        },
+        "query": [
+          [
+            "path",
+            "/library/metadata/1234"
+          ],
+          [
+            "mediaIndex",
+            "0"
+          ],
+          [
+            "partIndex",
+            "0"
+          ],
+          [
+            "protocol",
+            "hls"
+          ],
+          [
+            "fastSeek",
+            "1"
+          ],
+          [
+            "directPlay",
+            "0"
+          ],
+          [
+            "directStream",
+            "1"
+          ],
+          [
+            "directStreamAudio",
+            "1"
+          ],
+          [
+            "videoQuality",
+            "100"
+          ],
+          [
+            "maxVideoBitrate",
+            "12000"
+          ],
+          [
+            "videoResolution",
+            "1920x1080"
+          ],
+          [
+            "subtitles",
+            "none"
+          ],
+          [
+            "location",
+            "wan"
+          ],
+          [
+            "autoAdjustQuality",
+            "0"
+          ]
+        ],
+        "profileExtra": "add-transcode-target(type=videoProfile&context=streaming&protocol=hls&container=mpegts&videoCodec=h264&audioCodec=aac,ac3,eac3&replace=true)"
+      }
+    },
+    {
+      "name": "stream: auto away keeps a 5 Mbps file as it is",
+      "kind": "stream",
+      "media": "fhd-hevc-mp4",
+      "device": "iphone-16-pro",
+      "quality": "auto",
+      "network": "remote",
+      "hlsEngine": "native",
+      "expect": {
+        "plan": {
+          "kind": "direct",
+          "engine": "native",
+          "kbps": 5192,
+          "width": 1920,
+          "height": 1080,
+          "reasons": [
+            "auto-remote",
+            "fits"
+          ]
+        }
+      }
+    },
+    {
+      "name": "stream: auto on mobile data converts to 4 Mbps 720p",
+      "kind": "stream",
+      "media": "fhd-hevc-mp4",
+      "device": "pixel-8",
+      "quality": "auto",
+      "network": "cellular",
+      "hlsEngine": "mpv",
+      "expect": {
+        "plan": {
+          "kind": "transcode",
+          "engine": "mpv",
+          "kbps": 4000,
+          "width": 1280,
+          "height": 720,
+          "reasons": [
+            "auto-cellular",
+            "over-bitrate"
+          ]
+        },
+        "query": [
+          [
+            "path",
+            "/library/metadata/1234"
+          ],
+          [
+            "mediaIndex",
+            "0"
+          ],
+          [
+            "partIndex",
+            "0"
+          ],
+          [
+            "protocol",
+            "hls"
+          ],
+          [
+            "fastSeek",
+            "1"
+          ],
+          [
+            "directPlay",
+            "0"
+          ],
+          [
+            "directStream",
+            "1"
+          ],
+          [
+            "directStreamAudio",
+            "1"
+          ],
+          [
+            "videoQuality",
+            "100"
+          ],
+          [
+            "maxVideoBitrate",
+            "4000"
+          ],
+          [
+            "videoResolution",
+            "1280x720"
+          ],
+          [
+            "subtitles",
+            "none"
+          ],
+          [
+            "location",
+            "wan"
+          ],
+          [
+            "autoAdjustQuality",
+            "0"
+          ]
+        ],
+        "profileExtra": "add-transcode-target(type=videoProfile&context=streaming&protocol=hls&container=mpegts&videoCodec=h264,hevc&audioCodec=aac,ac3,eac3&replace=true)"
+      }
+    },
+    {
+      "name": "stream: 8 Mbps keeps a 6 Mbps 1080p file",
+      "kind": "stream",
+      "media": "fhd-h264-aac-mkv",
+      "device": "pixel-8",
+      "quality": "8m",
+      "network": "remote",
+      "hlsEngine": "mpv",
+      "expect": {
+        "plan": {
+          "kind": "direct",
+          "engine": "native",
+          "kbps": 6192,
+          "width": 1920,
+          "height": 800,
+          "reasons": [
+            "fits"
+          ]
+        }
+      }
+    },
+    {
+      "name": "stream: 4 Mbps 720p converts a 1080p file that is under 4 Mbps (resolution)",
+      "kind": "stream",
+      "media": "fhd-av1-episode",
+      "device": "pixel-8",
+      "quality": "4m",
+      "network": "remote",
+      "hlsEngine": "mpv",
+      "expect": {
+        "plan": {
+          "kind": "transcode",
+          "engine": "mpv",
+          "kbps": 4000,
+          "width": 1280,
+          "height": 720,
+          "reasons": [
+            "over-resolution"
+          ]
+        },
+        "query": [
+          [
+            "path",
+            "/library/metadata/1234"
+          ],
+          [
+            "mediaIndex",
+            "0"
+          ],
+          [
+            "partIndex",
+            "0"
+          ],
+          [
+            "protocol",
+            "hls"
+          ],
+          [
+            "fastSeek",
+            "1"
+          ],
+          [
+            "directPlay",
+            "0"
+          ],
+          [
+            "directStream",
+            "1"
+          ],
+          [
+            "directStreamAudio",
+            "1"
+          ],
+          [
+            "videoQuality",
+            "100"
+          ],
+          [
+            "maxVideoBitrate",
+            "4000"
+          ],
+          [
+            "videoResolution",
+            "1280x720"
+          ],
+          [
+            "subtitles",
+            "none"
+          ],
+          [
+            "location",
+            "wan"
+          ],
+          [
+            "autoAdjustQuality",
+            "0"
+          ]
+        ],
+        "profileExtra": "add-transcode-target(type=videoProfile&context=streaming&protocol=hls&container=mpegts&videoCodec=h264,hevc&audioCodec=aac,ac3,eac3&replace=true)"
+      }
+    },
+    {
+      "name": "stream: 2 Mbps 720p keeps the scope of a 2.4:1 film",
+      "kind": "stream",
+      "media": "fhd-h264-aac-mkv",
+      "device": "iphone-11",
+      "quality": "2m",
+      "network": "remote",
+      "hlsEngine": "native",
+      "expect": {
+        "plan": {
+          "kind": "transcode",
+          "engine": "native",
+          "kbps": 2000,
+          "width": 1280,
+          "height": 532,
+          "reasons": [
+            "over-bitrate"
+          ]
+        },
+        "query": [
+          [
+            "path",
+            "/library/metadata/1234"
+          ],
+          [
+            "mediaIndex",
+            "0"
+          ],
+          [
+            "partIndex",
+            "0"
+          ],
+          [
+            "protocol",
+            "hls"
+          ],
+          [
+            "fastSeek",
+            "1"
+          ],
+          [
+            "directPlay",
+            "0"
+          ],
+          [
+            "directStream",
+            "1"
+          ],
+          [
+            "directStreamAudio",
+            "1"
+          ],
+          [
+            "videoQuality",
+            "100"
+          ],
+          [
+            "maxVideoBitrate",
+            "2000"
+          ],
+          [
+            "videoResolution",
+            "1280x532"
+          ],
+          [
+            "subtitles",
+            "none"
+          ],
+          [
+            "location",
+            "wan"
+          ],
+          [
+            "autoAdjustQuality",
+            "0"
+          ]
+        ],
+        "profileExtra": "add-transcode-target(type=videoProfile&context=streaming&protocol=hls&container=mpegts&videoCodec=h264&audioCodec=aac,ac3,eac3&replace=true)"
+      }
+    },
+    {
+      "name": "stream: 1 Mbps 480p on an MPEG-2 TS recording",
+      "kind": "stream",
+      "media": "hd-mpeg2-ts",
+      "device": "budget-tablet",
+      "quality": "1m",
+      "network": "cellular",
+      "hlsEngine": "mpv",
+      "expect": {
+        "plan": {
+          "kind": "transcode",
+          "engine": "mpv",
+          "kbps": 1000,
+          "width": 852,
+          "height": 480,
+          "reasons": [
+            "over-bitrate"
+          ]
+        },
+        "query": [
+          [
+            "path",
+            "/library/metadata/1234"
+          ],
+          [
+            "mediaIndex",
+            "0"
+          ],
+          [
+            "partIndex",
+            "0"
+          ],
+          [
+            "protocol",
+            "hls"
+          ],
+          [
+            "fastSeek",
+            "1"
+          ],
+          [
+            "directPlay",
+            "0"
+          ],
+          [
+            "directStream",
+            "1"
+          ],
+          [
+            "directStreamAudio",
+            "1"
+          ],
+          [
+            "videoQuality",
+            "100"
+          ],
+          [
+            "maxVideoBitrate",
+            "1000"
+          ],
+          [
+            "videoResolution",
+            "852x480"
+          ],
+          [
+            "subtitles",
+            "none"
+          ],
+          [
+            "location",
+            "wan"
+          ],
+          [
+            "autoAdjustQuality",
+            "0"
+          ]
+        ],
+        "profileExtra": "add-transcode-target(type=videoProfile&context=streaming&protocol=hls&container=mpegts&videoCodec=h264,hevc&audioCodec=aac,ac3,eac3&replace=true)"
+      }
+    },
+    {
+      "name": "stream: 20 Mbps converts a Dolby Vision profile 7 remux",
+      "kind": "stream",
+      "media": "uhd-dv-p7-mkv",
+      "device": "mac-m3",
+      "quality": "20m",
+      "network": "remote",
+      "hlsEngine": "native",
+      "expect": {
+        "plan": {
+          "kind": "transcode",
+          "engine": "native",
+          "kbps": 20000,
+          "width": 1920,
+          "height": 1080,
+          "reasons": [
+            "over-bitrate"
+          ]
+        },
+        "query": [
+          [
+            "path",
+            "/library/metadata/1234"
+          ],
+          [
+            "mediaIndex",
+            "0"
+          ],
+          [
+            "partIndex",
+            "0"
+          ],
+          [
+            "protocol",
+            "hls"
+          ],
+          [
+            "fastSeek",
+            "1"
+          ],
+          [
+            "directPlay",
+            "0"
+          ],
+          [
+            "directStream",
+            "1"
+          ],
+          [
+            "directStreamAudio",
+            "1"
+          ],
+          [
+            "videoQuality",
+            "100"
+          ],
+          [
+            "maxVideoBitrate",
+            "20000"
+          ],
+          [
+            "videoResolution",
+            "1920x1080"
+          ],
+          [
+            "subtitles",
+            "none"
+          ],
+          [
+            "location",
+            "wan"
+          ],
+          [
+            "autoAdjustQuality",
+            "0"
+          ]
+        ],
+        "profileExtra": "add-transcode-target(type=videoProfile&context=streaming&protocol=hls&container=mpegts&videoCodec=h264&audioCodec=aac,ac3,eac3&replace=true)"
+      }
+    },
+    {
+      "name": "stream: forced mpv still plays the original",
+      "kind": "stream",
+      "media": "fhd-hevc-mp4",
+      "device": "iphone-16-pro",
+      "quality": "original",
+      "network": "lan",
+      "hlsEngine": "native",
+      "policy": {
+        "engine": "mpv"
+      },
+      "expect": {
+        "plan": {
+          "kind": "direct",
+          "engine": "mpv",
+          "kbps": 5192,
+          "width": 1920,
+          "height": 1080,
+          "reasons": [
+            "original"
+          ]
+        }
+      }
+    },
+    {
+      "name": "lang: two letters, three letters, regions and old spellings",
+      "kind": "lang",
+      "codes": [
+        "en",
+        "eng",
+        "EN",
+        "en-US",
+        "pt_BR",
+        "ger",
+        "deu",
+        "fre",
+        "chi",
+        "zh-Hant",
+        "jpn",
+        "",
+        null,
+        "xx",
+        "tlh"
+      ],
+      "expect": {
+        "keys": [
+          "eng",
+          "eng",
+          "eng",
+          "eng",
+          "por",
+          "deu",
+          "deu",
+          "fra",
+          "zho",
+          "zho",
+          "jpn",
+          null,
+          null,
+          "xx",
+          "tlh"
+        ]
+      }
+    },
+    {
+      "name": "tracks: no memory follows the file",
+      "kind": "tracks",
+      "streams": {
+        "audio": [
+          {
+            "id": 1,
+            "language": "eng",
+            "channels": 6,
+            "default": true,
+            "selected": true
+          },
+          {
+            "id": 2,
+            "language": "jpn",
+            "channels": 2
+          },
+          {
+            "id": 3,
+            "language": "jpn",
+            "channels": 6
+          }
+        ],
+        "subtitles": [
+          {
+            "id": 10,
+            "language": "eng",
+            "forced": true,
+            "text": true
+          },
+          {
+            "id": 11,
+            "language": "eng",
+            "text": true
+          },
+          {
+            "id": 12,
+            "language": "eng",
+            "text": false,
+            "default": true
+          },
+          {
+            "id": 13,
+            "language": "spa",
+            "text": true,
+            "selected": true
+          }
+        ]
+      },
+      "expect": {
+        "audio": 1,
+        "subtitles": 13
+      }
+    },
+    {
+      "name": "tracks: remembered Japanese picks the 5.1 track",
+      "kind": "tracks",
+      "streams": {
+        "audio": [
+          {
+            "id": 1,
+            "language": "eng",
+            "channels": 6,
+            "default": true,
+            "selected": true
+          },
+          {
+            "id": 2,
+            "language": "jpn",
+            "channels": 2
+          },
+          {
+            "id": 3,
+            "language": "jpn",
+            "channels": 6
+          }
+        ],
+        "subtitles": [
+          {
+            "id": 10,
+            "language": "eng",
+            "forced": true,
+            "text": true
+          },
+          {
+            "id": 11,
+            "language": "eng",
+            "text": true
+          },
+          {
+            "id": 12,
+            "language": "eng",
+            "text": false,
+            "default": true
+          },
+          {
+            "id": 13,
+            "language": "spa",
+            "text": true,
+            "selected": true
+          }
+        ]
+      },
+      "memory": {
+        "audioLanguage": "ja",
+        "subtitleMode": "language",
+        "subtitleLanguage": "en"
+      },
+      "expect": {
+        "audio": 3,
+        "subtitles": 11
+      }
+    },
+    {
+      "name": "tracks: remembered English subtitles prefer full text ones",
+      "kind": "tracks",
+      "streams": {
+        "audio": [
+          {
+            "id": 1,
+            "language": "eng",
+            "channels": 6,
+            "default": true,
+            "selected": true
+          },
+          {
+            "id": 2,
+            "language": "jpn",
+            "channels": 2
+          },
+          {
+            "id": 3,
+            "language": "jpn",
+            "channels": 6
+          }
+        ],
+        "subtitles": [
+          {
+            "id": 10,
+            "language": "eng",
+            "forced": true,
+            "text": true
+          },
+          {
+            "id": 11,
+            "language": "eng",
+            "text": true
+          },
+          {
+            "id": 12,
+            "language": "eng",
+            "text": false,
+            "default": true
+          },
+          {
+            "id": 13,
+            "language": "spa",
+            "text": true,
+            "selected": true
+          }
+        ]
+      },
+      "memory": {
+        "subtitleMode": "language",
+        "subtitleLanguage": "eng"
+      },
+      "expect": {
+        "audio": 1,
+        "subtitles": 11
+      }
+    },
+    {
+      "name": "tracks: subtitles off still shows forced ones in the language heard",
+      "kind": "tracks",
+      "streams": {
+        "audio": [
+          {
+            "id": 1,
+            "language": "eng",
+            "channels": 6,
+            "default": true,
+            "selected": true
+          },
+          {
+            "id": 2,
+            "language": "jpn",
+            "channels": 2
+          },
+          {
+            "id": 3,
+            "language": "jpn",
+            "channels": 6
+          }
+        ],
+        "subtitles": [
+          {
+            "id": 10,
+            "language": "eng",
+            "forced": true,
+            "text": true
+          },
+          {
+            "id": 11,
+            "language": "eng",
+            "text": true
+          },
+          {
+            "id": 12,
+            "language": "eng",
+            "text": false,
+            "default": true
+          },
+          {
+            "id": 13,
+            "language": "spa",
+            "text": true,
+            "selected": true
+          }
+        ]
+      },
+      "memory": {
+        "audioLanguage": "eng",
+        "subtitleMode": "off"
+      },
+      "expect": {
+        "audio": 1,
+        "subtitles": 10
+      }
+    },
+    {
+      "name": "tracks: subtitles off with Japanese audio shows nothing",
+      "kind": "tracks",
+      "streams": {
+        "audio": [
+          {
+            "id": 1,
+            "language": "eng",
+            "channels": 6,
+            "default": true,
+            "selected": true
+          },
+          {
+            "id": 2,
+            "language": "jpn",
+            "channels": 2
+          },
+          {
+            "id": 3,
+            "language": "jpn",
+            "channels": 6
+          }
+        ],
+        "subtitles": [
+          {
+            "id": 10,
+            "language": "eng",
+            "forced": true,
+            "text": true
+          },
+          {
+            "id": 11,
+            "language": "eng",
+            "text": true
+          },
+          {
+            "id": 12,
+            "language": "eng",
+            "text": false,
+            "default": true
+          },
+          {
+            "id": 13,
+            "language": "spa",
+            "text": true,
+            "selected": true
+          }
+        ]
+      },
+      "memory": {
+        "audioLanguage": "jpn",
+        "subtitleMode": "off"
+      },
+      "expect": {
+        "audio": 3,
+        "subtitles": null
+      }
+    },
+    {
+      "name": "tracks: a remembered language the file lacks falls back to the file",
+      "kind": "tracks",
+      "streams": {
+        "audio": [
+          {
+            "id": 1,
+            "language": "eng",
+            "channels": 6,
+            "default": true,
+            "selected": true
+          },
+          {
+            "id": 2,
+            "language": "jpn",
+            "channels": 2
+          },
+          {
+            "id": 3,
+            "language": "jpn",
+            "channels": 6
+          }
+        ],
+        "subtitles": [
+          {
+            "id": 10,
+            "language": "eng",
+            "forced": true,
+            "text": true
+          },
+          {
+            "id": 11,
+            "language": "eng",
+            "text": true
+          },
+          {
+            "id": 12,
+            "language": "eng",
+            "text": false,
+            "default": true
+          },
+          {
+            "id": 13,
+            "language": "spa",
+            "text": true,
+            "selected": true
+          }
+        ]
+      },
+      "memory": {
+        "audioLanguage": "fra",
+        "subtitleMode": "language",
+        "subtitleLanguage": "deu"
+      },
+      "expect": {
+        "audio": 1,
+        "subtitles": null
+      }
+    },
+    {
+      "name": "tracks: only forced subtitles in the remembered language",
+      "kind": "tracks",
+      "streams": {
+        "audio": [
+          {
+            "id": 1,
+            "language": "fre",
+            "channels": 2
+          }
+        ],
+        "subtitles": [
+          {
+            "id": 5,
+            "language": "en",
+            "forced": true,
+            "text": true
+          }
+        ]
+      },
+      "memory": {
+        "subtitleMode": "language",
+        "subtitleLanguage": "eng"
+      },
+      "expect": {
+        "audio": 1,
+        "subtitles": 5
+      }
+    },
+    {
+      "name": "tracks: a default track wins among the remembered language",
+      "kind": "tracks",
+      "streams": {
+        "audio": [
+          {
+            "id": 1,
+            "language": "ger",
+            "channels": 8
+          },
+          {
+            "id": 2,
+            "language": "deu",
+            "channels": 2,
+            "default": true
+          }
+        ],
+        "subtitles": []
+      },
+      "memory": {
+        "audioLanguage": "de"
+      },
+      "expect": {
+        "audio": 2,
+        "subtitles": null
+      }
+    },
+    {
+      "name": "tracks: no streams at all",
+      "kind": "tracks",
+      "streams": {},
+      "expect": {
+        "audio": null,
+        "subtitles": null
+      }
+    },
+    {
+      "name": "lrc: lines, a shared tag, an offset and word timing",
+      "kind": "lrc",
+      "text": "﻿[ti:Tide Song]\n[ar:The Moorings]\n[offset:+250]\n[00:12.00]The tide goes out\n[00:15.50][01:02.50]Every evening\n[00:19.2]And <00:19.40>comes <00:19.90>back\n[00:24.00]\n[00:25.123]Not lost, just away",
+      "times": [
+        0,
+        11749,
+        11750,
+        15249,
+        15250,
+        24999,
+        60000,
+        62249,
+        62250
+      ],
+      "expect": {
+        "lyrics": {
+          "synced": [
+            [
+              11750,
+              "The tide goes out"
+            ],
+            [
+              15250,
+              "Every evening"
+            ],
+            [
+              18950,
+              "And comes back"
+            ],
+            [
+              23750,
+              ""
+            ],
+            [
+              24873,
+              "Not lost, just away"
+            ],
+            [
+              62250,
+              "Every evening"
+            ]
+          ],
+          "plain": []
+        },
+        "index": [
+          -1,
+          -1,
+          0,
+          0,
+          1,
+          4,
+          4,
+          4,
+          5
+        ]
+      }
+    },
+    {
+      "name": "lrc: plain lyrics without times",
+      "kind": "lrc",
+      "text": "First line\r\nSecond line\r\n\r\n[ar:Someone]\nThird line",
+      "expect": {
+        "lyrics": {
+          "synced": [],
+          "plain": [
+            "First line",
+            "Second line",
+            "Third line"
+          ]
+        }
+      }
+    },
+    {
+      "name": "lrc: hours of minutes, colon fractions and junk",
+      "kind": "lrc",
+      "text": "[123:04:56]Long\n[00:01]No fraction\n[xx:yy]Not a time\n[offset:-500]\n[00:00.10]Early",
+      "times": [
+        0,
+        500,
+        600,
+        1500
+      ],
+      "expect": {
+        "lyrics": {
+          "synced": [
+            [
+              600,
+              "Early"
+            ],
+            [
+              1500,
+              "No fraction"
+            ],
+            [
+              7385060,
+              "Long"
+            ]
+          ],
+          "plain": []
+        },
+        "index": [
+          -1,
+          -1,
+          0,
+          1
+        ]
+      }
+    }
+  ]
+}
