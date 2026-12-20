@@ -123,6 +123,7 @@ struct StreamPlayerScreen: View {
     }
 
     private func close() {
+        WatchTogether.shared.stop()
         teardown()
         app.streaming = nil
     }

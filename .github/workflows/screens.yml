@@ -89,6 +89,9 @@ jobs:
               shoot "$dev" play -screen downloads -demoPlay $engine -demoSubs YES; sleep 12
               xcrun simctl io "$dev" screenshot "$out/$prefix-player-$engine.png"
             done
+            # Watch Together: host from the player, join from a second session over loopback, pause from the guest.
+            shoot "$dev" together -screen downloads -demoPlay native -demoTogether YES; sleep 14
+            xcrun simctl io "$dev" screenshot "$out/$prefix-together.png"; sleep 8
             # Streaming: the original as it is (mpv), then a 1 Mbps 480p conversion (the mock makes HLS with ffmpeg).
             shoot "$dev" stream -demoStream "Northbound"; sleep 14
             xcrun simctl io "$dev" screenshot "$out/$prefix-stream.png"

@@ -72,7 +72,8 @@ targets:
             CFBundleURLSchemes: [siphon]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-        NSLocalNetworkUsageDescription: Siphon connects to your Plex server on your home network to download and convert your movies and shows.
+        NSLocalNetworkUsageDescription: Siphon connects to your Plex server on your home network, and to people nearby when you watch together.
+        NSBonjourServices: [_siphon-wt._tcp]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.au12.siphon
@@ -131,6 +132,8 @@ targets:
             CFBundleURLSchemes: [siphon]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: Siphon connects to your Plex server on your home network, and to people nearby when you watch together.
+        NSBonjourServices: [_siphon-wt._tcp]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.au12.siphon

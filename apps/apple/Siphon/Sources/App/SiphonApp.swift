@@ -24,6 +24,8 @@ final class AppModel {
     var toast: String?
     /// A theme link opened from outside (siphon://theme/…), waiting to be previewed.
     var themeLink: String?
+    /// The Watch Together sheet (join someone nearby).
+    var showTogether = false
     private var started = false
 
     init() {

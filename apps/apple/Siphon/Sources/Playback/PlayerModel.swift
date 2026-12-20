@@ -104,6 +104,7 @@ final class PlayerModel {
         paused = false
         if let avPlayer { avPlayer.rate = Float(speed) } else { mpv?.set("pause", "no") }
         updateNowPlaying()
+        together("play")
     }
 
     func pause() {
@@ -111,11 +112,13 @@ final class PlayerModel {
         if let avPlayer { avPlayer.pause() } else { mpv?.set("pause", "yes") }
         saveProgress(force: true)
         updateNowPlaying()
+        together("pause")
     }
 
     func seek(to seconds: Double) {
         let t = max(0, min(seconds, duration > 0 ? duration - 1 : seconds))
         position = t
+        together("seek", pos: t)
         if item.stream?.isTranscode == true, let onTranscodeSeek {
             // Ahead or behind what the server has converted: restart the stream there.
             onTranscodeSeek(t)
@@ -131,6 +134,12 @@ final class PlayerModel {
     }
 
     func skip(_ delta: Double) { seek(to: position + delta) }
+
+    /// Tells Watch Together about a change the person made, when this is the player it keeps in step.
+    private func together(_ op: String, pos: Double? = nil) {
+        let t = WatchTogether.shared
+        if t.player === self { t.localChange(op, pos: pos) }
+    }
 
     func setSpeed(_ s: Double) {
         speed = s

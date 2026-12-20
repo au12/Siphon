@@ -47,6 +47,7 @@ struct PlayerScreen: View {
     }
 
     private func close() {
+        WatchTogether.shared.stop()
         model?.close()
         model = nil
         app.playing = nil
@@ -94,6 +95,7 @@ struct PlayerSurface: View {
     @State private var scrubbing: Double?
     @State private var flash: String?
     @State private var countdown: Int?
+    @State private var together = WatchTogether.shared
 
     var body: some View {
         ZStack {
@@ -125,6 +127,7 @@ struct PlayerSurface: View {
             if !model.paused && scrubbing == nil { controls = false }
         }
         .onChange(of: model.ended) { _, ended in if ended { startCountdown() } }
+        .task(id: ObjectIdentifier(model)) { together.attach(model) }
         #if os(macOS)
         .onHover { _ in poke() }
         .onKeyPress(.space) { model.togglePause(); return .handled }
@@ -157,6 +160,10 @@ struct PlayerSurface: View {
                     } else if let stream {
                         Text(stream.detail).font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
                     }
+                    if together.isActive {
+                        Label(togetherSummary, systemImage: "person.2.fill")
+                            .font(.caption.weight(.semibold)).foregroundStyle(theme.accent).lineLimit(1)
+                    }
                 }
                 Spacer()
                 if model.canPictureInPicture {
@@ -166,6 +173,7 @@ struct PlayerSurface: View {
                 #if os(iOS)
                 if model.engine == "native" { RoutePicker().frame(width: 40, height: 40) }
                 #endif
+                togetherMenu
                 trackMenu
             }
             .padding(.horizontal, 18).padding(.top, 14)
@@ -208,6 +216,37 @@ struct PlayerSurface: View {
             .padding(.horizontal, 22).padding(.bottom, 18).padding(.top, 30)
             .background(LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
         }
+    }
+
+    private var togetherSummary: String {
+        switch together.role {
+        case .hosting: together.people.isEmpty ? "Watch Together · waiting for others" : "Watching with " + together.people.joined(separator: ", ")
+        case .joined(let host): "Watching with \(host)"
+        case .off: ""
+        }
+    }
+
+    /// Host or end Watch Together. Joining is in the app's Watch Together sheet, so a guest opens what the host plays.
+    private var togetherMenu: some View {
+        Menu {
+            switch together.role {
+            case .off:
+                Button { together.startHosting(model.item, player: model) } label: { Label("Watch together", systemImage: "person.2") }
+                Text("Others on this network open Watch Together in Siphon and join. Everyone needs this title downloaded or the server in reach.")
+            case .hosting:
+                if together.people.isEmpty { Text("Waiting for others to join") }
+                ForEach(together.people, id: \.self) { Text($0) }
+                Button(role: .destructive) { together.stop() } label: { Label("End Watch Together", systemImage: "xmark") }
+            case .joined(let host):
+                Text("Following \(host)")
+                Button(role: .destructive) { together.stop() } label: { Label("Leave", systemImage: "xmark") }
+            }
+        } label: {
+            Image(systemName: together.isActive ? "person.2.fill" : "person.2").font(.headline)
+                .foregroundStyle(together.isActive ? theme.accent : .white)
+                .frame(width: 40, height: 40).background(.white.opacity(0.14), in: Circle())
+        }
+        .accessibilityLabel("Watch together")
     }
 
     private var trackMenu: some View {

@@ -7,6 +7,7 @@ struct RootView: View {
     @Environment(\.theme) private var theme
     /// Screenshot runs open one of the v0.2 screens over the app ("theme", "subtitles", "keep").
     @State private var demoSheet: String?
+    @State private var together = WatchTogether.shared
 
     var body: some View {
         @Bindable var app = app
@@ -103,6 +104,39 @@ struct RootView: View {
             if url.absoluteString.hasPrefix(ThemeMath.linkPrefix) { app.themeLink = url.absoluteString }
             // MyAnimeList's sign-in coming back: siphon://mal?code=…
             if url.host == "mal" { Task { await TrackerSync.shared.handleCallback(url) } }
+        }
+        .sheet(isPresented: $app.showTogether) { WatchTogetherView() }
+        // A guest opens what the host plays: their download when they have it, otherwise a stream from the server.
+        .onChange(of: together.hostItem) { _, item in
+            guard let item else { return }
+            if let r = app.downloads.ready.first(where: { $0.serverId == item.serverId && $0.ratingKey == item.ratingKey }) {
+                if app.playing?.id != r.id { app.streaming = nil; app.playing = r }
+            } else if app.streaming?.ratingKey != item.ratingKey {
+                app.playing = nil
+                app.streaming = StreamRequest(serverId: item.serverId, ratingKey: item.ratingKey, title: item.title)
+            }
+        }
+        .task {
+            // End-to-end runs: host Watch Together from the player, join it from a second session on this device over
+            // the loopback address, pause from the guest and check that the host's player paused.
+            guard Demo.server != nil, UserDefaults.standard.bool(forKey: "demoTogether") else { return }
+            for _ in 0..<80 where together.player == nil {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                if let p = together.lastOpened, together.role == .off, p.duration > 0 { together.startHosting(p.item, player: p) }
+            }
+            guard let host = together.player else { Log.error("Demo: Watch Together had no player to host"); return }
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            let guest = WatchTogether()
+            guest.join(address: "127.0.0.1")
+            for _ in 0..<20 where guest.hostItem == nil { try? await Task.sleep(nanoseconds: 500_000_000) }
+            guard guest.hostItem != nil else { Log.error("Demo: Watch Together guest couldn't join"); guest.stop(); return }
+            guest.command("pause")
+            for _ in 0..<20 where !host.paused { try? await Task.sleep(nanoseconds: 250_000_000) }
+            Log.info("Demo: Watch Together guest saw \(guest.hostItem?.title ?? "?"), \(together.people.count) joined, host \(host.paused ? "paused" : "still playing") after the guest paused")
+            guest.command("play")
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            Log.info("Demo: Watch Together guest got \(guest.received) messages; host \(host.paused ? "paused" : "playing")")
+            guest.stop()
         }
         .sheet(isPresented: Binding(get: { app.themeLink != nil }, set: { if !$0 { app.themeLink = nil } })) {
             ThemeImportView(initialText: app.themeLink ?? "")
@@ -236,6 +270,7 @@ extension View {
 // MARK: - Home
 
 struct HomeView: View {
+    @Environment(AppModel.self) private var app
     @Environment(Session.self) private var session
     @Environment(Preferences.self) private var prefs
     @Environment(DownloadManager.self) private var downloads
@@ -323,6 +358,9 @@ struct HomeView: View {
                 }
             }
             Spacer()
+            Button { app.showTogether = true } label: { Image(systemName: "person.2") }
+                .buttonStyle(SecondaryButtonStyle())
+                .accessibilityLabel("Watch together")
             if session.servers.count > 1 {
                 Menu {
                     ForEach(session.servers) { s in

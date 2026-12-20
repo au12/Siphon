@@ -68,3 +68,33 @@ final class ClientTests: XCTestCase {
         }
     }
 }
+
+final class TogetherTests: XCTestCase {
+    func testMessagesRoundTrip() {
+        let m = Together.Message(t: "hello", name: "iPad", title: "Northbound", serverId: "s1", ratingKey: "1005", playing: true, pos: 12.3456)
+        let wire = Together.encode(m)
+        XCTAssertEqual(wire.last, 0x0A)
+        XCTAssertEqual(Together.decode(wire), m)
+        XCTAssertNil(Together.decode(Data("not json\n".utf8)))
+        XCTAssertEqual(Together.Message.state(playing: false, pos: 1.23456).pos, 1.235)
+    }
+
+    func testLineSplitting() {
+        var buffer = Data()
+        let a = Together.encode(.state(playing: true, pos: 1))
+        let b = Together.encode(.cmd("pause"))
+        let joined = a + b
+        XCTAssertEqual(Together.lines(&buffer, adding: joined.prefix(a.count + 3)).count, 1)
+        let rest = Together.lines(&buffer, adding: joined.dropFirst(a.count + 3))
+        XCTAssertEqual(rest.compactMap(Together.decode), [.cmd("pause")])
+        XCTAssertTrue(buffer.isEmpty)
+    }
+
+    func testAdjust() {
+        XCTAssertEqual(Together.adjust(localPosition: 10, localPlaying: true, remotePosition: 10.2, remotePlaying: true, age: 0.1), .none)
+        XCTAssertEqual(Together.adjust(localPosition: 10, localPlaying: true, remotePosition: 20, remotePlaying: true, age: 0.5), .seek(20.5, play: true))
+        XCTAssertEqual(Together.adjust(localPosition: 10, localPlaying: true, remotePosition: 10, remotePlaying: false, age: 0.5), .pause)
+        XCTAssertEqual(Together.adjust(localPosition: 10, localPlaying: false, remotePosition: 10.3, remotePlaying: true, age: 0.2), .play)
+        XCTAssertEqual(Together.adjust(localPosition: 50, localPlaying: false, remotePosition: 5, remotePlaying: false, age: 3), .seek(5, play: false))
+    }
+}
