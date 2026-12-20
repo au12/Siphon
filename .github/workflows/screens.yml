@@ -1,6 +1,7 @@
 name: App screenshots
 
-# Started by hand. Runs the iPhone and iPad apps in the simulator against mock/server.py, takes the README
+# Started by hand. Runs the iPhone and iPad apps in the simulator (as two jobs in parallel, each with its own
+# mock server) and the Android app in the emulator against mock/server.py, takes the README
 # screenshots, saves each app's debug log (an end-to-end check of sign-in, conversions, downloads and the
 # playback check), and pushes everything to the app-screens branch, because a chat can't download artifacts.
 on:
@@ -9,7 +10,7 @@ on:
       only:
         description: Which apps to run
         type: choice
-        options: [both, apple, android]
+        options: [both, apple, android, iphone, ipad]
         default: both
 
 permissions:
@@ -17,10 +18,14 @@ permissions:
 
 jobs:
   apple:
-    name: iPhone and iPad
+    name: ${{ matrix.kind == 'iphone' && 'iPhone' || 'iPad' }}
     if: inputs.only != 'android'
     runs-on: macos-26
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: ${{ fromJSON(inputs.only == 'iphone' && '["iphone"]' || (inputs.only == 'ipad' && '["ipad"]' || '["iphone","ipad"]')) }}
     steps:
       - uses: actions/checkout@v5
 
@@ -59,11 +64,12 @@ jobs:
             dev=$1; name=$2; shift 2
             SIMCTL_CHILD_SIPHON_DEMO=http://127.0.0.1:32400 xcrun simctl launch --terminate-running-process "$dev" com.au12.siphon "$@" > /dev/null
           }
-          for kind in iphone ipad; do
+          kind=${{ matrix.kind }}
+          {
             if [ $kind = iphone ]; then dev=$(pick "iPhone 17 Pro"); [ -n "$dev" ] || dev=$(pick "iPhone 16 Pro"); [ -n "$dev" ] || dev=$(pick "iPhone"); prefix=mobile
             else dev=$(pick "iPad Pro 13"); [ -n "$dev" ] || dev=$(pick "iPad Pro"); [ -n "$dev" ] || dev=$(pick "iPad"); prefix=desktop; fi
             echo "$kind: $dev"
-            [ -n "$dev" ] || continue
+            [ -n "$dev" ] || { echo "::error::No $kind simulator on this runner"; exit 1; }
             xcrun simctl boot "$dev" || true
             xcrun simctl bootstatus "$dev" -b > /dev/null
             xcrun simctl status_bar "$dev" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 || true
@@ -110,13 +116,13 @@ jobs:
             ls -laR "$data/Library/Application Support/Siphon/Downloads" > "$out/$kind-downloads.txt" 2>&1 || true
             xcrun simctl terminate "$dev" com.au12.siphon || true
             xcrun simctl shutdown "$dev" || true
-          done
-          cp "$RUNNER_TEMP/mock.log" "$out/mock.log"
+          }
+          cp "$RUNNER_TEMP/mock.log" "$out/$kind-mock.log"
           ls -la "$out"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: screens-apple
+          name: screens-apple-${{ matrix.kind }}
           path: ${{ runner.temp }}/out
           retention-days: 7
 
