@@ -214,7 +214,8 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
                 remove(existing.id)
             }
             val order = (_records.value.maxOfOrNull { it.order } ?: 0.0) + 1
-            val r = DownloadRecord.create(server.id, server.name, item, presetId, plan, source, mediaIndex, order).copy(ruleId = ruleId)
+            val r = DownloadRecord.create(server.id, server.name, item, presetId, plan, source, mediaIndex, order)
+                .copy(ruleId = ruleId, accountId = session.state.value.account?.id)
             try { store.save(r) } catch (e: Exception) { AppLog.error("Couldn't save the new download: ${e.message}"); return@withContext null }
             synchronized(lock) { _records.value = _records.value + r }
             AppLog.info("Queued ${r.displayTitle} [$presetId, ${plan.kind}, engine ${r.engine}, ${Format.size(plan)}${if (ruleId != null) ", kept by a rule" else ""}]")
@@ -287,8 +288,14 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
         scope.launch { syncWatchState() }
     }
 
+    /** Downloads made by the profile in use (or before profiles were tracked): the ones whose watch state syncs now. */
+    private fun mine(): List<DownloadRecord> {
+        val me = session.state.value.account?.id
+        return _records.value.filter { it.accountId == null || it.accountId == me }
+    }
+
     suspend fun syncWatchState() {
-        for (r in _records.value.filter { it.watchDirty }) {
+        for (r in mine().filter { it.watchDirty }) {
             val client = session.client(r.serverId) ?: continue
             try {
                 if (r.watched) client.scrobble(r.ratingKey) else {
@@ -300,7 +307,7 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
                 AppLog.info("Watch state sync waits: ${e.message}")
             }
         }
-        for ((serverId, recs) in _records.value.filter { it.state == DownloadState.READY && !it.watchDirty }.groupBy { it.serverId }) {
+        for ((serverId, recs) in mine().filter { it.state == DownloadState.READY && !it.watchDirty }.groupBy { it.serverId }) {
             val client = session.client(serverId) ?: continue
             val items = runCatching { client.metadata(recs.map { it.ratingKey }) }.getOrNull() ?: continue
             for (item in items) {

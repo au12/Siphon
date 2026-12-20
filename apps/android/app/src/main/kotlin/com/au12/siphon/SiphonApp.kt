@@ -247,6 +247,12 @@ class Prefs(context: Context) {
     /** "small", "medium" or "large" posters in library grids. */
     val posterSize = flow(sp.getString("posterSize", "medium")!!)
     val showContinueWatching = flow(sp.getBoolean("showContinueWatching", true))
+    /** Streaming quality on the server's home network, away from it, and on mobile data. */
+    val streamQualityHome = flow(sp.getString("streamQualityHome", "original")!!)
+    val streamQualityAway = flow(sp.getString("streamQualityAway", "12m")!!)
+    val streamQualityCellular = flow(sp.getString("streamQualityCellular", "4m")!!)
+    /** Remember the audio and subtitle languages picked for each show and movie. */
+    val rememberTracks = flow(sp.getBoolean("rememberTracks", true))
     /** How subtitles look on every player. */
     val subtitleStyle = flow(sp.getString("subtitleStyle", null)?.let { runCatching { json.decodeFromString<SubtitleStyle>(it) }.getOrNull() }
         ?: SubtitleStyle(size = (sp.getFloat("subtitleScale", 1f) * 100).toInt()))
@@ -282,6 +288,10 @@ class Prefs(context: Context) {
             "notify" -> notify.value = value as Boolean
             "posterSize" -> posterSize.value = value as String
             "showContinueWatching" -> showContinueWatching.value = value as Boolean
+            "streamQualityHome" -> streamQualityHome.value = value as String
+            "streamQualityAway" -> streamQualityAway.value = value as String
+            "streamQualityCellular" -> streamQualityCellular.value = value as String
+            "rememberTracks" -> rememberTracks.value = value as Boolean
         }
     }
 
@@ -307,6 +317,13 @@ class Prefs(context: Context) {
 
     val policy: PlaybackPolicy
         get() = PlaybackPolicy(avoidSoftwareDecode.value, preferNativeContainer.value, engine.value)
+
+    /** The streaming quality chosen for a network: "lan", "remote" or "cellular". */
+    fun streamQuality(network: String): String = when (network) {
+        "lan" -> streamQualityHome.value
+        "cellular" -> streamQualityCellular.value
+        else -> streamQualityAway.value
+    }
 
     val clientIdentifier: String
         get() = sp.getString("clientIdentifier", null) ?: UUID.randomUUID().toString().lowercase().also { set("clientIdentifier", it) }
@@ -341,6 +358,23 @@ object TokenStore {
     }.getOrNull()
 
     fun clear(context: Context) = context.getSharedPreferences("auth", Context.MODE_PRIVATE).edit().clear().apply()
+
+    /** The token of the account that signed in, kept while another Plex Home profile is in use. */
+    fun saveHome(context: Context, token: String?) {
+        val sp = context.getSharedPreferences("auth", Context.MODE_PRIVATE)
+        if (token == null) { sp.edit().remove("home").apply(); return }
+        val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
+        sp.edit().putString("home", Base64.encodeToString(c.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(c.doFinal(token.toByteArray()), Base64.NO_WRAP)).apply()
+    }
+
+    fun loadHome(context: Context): String? = runCatching {
+        val blob = context.getSharedPreferences("auth", Context.MODE_PRIVATE).getString("home", null) ?: return null
+        val (iv, data) = blob.split(":", limit = 2)
+        val c = Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
+        }
+        String(c.doFinal(Base64.decode(data, Base64.NO_WRAP)))
+    }.getOrNull()
 }
 
 /** A plain-text debug log people can switch on and share. Tokens never reach it. */

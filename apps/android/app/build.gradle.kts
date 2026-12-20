@@ -77,6 +77,10 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.2")
     implementation("androidx.lifecycle:lifecycle-process:2.9.2")
     implementation("androidx.media3:media3-exoplayer:1.8.0")
+    // Streams the server converts arrive as HLS; the built-in player needs this module to play them.
+    implementation("androidx.media3:media3-exoplayer-hls:1.8.0")
+    // Music: lock-screen, notification and headset controls, and playing on with the screen off.
+    implementation("androidx.media3:media3-session:1.8.0")
     implementation("androidx.browser:browser:1.8.0")
     implementation("io.coil-kt.coil3:coil-compose:3.3.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.3.0")

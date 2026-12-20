@@ -102,6 +102,8 @@ data class DownloadRecord(
     /** For music: the album a track is on (the artist is [showTitle]). */
     val albumTitle: String? = null,
     val albumRatingKey: String? = null,
+    /** The Plex account (Plex Home profile) that downloaded it; its watch state syncs as that profile. */
+    val accountId: Long? = null,
 ) {
     /** A change of watched state, keeping [watchedAt] in step. */
     fun markWatched(value: Boolean, at: Long = System.currentTimeMillis()): DownloadRecord = when {

@@ -6,6 +6,7 @@ import com.au12.siphon.core.NetworkPolicy
 import com.au12.siphon.core.PlexAccount
 import com.au12.siphon.core.PlexDirectory
 import com.au12.siphon.core.PlexException
+import com.au12.siphon.core.PlexHomeUser
 import com.au12.siphon.core.PlexHttp
 import com.au12.siphon.core.PlexPin
 import com.au12.siphon.core.PlexServer
@@ -42,6 +43,8 @@ class Session(private val context: Context, private val prefs: Prefs) {
         val hevcEncoding: Boolean? = null,
         val client: PlexServerClient? = null,
         val sections: List<PlexDirectory> = emptyList(),
+        /** The people in the account's Plex Home; empty when there's no Home. */
+        val homeUsers: List<PlexHomeUser> = emptyList(),
     ) {
         val server: PlexServer? get() = servers.firstOrNull { it.id == serverId } ?: servers.firstOrNull()
         val isOnline: Boolean get() = link == Link.Online
@@ -93,6 +96,7 @@ class Session(private val context: Context, private val prefs: Prefs) {
 
     fun signOut() {
         TokenStore.clear(context)
+        TokenStore.saveHome(context, null)
         token = null
         clients.clear()
         prefs.remove("account"); prefs.remove("servers"); prefs.remove("serverId")
@@ -150,7 +154,7 @@ class Session(private val context: Context, private val prefs: Prefs) {
             update { it.copy(client = null, link = Link.Offline("${server.name} isn't reachable from this network right now.")) }
             return
         }
-        val sections = runCatching { c.sections() }.getOrDefault(emptyList()).filter { it.type == "movie" || it.type == "show" }
+        val sections = runCatching { c.sections() }.getOrDefault(emptyList()).filter { it.type == "movie" || it.type == "show" || it.type == "artist" }
         val info = runCatching { c.info() }.getOrNull()
         val hevc = if (server.owned) c.hevcEncoding() else null
         update { it.copy(client = c, link = Link.Online, sections = sections, info = info, hevcEncoding = hevc) }
@@ -180,6 +184,30 @@ class Session(private val context: Context, private val prefs: Prefs) {
     }
 
     fun forget(serverId: String) { clients.remove(serverId) }
+
+    // Plex Home
+
+    suspend fun loadHomeUsers() {
+        val base = TokenStore.loadHome(context) ?: token ?: return
+        val users = runCatching { tv.homeUsers(base) }.getOrDefault(emptyList())
+        update { it.copy(homeUsers = users) }
+    }
+
+    /** Switches to another person in the Plex Home. Downloads stay; each syncs its watch state as the profile that made it. */
+    suspend fun switchUser(user: PlexHomeUser, pin: String?) {
+        val current = token ?: return
+        val base = TokenStore.loadHome(context) ?: current
+        val newToken = tv.switchUser(user.uuid, pin, base)
+        if (TokenStore.loadHome(context) == null) TokenStore.saveHome(context, current)
+        TokenStore.save(context, newToken)
+        token = newToken
+        clients.clear()
+        val account = tv.account(newToken)
+        prefs.set("account", json.encodeToString(PlexAccount.serializer(), account))
+        update { it.copy(account = account, client = null, sections = emptyList()) }
+        AppLog.info("Switched to the Plex Home profile ${user.title}")
+        refresh(force = true)
+    }
 
     /** "lan" when the connection is on the home network (also plex.direct names that carry a private address). */
     fun location(client: PlexServerClient): String {
