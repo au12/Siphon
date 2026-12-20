@@ -356,7 +356,26 @@ fun ThemeEditorScreen(nav: Nav) {
                     .putExtra(Intent.EXTRA_SUBJECT, "A Siphon theme: ${palette.name}")
                     .putExtra(Intent.EXTRA_TEXT, "Open this link on a device with Siphon to add the \"${palette.name}\" theme:\n$link"), "Share the theme"))
             }
-            Text("Another device opens the link to add this theme to Siphon.", color = t.text3, fontSize = 12.sp)
+            val link = remember(palette) { ThemeMath.link(palette) }
+            Row(Modifier.fillMaxWidth().card(t, 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                QrImage(link, Modifier.size(150.dp))
+                Spacer(Modifier.width(14.dp))
+                Text("Scan this with another phone's camera, or share the link, to add this theme to Siphon there.", color = t.text2, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+/** A QR code, dark on white with the quiet zone scanners need, whatever the theme. */
+@Composable
+fun QrImage(text: String, modifier: Modifier = Modifier) {
+    val modules = remember(text) { com.au12.siphon.core.Qr.encode(text) }
+    Canvas(modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(Color.White)) {
+        val m = modules ?: return@Canvas
+        val cells = m.size + 8
+        val cell = size.minDimension / cells
+        for (r in m.indices) for (c in m.indices) {
+            if (m[r][c]) drawRect(Color(0xFF111111), Offset((c + 4) * cell, (r + 4) * cell), Size(cell + 0.5f, cell + 0.5f))
         }
     }
 }
