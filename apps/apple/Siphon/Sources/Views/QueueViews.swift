@@ -56,14 +56,14 @@ struct SeasonQueueMenu: View {
 }
 
 /// A link to the queue, shown at the top of Downloads when anything is waiting.
-struct QueueCard: View {
+struct PlayQueueCard: View {
     @State private var queue = PlayQueue.shared
     @Environment(AppModel.self) private var app
     @Environment(\.theme) private var theme
 
     var body: some View {
         if !queue.isEmpty {
-            NavigationLink { QueueView() } label: {
+            NavigationLink { PlayQueueView() } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "list.bullet").font(.headline).foregroundStyle(theme.accent).frame(width: 28)
                     VStack(alignment: .leading, spacing: 2) {
@@ -83,7 +83,7 @@ struct QueueCard: View {
 }
 
 /// What plays next, in order: drag to reorder, swipe to remove, shuffle or clear.
-struct QueueView: View {
+struct PlayQueueView: View {
     @State private var queue = PlayQueue.shared
     @Environment(AppModel.self) private var app
     @Environment(Session.self) private var session

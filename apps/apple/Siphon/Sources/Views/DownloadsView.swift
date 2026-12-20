@@ -19,7 +19,7 @@ struct DownloadsView: View {
         List {
             Section {
                 StorageSummary(showPreflight: $showPreflight)
-                QueueCard()
+                PlayQueueCard()
             }
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
