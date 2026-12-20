@@ -60,6 +60,12 @@ import com.au12.siphon.music.MusicDownloads
 import com.au12.siphon.music.MusicTrack
 import kotlinx.coroutines.launch
 import java.io.File
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import kotlin.math.roundToInt
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.offset
 
 private fun playAll(items: List<PlexMetadata>, start: Int = 0, shuffle: Boolean = false) {
     val state = SiphonApp.instance.session.state.value
@@ -290,14 +296,7 @@ fun NowPlayingSheet(onDismiss: () -> Unit) {
             }
             Box(Modifier.fillMaxWidth().height(320.dp)) {
                 if (tab == "queue") {
-                    LazyColumn {
-                        itemsIndexed(queue, key = { i, q -> "$i-${q.id}" }) { i, q ->
-                            Row(Modifier.fillMaxWidth().clickable { player.jump(i) }.padding(vertical = 8.dp)) {
-                                Text(q.title, color = if (i == index) t.accent else t.text, maxLines = 1, modifier = Modifier.weight(1f))
-                                if (q.offline) Text("✓", color = t.accent)
-                            }
-                        }
-                    }
+                    MusicQueueList(queue, index, onJump = { player.jump(it) }, onMove = { f, to -> player.move(f, to) })
                 } else {
                     val l = lyrics
                     when {
@@ -350,5 +349,47 @@ fun OfflineAlbumRow(album: OfflineAlbum, onRemove: () -> Unit) {
                 color = t.text3, fontSize = 12.sp, maxLines = 1)
         }
         Text("Remove", color = t.danger, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onRemove).padding(8.dp))
+    }
+}
+
+
+/** Up next: tap to jump, long-press and drag to reorder. */
+@androidx.compose.runtime.Composable
+private fun MusicQueueList(queue: List<MusicTrack>, index: Int, onJump: (Int) -> Unit, onMove: (Int, Int) -> Unit) {
+    val t = LocalSiphon.current
+    val rowHeight = 40.dp
+    val px = with(androidx.compose.ui.platform.LocalDensity.current) { rowHeight.toPx() }
+    var dragging by remember { mutableStateOf(-1) }
+    var offset by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    Column(Modifier.verticalScroll(rememberScrollState())) {
+        Text("Long-press and drag to reorder", color = t.text3, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
+        queue.forEachIndexed { i, q ->
+            val target = if (dragging >= 0) (dragging + (offset / px).roundToInt()).coerceIn(0, queue.lastIndex) else -1
+            val shift = when {
+                dragging < 0 || i == dragging -> 0f
+                i in (dragging + 1)..target -> -px
+                i in target until dragging -> px
+                else -> 0f
+            }
+            Row(Modifier.fillMaxWidth().height(rowHeight)
+                .offset { androidx.compose.ui.unit.IntOffset(0, (if (i == dragging) offset else shift).roundToInt()) }
+                .background(if (i == dragging) t.surface3 else androidx.compose.ui.graphics.Color.Transparent)
+                .pointerInput(i, queue.size) {
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { dragging = i; offset = 0f },
+                        onDragEnd = {
+                            val to = (dragging + (offset / px).roundToInt()).coerceIn(0, queue.lastIndex)
+                            if (dragging >= 0 && to != dragging) onMove(dragging, to)
+                            dragging = -1; offset = 0f
+                        },
+                        onDragCancel = { dragging = -1; offset = 0f },
+                        onDrag = { change, amount -> change.consume(); offset += amount.y })
+                }
+                .clickable { onJump(i) }, verticalAlignment = Alignment.CenterVertically) {
+                Text("≡", color = t.text3, modifier = Modifier.padding(end = 10.dp))
+                Text(q.title, color = if (i == index) t.accent else t.text, maxLines = 1, modifier = Modifier.weight(1f))
+                if (q.offline) Text("✓", color = t.accent)
+            }
+        }
     }
 }

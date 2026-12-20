@@ -119,6 +119,23 @@ final class MusicPlayer {
         mpv?.command(["playlist-prev", "force"])
     }
 
+    /// Reorders the queue (a drag in Up next): the list here and mpv's playlist move together, and what's playing keeps playing.
+    func move(from: IndexSet, to: Int) {
+        let moving = from.sorted().filter { queue.indices.contains($0) }
+        var order = Array(queue.indices).filter { !from.contains($0) }
+        let target = max(0, min(order.count, to - from.filter { $0 < to }.count))
+        order.insert(contentsOf: moving, at: target)
+        var current = Array(queue.indices)
+        for p in order.indices where current[p] != order[p] {
+            guard let at = current.firstIndex(of: order[p]) else { continue }
+            mpv?.command(["playlist-move", String(at), String(p)])
+            current.insert(current.remove(at: at), at: p)
+        }
+        let playing = index
+        queue = order.map { queue[$0] }
+        if let i = order.firstIndex(of: playing) { index = i }
+    }
+
     func jump(to i: Int) {
         guard queue.indices.contains(i) else { return }
         mpv?.set("playlist-pos", String(i))

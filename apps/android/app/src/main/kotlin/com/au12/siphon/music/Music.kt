@@ -172,6 +172,27 @@ class MpvAudioPlayer(private val context: Context) : SimpleBasePlayer(Looper.get
     fun next() { if (index + 1 < queue.size) mpv?.command(arrayOf("playlist-next")) }
     fun previous() { if (position > 3 || index == 0) seekTo(0.0) else mpv?.command(arrayOf("playlist-prev")) }
     fun jump(i: Int) { if (i in queue.indices) mpv?.setPropertyString("playlist-pos", "$i") }
+
+    /** Reorders Up next (a drag): the list here and mpv's playlist move together, and what's playing keeps playing. */
+    fun move(from: Int, to: Int) {
+        if (from !in queue.indices || to !in queue.indices || from == to) return
+        // mpv puts the entry where `to` was, counting before the move: one further along when moving down.
+        mpv?.command(arrayOf("playlist-move", "$from", "${if (to > from) to + 1 else to}"))
+        val list = queue.toMutableList()
+        list.add(to, list.removeAt(from))
+        val playing = queue[index]
+        index = when {
+            index == from -> to
+            from < index && to >= index -> index - 1
+            from > index && to <= index -> index + 1
+            else -> index
+        }
+        queue = list
+        tracks.value = list
+        current.value = index
+        invalidateState()
+        if (queue[index] !== playing) AppLog.error("Music: lost track of what's playing after a move")
+    }
     fun seekTo(seconds: Double) { mpv?.command(arrayOf("seek", "%.2f".format(java.util.Locale.US, seconds), "absolute")) }
 
     private fun loadLyrics() {

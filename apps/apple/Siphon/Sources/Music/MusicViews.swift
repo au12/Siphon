@@ -538,9 +538,10 @@ struct QueueView: View {
     @Environment(\.theme) private var theme
     var body: some View {
         let player = MusicPlayer.shared
-        ScrollView {
-            LazyVStack(spacing: 0) {
-                ForEach(Array(player.queue.enumerated()), id: \.offset) { i, t in
+        List {
+            Text("Drag to reorder").font(.caption).foregroundStyle(theme.text3).listRowBackground(Color.clear)
+                .moveDisabled(true)
+            ForEach(Array(player.queue.enumerated()), id: \.offset) { i, t in
                     Button { player.jump(to: i) } label: {
                         HStack(spacing: 10) {
                             Image(systemName: i == player.index ? "speaker.wave.2.fill" : "music.note").frame(width: 24)
@@ -552,13 +553,16 @@ struct QueueView: View {
                             Spacer()
                             if t.offline { Image(systemName: "checkmark.circle").font(.caption).foregroundStyle(theme.accent) }
                         }
-                        .padding(.vertical, 8)
+                        .padding(.vertical, 4)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                }
+                    .listRowBackground(Color.clear)
             }
+            .onMove { player.move(from: $0, to: $1) }
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
         .frame(maxHeight: .infinity)
     }
 }
