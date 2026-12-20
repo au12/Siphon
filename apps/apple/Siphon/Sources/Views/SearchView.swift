@@ -16,7 +16,8 @@ struct SearchView: View {
                 if !session.isOnline {
                     Banner(kind: .warning, icon: "wifi.slash", text: "Search needs a connection to your server.")
                 } else if query.trimmingCharacters(in: .whitespaces).isEmpty {
-                    EmptyState(icon: "magnifyingglass", title: "Search \(session.server?.name ?? "Plex")", message: "Movies, shows, episodes, collections, artists, albums and tracks.")
+                    EmptyState(icon: "magnifyingglass", title: "Search \(session.server?.name ?? "Plex")",
+                               message: Features.music ? "Movies, shows, episodes, collections, artists, albums and tracks." : "Movies, shows, episodes, collections and playlists.")
                 } else if searching && hubs.isEmpty {
                     ProgressView().frame(maxWidth: .infinity).padding(40)
                 } else if hubs.isEmpty && error == nil {
@@ -52,7 +53,7 @@ struct SearchView: View {
         }
         .screenBackground(theme)
         .navigationTitle("Search")
-        .searchable(text: $query, prompt: "Movies, shows, music")
+        .searchable(text: $query, prompt: Features.music ? "Movies, shows, music" : "Movies and shows")
         .task(id: query) { await search() }
     }
 
@@ -70,7 +71,7 @@ struct SearchView: View {
             // Only the kinds Siphon can open; people, genres and photos are left out.
             hubs = found.compactMap { hub in
                 var h = hub
-                h.metadata = hub.metadata.filter { SearchView.openable.contains($0.type) }
+                h.metadata = hub.metadata.filter { SearchView.openable.contains($0.type) && (Features.music || $0.playlistType != "audio") }
                 return h.metadata.isEmpty ? nil : h
             }
             error = nil
@@ -80,7 +81,10 @@ struct SearchView: View {
         }
     }
 
-    static let openable: Set<String> = ["movie", "show", "season", "episode", "collection", "playlist", "artist", "album", "track"]
+    static var openable: Set<String> {
+        Features.music ? ["movie", "show", "season", "episode", "collection", "playlist", "artist", "album", "track"]
+            : ["movie", "show", "season", "episode", "collection", "playlist"]
+    }
 
     private func play(_ tracks: [PlexMetadata], from i: Int) {
         guard let server = session.server else { return }

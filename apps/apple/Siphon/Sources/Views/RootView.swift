@@ -116,13 +116,13 @@ struct PhoneTabs: View {
     var body: some View {
         TabView(selection: $tab) {
             NavigationStack { HomeView().withBrowseDestinations() }
-                .safeAreaInset(edge: .bottom) { NowPlayingBar() }
+                .safeAreaInset(edge: .bottom) { if Features.music { NowPlayingBar() } }
                 .tabItem { Label("Browse", systemImage: "rectangle.stack") }.tag(0)
             NavigationStack { SearchView().withBrowseDestinations() }
-                .safeAreaInset(edge: .bottom) { NowPlayingBar() }
+                .safeAreaInset(edge: .bottom) { if Features.music { NowPlayingBar() } }
                 .tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(3)
             NavigationStack { DownloadsView().withBrowseDestinations() }
-                .safeAreaInset(edge: .bottom) { NowPlayingBar() }
+                .safeAreaInset(edge: .bottom) { if Features.music { NowPlayingBar() } }
                 .tabItem { Label("Downloads", systemImage: "arrow.down.circle") }.tag(1)
                 .badge(downloads.records.filter { $0.state.isActive }.count)
             NavigationStack { SettingsView() }
@@ -179,7 +179,7 @@ struct SplitNav: View {
                 .withBrowseDestinations()
             }
             .id(selection)
-            .safeAreaInset(edge: .bottom) { NowPlayingBar().frame(maxWidth: 640) }
+            .safeAreaInset(edge: .bottom) { if Features.music { NowPlayingBar().frame(maxWidth: 640) } }
         }
     }
 }

@@ -209,7 +209,7 @@ final class Session {
         if let c = await client(for: server.id, fresh: true) {
             client = c
             link = .online
-            sections = ((try? await c.sections()) ?? []).filter { $0.type == "movie" || $0.type == "show" || $0.type == "artist" }
+            sections = ((try? await c.sections()) ?? []).filter { $0.type == "movie" || $0.type == "show" || (Features.music && $0.type == "artist") }
             do {
                 info = try await c.info()
                 hevcEncoding = server.owned ? await c.hevcEncoding() : nil

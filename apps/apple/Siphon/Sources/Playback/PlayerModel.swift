@@ -223,7 +223,7 @@ final class PlayerModel {
     /// Moves subtitles earlier (negative) or later (positive), on either player.
     func setSubtitleDelay(_ ms: Int) {
         subtitleDelayMs = max(-60_000, min(60_000, ms))
-        mpv?.set("sub-delay", String(format: "%.3f", Double(subtitleDelayMs) / 1000))
+        mpv?.set("sub-delay", String(format: "%.3f", Double(subtitleDelayMs) / 1000 - timeBase))
     }
 
     /// The overlay text at the playhead, or "".
@@ -309,6 +309,8 @@ final class PlayerModel {
         default: break
         }
         if startAt > 0 { opts.append(("start", String(format: "%.1f", startAt))) }
+        // A conversion starts at the resume point, but subtitle files are timed from the start of the title.
+        if timeBase > 0 { opts.append(("sub-delay", String(format: "%.3f", -timeBase))) }
         guard let h = MPVHandle(options: opts, wid: host.metalLayer) else {
             error = "The player couldn't start."
             return
@@ -408,7 +410,7 @@ final class PlayerModel {
         }
         let resume = startAt
         // A forced or default sidecar file shows from the start, as mpv would choose it.
-        let defaultSub = item.source.subtitles.first(where: \.isDefault)?.id
+        let defaultSub = self.item.source.subtitles.first(where: { $0.isDefault })?.id
         if let first = subtitleFiles.first(where: { $0.0.forced || $0.0.streamId == defaultSub || preferSubtitles }) { loadOverlay(first.0.streamId) }
         Task {
             if resume > 0 { _ = await player.seek(to: CMTime(seconds: resume, preferredTimescale: 600)) }
