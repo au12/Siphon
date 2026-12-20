@@ -27,6 +27,13 @@ Read this before changing anything. `docs/development.md` has the build commands
 - **"Original" means a file that plays.** If the original can't play properly on this device, the plan converts (or remuxes) at similar quality. Shown to the user as one sentence (`Format.explanation`).
 - **Verification before "Ready".** A download is ready only after its size matches, its container signature is right, and a test decode at 0 %, 50 % and 95 % succeeds on the engine that will play it. A failed check re-downloads the bad range or offers a conversion; it never shows Ready.
 - **Two players, chosen per file.** mpv (MPVKit on Apple, libmpv on Android) plays anything; the native player (AVPlayer, ExoPlayer) is used when it can play the file with hardware decoding and the chosen subtitles, because it brings picture-in-picture, AirPlay and lower battery use. Settings can force either.
+- **Checks never call a good file broken.** Checks run one at a time. A failed check in the native player runs again after 3 s, then in mpv; if mpv passes, the download is Ready with engine mpv. An mpv check that only timed out or stalled runs once more. Size, signature, missing-track and truncation failures fail straight away (one re-download follows).
+- **Sidecar subtitle files on the native player are drawn by Siphon** (AVPlayer can't load them; on ExoPlayer it keeps styling and timing the same as mpv), sized from the picture's height, not the screen's.
+- **Artwork and subtitle files** are saved piece by piece as they arrive, a subtitle file is tried three times, and `repairExtras` fetches what's still missing at launch.
+- **Keep-downloaded rules** never remove a ready unwatched download, a download the person added, or what's playing.
+- **Android 14+ downloads run as user-initiated data transfer jobs** (no daily time cap; the system waits for Wi-Fi or a charger). Older versions use the dataSync foreground service.
+- **Android's libmpv stays the GPL-3.0 build** (`dev.jdtech.mpv:libmpv`, built from mpv-android's scripts with `--enable-gpl --enable-version3`); Adam decided against an LGPL rebuild (2026-12-19). Siphon's own code stays MIT. mpv-android itself isn't an option: its `MPVLib` is a single global object, and Siphon runs several mpv instances at once (player, checker, music).
+- **mpv on Android** gets a fonts config folder (fonts.conf plus `subfont.ttf`), and starts with `vo=null`, loading the file once the surface exists (or after 3 s), because mpv gives up on the picture for the whole file if the surface isn't there.
 - **Sign-in** uses Plex's PIN flow and the long-lived account token, kept in the Keychain / EncryptedSharedPreferences. Plex's newer JWT device tokens are on the roadmap; they expire every 7 days and would break watch-state sync on long trips.
 - **Network.** Plain http only to home-network and tailnet addresses (`NetworkPolicy.isPrivate`); everything else is https. System certificate authorities only.
 - **Bundle ID** `com.au12.siphon` on every platform; iOS and Mac are one universal purchase. Minimum iOS/iPadOS 18, macOS 15, Android 10 (API 29).
@@ -50,6 +57,7 @@ Read this before changing anything. `docs/development.md` has the build commands
 - Nothing personal in fixtures or screenshots: the mock server's titles are made up.
 - iOS-only SwiftUI modifiers go in a `View` extension with `#if os(iOS)` inside (see `inlineTitle()`); a generic closure is still type-checked on macOS and breaks the Mac build.
 - Android libmpv stays on 1.0.0 until the build moves to compile SDK 37 (1.1.0 requires it). 1.0.0's observer has no end-file reason: with `keep-open`, an END_FILE event means an error.
+- Don't call `MediaCodec.flush()` before the codec's first output: it drops the codec-specific data given to `configure()` and the decoder then produces nothing (this made good files fail the Android check at random).
 
 ## Releases
 

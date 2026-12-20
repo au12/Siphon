@@ -1,5 +1,35 @@
 # Changelog
 
+## v0.2.0 — 2026-12-19
+
+Siphon now keeps your shows downloaded by itself, within limits you set, and you can make it look and read the way you like.
+
+### Added
+- **Keep downloaded.** On a show's page, keep the next 1, 2, 3, 5 or 10 unwatched episodes (or all of them) on the device in the quality you choose. Siphon adds the next ones as you watch and removes watched ones right away, a day later, or never. It never removes an unwatched finished episode, a download you made yourself, or what's playing.
+- **Storage limit.** Cap what Siphon's downloads may take, keep space free for everything else, and optionally remove watched kept episodes (oldest first) to make room. The quality sheet says before you start whether a download fits.
+- **Wi-Fi only and charging only.** Downloads wait for Wi-Fi (the default) or a charger, say why they're waiting, and have **Download now** to skip the wait for one download.
+- **Notifications** when a download is ready or needs attention, a **Live Activity** on the iPhone Lock Screen and Dynamic Island, a download count on the Mac's Dock icon, and Android 16's progress notification.
+- **Your own theme.** Pick four colours and Siphon works out the rest, warning when text would be hard to read. Share it as a link or QR code that adds it to Siphon on another device.
+- **Subtitle style**: size, font, colour, bold, outline, shadow or background box, and position, on both players, with a live preview.
+- **Subtitle timing**: move subtitles earlier or later in 0.1 and 0.5 second steps while watching.
+- **Poster size** (small, medium, large) and a switch to hide Continue Watching on Home.
+- **Faster playback** up to 4× on mpv.
+
+### Changed
+- **Android 14 and newer download as a user-initiated transfer job** instead of a foreground service, so there's no daily time limit and the system waits for Wi-Fi or a charger itself.
+
+### Fixed
+- **Skip intro and Skip credits now work offline for every episode**, including ones downloaded from a season list, which were missing Plex's markers.
+- **Subtitle files saved next to a download now show on the built-in player** on iPhone, iPad and Mac. AVPlayer can't load them, so Siphon draws them itself.
+- **Subtitles on Android's mpv player now have fonts to draw with**, so text subtitles that came out blank show.
+- Android no longer adds a new app-lifecycle watcher every time the main screen is recreated.
+- **A good file is no longer called broken because the device was busy.** Checks run one at a time; a check that fails in the built-in player runs again, then in mpv, and a file only mpv can play is marked Ready to play in mpv. The Android check also no longer resets the decoder before its first frame, which made some good files fail it. Before, a stalled decoder could make Siphon download a good file again, or mark it as won't play.
+- **Overlay subtitles fit the picture when the phone is upright**, instead of being sized for the whole screen.
+- **The picture shows in mpv on Android.** mpv started before the video surface existed, gave up on the picture for the whole file and played sound and subtitles over black; it now waits for the surface.
+- **Subtitle files and artwork are retried and repaired.** They were fetched once and a failure was ignored, so a download could be Ready without its subtitle file; each piece is now saved as it arrives, retried, and fetched again later if still missing.
+- **Next episode on Android shows its picture.** The player screen kept the first episode's surface and controls, so the next episode played over black and taps went to the old player.
+- A download that a keep-downloaded rule removed while its subtitle file was still being fetched no longer logs an error and a retry.
+
 ## v0.1.0 — 2026-12-19
 
 The first version of Siphon: download movies and shows from your Plex server to iPhone, iPad, Mac and Android, checked to play before they're called ready.
