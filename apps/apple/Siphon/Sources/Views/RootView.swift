@@ -39,6 +39,19 @@ struct RootView: View {
             app.playing = app.downloads.ready.first { which == "any" || $0.engine == which }
         }
         .task {
+            // End-to-end runs: play (and download) the first album of the mock music library.
+            guard Demo.server != nil, UserDefaults.standard.bool(forKey: "demoMusic") else { return }
+            guard await app.waitForConnection(), let client = app.session.client, let server = app.session.server,
+                  let album = try? await client.music(section: "3", type: 9, start: 0, size: 5).items.first,
+                  let tracks = try? await client.children(album.ratingKey), !tracks.isEmpty else {
+                Log.error("Demo: no music to play")
+                return
+            }
+            let added = await MusicDownloads.add(tracks)
+            Log.info("Demo: playing \(album.title) (\(added) tracks queued for download)")
+            MusicPlayer.shared.play(tracks.compactMap { MusicTrack.make($0, serverId: server.id, client: client) }, from: 0)
+        }
+        .task {
             // End-to-end runs: stream a mock movie, at a quality that makes the server convert it ("4m") or as it is.
             guard Demo.server != nil, let title = UserDefaults.standard.string(forKey: "demoStream") else { return }
             guard await app.waitForConnection(), let client = app.session.client, let server = app.session.server,

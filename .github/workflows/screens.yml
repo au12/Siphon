@@ -96,6 +96,9 @@ jobs:
             xcrun simctl io "$dev" screenshot "$out/$prefix-stream-converted.png"
             shoot "$dev" search -screen search -demoSearch light; sleep 12
             xcrun simctl io "$dev" screenshot "$out/$prefix-search.png"
+            # Music: play the first mock album (and download it); the now-playing bar shows on Home.
+            shoot "$dev" music -demoMusic YES; sleep 25
+            xcrun simctl io "$dev" screenshot "$out/$prefix-music.png"
             data=$(xcrun simctl get_app_container "$dev" com.au12.siphon data)
             cp "$data/Library/Application Support/Logs/siphon-log.txt" "$out/$kind-log.txt" 2>/dev/null || echo "no log" > "$out/$kind-log.txt"
             ls -laR "$data/Library/Application Support/Siphon/Downloads" > "$out/$kind-downloads.txt" 2>&1 || true
@@ -196,6 +199,7 @@ jobs:
           launch home --es demoStream Northbound; sleep 18; shot stream
           launch home --es demoStream Northbound --es demoStreamQuality 1m; sleep 22; shot stream-converted
           launch search --es demoSearch light; sleep 14; shot search
+          launch home --ez demoMusic true; sleep 30; shot music
           "$adb" logcat -d -s Siphon:V AndroidRuntime:E > "$out/android-log.txt" || true
           "$adb" shell "ls -laR /sdcard/Android/data/com.au12.siphon/files/Downloads" > "$out/android-downloads.txt" 2>&1 || true
           cp "$RUNNER_TEMP/mock.log" "$out/android-mock.log"

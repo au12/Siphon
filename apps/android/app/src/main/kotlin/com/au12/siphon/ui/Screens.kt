@@ -268,7 +268,11 @@ fun HomeScreen(nav: Nav) {
 fun route(m: PlexMetadata): Screen = when (m.type) {
     "show" -> Screen.Show(m)
     "collection" -> Screen.Collection(m)
-    "playlist" -> Screen.Playlist(m)
+    "playlist" -> if (m.playlistType == "audio") Screen.TrackList(m) else Screen.Playlist(m)
+    "artist" -> Screen.Artist(m)
+    "album" -> Screen.TrackList(m)
+    "track" -> Screen.TrackList(PlexMetadata(ratingKey = m.parentRatingKey ?: m.ratingKey, type = "album", title = m.parentTitle ?: m.title,
+        parentTitle = m.grandparentTitle, thumb = m.parentThumb ?: m.thumb))
     "season" -> Screen.Show(m, m.ratingKey)
     else -> Screen.Detail(m)
 }
@@ -292,6 +296,11 @@ fun OfflineCard(r: DownloadRecord) {
 
 @Composable
 fun LibraryScreen(nav: Nav, section: PlexDirectory) {
+    if (section.type == "artist") MusicLibraryScreen(nav, section) else VideoLibraryScreen(nav, section)
+}
+
+@Composable
+fun VideoLibraryScreen(nav: Nav, section: PlexDirectory) {
     val t = LocalSiphon.current
     val state by SiphonApp.instance.session.state.collectAsState()
     var items by remember { mutableStateOf<List<PlexMetadata>>(emptyList()) }
@@ -702,7 +711,8 @@ fun DownloadsScreen(nav: Nav) {
     val inProgress = records.filter { it.state in setOf(DownloadState.DOWNLOADING, DownloadState.CONVERTING, DownloadState.WAITING_FOR_SERVER, DownloadState.VERIFYING) }
     val queue = records.filter { it.state == DownloadState.QUEUED || it.state == DownloadState.PAUSED }.sortedBy { it.order }
     val failed = records.filter { it.state == DownloadState.FAILED }
-    val ready = records.filter { it.state == DownloadState.READY }
+    val ready = records.filter { it.state == DownloadState.READY && !it.isTrack }
+    val albums = offlineAlbums(records)
     Column(Modifier.fillMaxSize()) {
         TopBar("Downloads")
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -744,6 +754,10 @@ fun DownloadsScreen(nav: Nav) {
                 item(key = "queue") { ReorderableQueue(queue) { nav.push(Screen.DownloadDetail(it.id)) } }
             }
             if (ready.isNotEmpty()) { header("Ready to watch · ${ready.size}"); items(ready, key = { it.id }) { DownloadRow(it, 0) { nav.push(Screen.DownloadDetail(it.id)) } } }
+            if (albums.isNotEmpty()) {
+                header("Music · ${albums.size} ${if (albums.size == 1) "album" else "albums"}")
+                items(albums, key = { "album-${it.key}" }) { a -> OfflineAlbumRow(a) { scope.launch { a.tracks.forEach { engine.remove(it.id) } } } }
+            }
         }
     }
     keepRule?.let { rule -> KeepSheet(rule.ratingKey, rule.title, rule.thumb, rule.serverId) { keepRule = null } }

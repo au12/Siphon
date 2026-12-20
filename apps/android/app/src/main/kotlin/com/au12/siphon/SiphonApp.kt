@@ -158,6 +158,8 @@ object Demo {
     @Volatile var search: String? = null
     @Volatile var stream: String? = null
     @Volatile var streamQuality: String? = null
+    /** End-to-end runs: play and download the first album of the mock music library. */
+    @Volatile var music = false
 
     fun load(prefs: Prefs) { if (BuildConfig.DEBUG) server = prefs.string("demoServer") }
 
@@ -174,6 +176,7 @@ object Demo {
         search = intent.getStringExtra("demoSearch")
         stream = intent.getStringExtra("demoStream")
         streamQuality = intent.getStringExtra("demoStreamQuality")
+        music = intent.getBooleanExtra("demoMusic", false)
         return server != null
     }
 

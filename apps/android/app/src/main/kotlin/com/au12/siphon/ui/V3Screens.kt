@@ -72,7 +72,7 @@ import java.io.File
 
 /** Parts that are built but not switched on yet. Music arrives with the music player. */
 object Features {
-    const val music = false
+    const val music = true
 }
 
 /** The kinds of search results Siphon can open. */

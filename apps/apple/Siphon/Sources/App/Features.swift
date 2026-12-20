@@ -1,5 +1,5 @@
-/// Parts that are built but not switched on yet. Music (artists, albums, the music player, album downloads)
-/// arrives in 0.4.0; until then music libraries, music search results and audio playlists stay hidden.
+/// Parts that can be held back on Apple platforms. Music (artists, albums, the music player, album downloads)
+/// is on from 0.4.0; switched off, music libraries, music search results and audio playlists are hidden.
 enum Features {
-    static let music = false
+    static let music = true
 }

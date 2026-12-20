@@ -86,6 +86,18 @@ class MainActivity : ComponentActivity() {
                 app.session.ensureDemoSignIn()
                 if (com.au12.siphon.Demo.queue) com.au12.siphon.Demo.queueSamples(app)
                 if (com.au12.siphon.Demo.rule) com.au12.siphon.Demo.keepShow(app)
+                if (com.au12.siphon.Demo.music && app.waitForConnection()) {
+                    val st = app.session.state.value
+                    val c = st.client
+                    val album = runCatching { c?.music("3", 9, 0, 5)?.first?.firstOrNull() }.getOrNull()
+                    val tracks = album?.let { a -> runCatching { c?.children(a.ratingKey) }.getOrNull() } ?: emptyList()
+                    if (tracks.isEmpty() || st.server == null) com.au12.siphon.AppLog.error("Demo: no music to play")
+                    else {
+                        val added = com.au12.siphon.music.MusicDownloads.add(tracks)
+                        com.au12.siphon.AppLog.info("Demo: playing ${album?.title} ($added tracks queued for download)")
+                        com.au12.siphon.music.Music.play(tracks.mapNotNull { com.au12.siphon.music.MusicTrack.make(it, st.server!!.id, c) })
+                    }
+                }
                 com.au12.siphon.Demo.stream?.let { title ->
                     if (app.waitForConnection()) {
                         val st = app.session.state.value
@@ -141,6 +153,8 @@ sealed class Screen {
     object Search : Screen()
     data class Collection(val item: PlexMetadata) : Screen()
     data class Playlist(val item: PlexMetadata) : Screen()
+    data class Artist(val item: PlexMetadata) : Screen()
+    data class TrackList(val item: PlexMetadata) : Screen()
     data class Library(val section: PlexDirectory) : Screen()
     data class Show(val show: PlexMetadata, val season: String? = null) : Screen()
     data class Detail(val item: PlexMetadata) : Screen()
@@ -221,6 +235,8 @@ fun MainScreen() {
                     Screen.Search -> SearchScreen(nav)
                     is Screen.Collection -> CollectionScreen(nav, screen.item)
                     is Screen.Playlist -> PlaylistScreen(nav, screen.item)
+                    is Screen.Artist -> ArtistScreen(nav, screen.item)
+                    is Screen.TrackList -> TrackListScreen(nav, screen.item)
                     is Screen.Library -> LibraryScreen(nav, screen.section)
                     is Screen.Show -> ShowScreen(nav, screen.show, screen.season)
                     is Screen.Detail -> DetailScreen(nav, screen.item)
@@ -247,11 +263,12 @@ fun MainScreen() {
                         colors = NavigationRailItemDefaults.colors(selectedIconColor = t.onAccent, indicatorColor = t.accent, unselectedIconColor = t.text2, unselectedTextColor = t.text2, selectedTextColor = t.text))
                 }
             }
-            Box(Modifier.weight(1f)) { content() }
+            Column(Modifier.weight(1f)) { Box(Modifier.weight(1f)) { content() }; NowPlayingBar() }
         }
     } else {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f)) { content() }
+            NowPlayingBar()
             NavigationBar(containerColor = t.surface) {
                 for ((label, icon, i) in items) {
                     NavigationBarItem(selected = nav.tab == i, onClick = { nav.select(i) }, icon = { Icon(icon, label) },
