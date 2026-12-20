@@ -4,9 +4,17 @@ Siphon does one job above all: take movies and shows from your Plex server, put 
 
 ## Browsing
 
-- Sign in with Plex in the browser (or with a code at plex.tv/link). Every server on your account is listed, and Siphon picks the fastest connection: on your home network first, then remote, then Plex's relay.
+- **Sign in right in the app** with your Plex email or username and password, and the 6-digit code if your account uses two-step verification. Password managers fill it in. No browser window. If you made your Plex account with Google, Apple or Facebook (so it has no Plex password), **Sign in with a code instead** shows a code for plex.tv/link on any device, with Copy and (on Apple) a QR code; Siphon carries on by itself once you approve, and a code that runs out is replaced with a fresh one. Your password goes only to Plex, and Siphon keeps just Plex's sign-in token in the Keychain (Apple) or encrypted storage (Android).
+- Every server on your account is listed, and Siphon picks the fastest connection: on your home network first, then remote, then Plex's relay.
 - Home shows your server's own rows (Continue Watching, Recently Added and the rest) plus **Keep watching offline** for downloads you've started. Continue Watching can be hidden in Settings.
-- Libraries as poster grids, sorted by title, recently added, year or rating, with an unwatched filter. Small, medium or large posters.
+- Libraries as poster grids, sorted by title, recently added, release date, year, rating or recently watched, with an unwatched filter. Small, medium or large posters.
+- **Search inside each library**: the search field at the top of a library narrows its own grid as you type.
+- **Each library remembers** its view (Recommended, Library or Collections), sort and unwatched filter, across launches.
+- **Back keeps your place.** Open a show from a long list and go back, and the list is where you left it. Leaving for another section and coming back starts at the top.
+- **Press and hold** a poster, an episode or a download for its menu: play or resume, stream, play next, add to queue, shuffle (seasons and shows), download, mark watched or unwatched, and **Go to season** or **Go to show**.
+- **From an episode to its show.** An episode's page shows "Show › Season" at the top; each opens that page. Downloads have the same, plus Open in library.
+- A show's page has one button for what you're most likely to want: **Resume** the episode in progress or **Play next** unwatched one. Every episode row has its own play button and a progress bar.
+- **Opens instantly.** Library pages, shows, episodes, details and artwork are saved on the device as they load, so the next visit shows them straight away (and offline) while Siphon checks the server for changes. Up to 150 MB of library data and 600 MB of artwork on Apple; Android's artwork cache is managed by the system.
 - Shows by season, with **Download season**, **Next 3 unwatched** and **Keep downloaded**.
 - Every poster carries a small badge for its download: progress, converting, ready or failed.
 - **Search** across the server as you type: movies, shows, episodes, collections, playlists, artists, albums and tracks.

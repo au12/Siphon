@@ -20,6 +20,8 @@ The official Plex app's downloads are slow to convert, fail often, and sometimes
 - **Keep downloaded**: the next few episodes of a show stay on the device as you watch, within a storage limit you set, on Wi-Fi or while charging if you like.
 - **Watched offline, synced later**: progress and watched marks go back to Plex when you're online.
 - **Free themes**, including your own made from four colours and shared by link; subtitle styles and timing; skip intro and credits, next episode.
+- **Quick to get around**: press and hold for a menu on any poster or episode, a link from every episode to its season and show, search inside each library, and pages that open instantly from what's saved on the device and keep your place when you go back.
+- **Native sign-in**: your Plex email and password (with two-step codes) right in the app, or a code at plex.tv/link for Google, Apple and Facebook accounts. No browser pop-up.
 - **A full Plex app everywhere**: streaming with a quality for home, away and cellular, search, collections and playlists, Plex Home profiles, ratings, subtitle search, and remembered audio and subtitle choices.
 - **A play queue**: movies, episodes, whole seasons or shows, in order or shuffled; drag to reorder.
 - **Music**: gapless, with lock-screen controls, synced lyrics and album downloads.
