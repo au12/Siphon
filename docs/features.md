@@ -52,6 +52,8 @@ Every finished download is checked before it's called ready: the size matches ex
 
 - mpv plays everything; the built-in player (AVPlayer, ExoPlayer) is used when it can play the file in hardware, for picture in picture, AirPlay and battery life. Settings can force either.
 - Resume where you left off; playback speed from 0.5× to 2× (to 4× on mpv); ±10 second skips; double-tap the sides to skip on phones.
+- **Picture: Fit, Fill or Stretch**, from the button beside the speed or by pinching on iPhone, iPad and Mac (pinch out to fill, in to fit). Fit shows the whole picture with black bars, Fill fills the screen by trimming the edges, Stretch fills it by changing the picture's shape. Siphon remembers your choice; the default is in Settings › Playback › Picture.
+- The picture stays fitted to the screen when you turn an iPad or phone, or resize the window on a Mac, while it plays.
 - Audio and subtitle choices, including subtitle files saved next to the download. Siphon **remembers the languages you pick** for each show and movie.
 - **Find subtitles…** while watching: Plex's subtitle search, saved on the server and next to the download.
 - **Open in another app**: hand a downloaded file to VLC, Infuse or the Files app on iPhone and iPad, to any player or Finder on the Mac, or to any video app on Android.
