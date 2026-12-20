@@ -151,6 +151,10 @@ jobs:
           grep -qE "Upload succeeded|EXPORT SUCCEEDED" export.log
           if [ "$DESTINATION" = export ]; then
             grep -iE "app ?group|application-groups|provisioning profile" archive.log export.log | sort -u | head -20 || true
+            xcodebuild -project Siphon.xcodeproj -target Siphon -showBuildSettings 2>/dev/null | grep -E "CODE_SIGN_ENTITLEMENTS" || true
+            for b in "$RUNNER_TEMP/Siphon.xcarchive/Products/Applications/Siphon.app" "$RUNNER_TEMP/Siphon.xcarchive/Products/Applications/Siphon.app/PlugIns/SiphonWidgets.appex"; do
+              echo "== archive: $(basename "$b")"; codesign -d --entitlements - --xml "$b" 2>/dev/null | plutil -p - 2>&1 | head -20
+            done
             cd "$RUNNER_TEMP" && unzip -q -o export/Siphon.ipa -d ipa
             for b in ipa/Payload/Siphon.app ipa/Payload/Siphon.app/PlugIns/SiphonWidgets.appex; do
               echo "== $b"; codesign -d --entitlements - --xml "$b" 2>/dev/null | plutil -p - 2>&1 | head -30
