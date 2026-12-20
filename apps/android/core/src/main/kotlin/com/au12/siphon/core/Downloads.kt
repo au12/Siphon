@@ -16,6 +16,12 @@ enum class DownloadState {
     @SerialName("failed") FAILED;
 
     val isActive: Boolean get() = this in setOf(QUEUED, WAITING_FOR_SERVER, CONVERTING, DOWNLOADING, VERIFYING)
+
+    /** The name used in record.json and the shared spec. */
+    val wire: String get() = when (this) {
+        QUEUED -> "queued"; WAITING_FOR_SERVER -> "waitingForServer"; CONVERTING -> "converting"; DOWNLOADING -> "downloading"
+        VERIFYING -> "verifying"; READY -> "ready"; PAUSED -> "paused"; FAILED -> "failed"
+    }
 }
 
 /** One file of a download; multi-part movies have several. */
@@ -87,7 +93,24 @@ data class DownloadRecord(
     val watchDirty: Boolean = false,
     val watchChangedAt: Long? = null,
     val lastPlayedAt: Long? = null,
+    /** The keep-downloaded rule that added this download, or null when the person added it. */
+    val ruleId: String? = null,
+    /** When this device learned it was watched (ms); keep-downloaded rules remove watched episodes from this time. */
+    val watchedAt: Long? = null,
+    /** The person chose "Download now": Wi-Fi only and charging only don't hold this one back. */
+    val downloadNow: Boolean = false,
 ) {
+    /** A change of watched state, keeping [watchedAt] in step. */
+    fun markWatched(value: Boolean, at: Long = System.currentTimeMillis()): DownloadRecord = when {
+        value && !watched -> copy(watched = true, watchedAt = at)
+        !value -> copy(watched = false, watchedAt = null)
+        else -> this
+    }
+
+    /** What the keep-downloaded planner needs to know about this download. */
+    fun ruleRecord(playing: Boolean): RuleRecord =
+        RuleRecord(id, ratingKey, ruleId, state.wire, watched, watchedAt?.let { it / 1000 }, playing)
+
     val bytesDone: Long get() = parts.sumOf { it.bytesDone }
     val bytesTotal: Long get() = if (parts.all { it.total != null }) parts.sumOf { it.total ?: 0L } else plan.bytes
     val isEpisode: Boolean get() = type == "episode"
@@ -119,6 +142,7 @@ data class DownloadRecord(
                 contentRating = item.contentRating, presetId = presetId, plan = plan, source = source, mediaIndex = mediaIndex,
                 engine = if (source.partCount > 1) "mpv" else plan.engine ?: "mpv", parts = parts, order = order,
                 viewOffsetMs = item.viewOffset ?: 0, watched = item.isWatched,
+                watchedAt = if (item.isWatched) (item.lastViewedAt?.let { it * 1000 } ?: System.currentTimeMillis()) else null,
             )
         }
     }

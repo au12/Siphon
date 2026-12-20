@@ -119,3 +119,29 @@ class LibraryTest {
         assertEquals(ThemeResult.Ok(t), ThemeMath.parse(ThemeMath.json(t)))
     }
 }
+
+class RuleStoreTest {
+    @Test
+    fun rulesRoundTripAndMissingFile() {
+        val dir = kotlin.io.path.createTempDirectory().toFile()
+        val store = RuleStore(java.io.File(dir, "rules.json"))
+        assertEquals(emptyList(), store.load())
+        val rule = KeepRule(serverId = "s1", serverName = "Home", ratingKey = "42", title = "Harbor Lights", limit = 3, presetId = "720",
+            removeWatched = RemoveWatched.DAY, note = "Storage limit reached")
+        store.save(listOf(rule))
+        assertEquals(listOf(rule), store.load())
+        dir.deleteRecursively()
+    }
+
+    @Test
+    fun watchedStateKeepsItsTime() {
+        val r = DownloadRecord(id = "a", serverId = "s", serverName = "S", ratingKey = "1", type = "episode", title = "E", presetId = "original",
+            plan = DownloadPlan(DownloadPlan.Kind.ORIGINAL, bytes = 1, exact = true, engine = "mpv", reasons = emptyList(), warning = false),
+            source = SourceMedia(container = "mkv", durationMs = 1000), mediaIndex = 0, engine = "mpv", parts = emptyList(), order = 0.0)
+        val w = r.markWatched(true, at = 5_000)
+        assertEquals(5_000L, w.watchedAt)
+        assertEquals(5L, w.ruleRecord(false).watchedAt)
+        assertEquals(5_000L, w.markWatched(true, at = 9_000).watchedAt)
+        assertEquals(null, w.markWatched(false).watchedAt)
+    }
+}

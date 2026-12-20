@@ -44,3 +44,24 @@ class LibraryStore(val root: File) {
         const val RESERVE: Long = 1_000_000_000
     }
 }
+
+/** Keep-downloaded rules, one JSON file written atomically. */
+class RuleStore(val file: File) {
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = true }
+    private val lock = Any()
+
+    fun load(): List<KeepRule> = synchronized(lock) {
+        if (!file.exists()) return emptyList()
+        runCatching { json.decodeFromString<List<KeepRule>>(file.readText()) }.getOrDefault(emptyList())
+    }
+
+    fun save(rules: List<KeepRule>) = synchronized(lock) {
+        file.parentFile?.mkdirs()
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        tmp.outputStream().use { out ->
+            out.write(json.encodeToString(rules).toByteArray())
+            out.fd.sync()
+        }
+        Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+    }
+}
