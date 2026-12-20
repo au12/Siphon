@@ -22,6 +22,26 @@
 
 Text subtitle files the server has next to the movie (SRT, ASS, WebVTT) are saved with the download. Subtitles inside the file are kept. Picture subtitles (PGS, VobSub) play in mpv.
 
+### Style
+
+Settings › Playback › Subtitles sets how they look, with a live preview: size (50 to 200 %), font (sans serif, serif or monospaced), colour, bold, the edge (outline, drop shadow, a background box with its opacity, or none) and its colour, and how far up from the bottom they sit. The same style applies on both players:
+
+- **mpv** gets the matching options (`sub-scale`, `sub-color`, `sub-border-style`, `sub-outline-size`, `sub-back-color`, `sub-margin-y` and so on).
+- **The built-in player** on Apple devices styles subtitles inside the file with the system's text style rules; subtitle files saved next to a download are drawn by Siphon itself in your style, because AVPlayer can't load them. On Android, Siphon draws every text subtitle on the built-in player.
+- **Styled subtitles** (ASS/SSA, common for anime and signs) keep their own look and only follow the size, unless you turn on *Also restyle subtitles with their own styling*.
+
+### Timing
+
+If subtitles are early or late, the subtitles menu in the player has **Earlier** and **Later** in steps of 0.1 and 0.5 seconds, and **Reset timing**. On mpv it shifts every subtitle; on the built-in player it shifts subtitle files (Siphon draws those itself). Timing is per playback and starts at zero each time.
+
+## Speed
+
+0.5× to 2× on the built-in player; mpv adds 2.5×, 3× and 4×. mpv keeps the pitch natural at every speed.
+
+## Skip intro and credits
+
+Plex's intro and credits markers are saved with every download, including episodes downloaded from a season list, so **Skip intro** and **Skip credits** work with no connection.
+
 ## Controls
 
 Tap to show or hide controls; double-tap the left or right third to skip 10 seconds (phones); drag the bar to seek. On the Mac: space plays and pauses, ← and → skip, Esc closes.

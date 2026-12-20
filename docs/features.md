@@ -5,9 +5,9 @@ Siphon does one job: take movies and shows from your Plex server, put them on yo
 ## Browsing
 
 - Sign in with Plex in the browser (or with a code at plex.tv/link). Every server on your account is listed, and Siphon picks the fastest connection: on your home network first, then remote, then Plex's relay.
-- Home shows your server's own rows (Continue Watching, Recently Added and the rest) plus **Keep watching offline** for downloads you've started.
-- Libraries as poster grids, sorted by title, recently added, year or rating, with an unwatched filter.
-- Shows by season, with **Download season** and **Next 3 unwatched**.
+- Home shows your server's own rows (Continue Watching, Recently Added and the rest) plus **Keep watching offline** for downloads you've started. Continue Watching can be hidden in Settings.
+- Libraries as poster grids, sorted by title, recently added, year or rating, with an unwatched filter. Small, medium or large posters.
+- Shows by season, with **Download season**, **Next 3 unwatched** and **Keep downloaded**.
 - Every poster carries a small badge for its download: progress, converting, ready or failed.
 
 ## Downloading
@@ -16,12 +16,14 @@ Siphon does one job: take movies and shows from your Plex server, put them on yo
 - Recommended choice marked; your default quality remembered in Settings.
 - "Original" never gives you a file this device can't play: Siphon converts or repackages instead, and says so in one sentence.
 - Multiple versions of a title (say a 4K and a 1080p file): pick which one to download.
-- Free space checked before you start, with a reserve so the device keeps working.
+- **Keep downloaded**: the next few unwatched episodes of a show stay on the device; watched ones are removed when you say (see [downloads.md](downloads.md#keep-downloaded)).
+- A **storage limit** for Siphon, a free-space reserve for the device, and optional removal of watched kept episodes to make room. The quality sheet says before you start whether it fits.
 - Up to four downloads at once; the rest wait in line. **Drag to reorder** the line.
 - Pause, resume, retry, remove, from the list or each download's page.
 - Conversions use Plex's Downloads queue on your server's hardware; the server's progress shows live.
-- Background downloading on iPhone and iPad (the system's background transfer service), a foreground service with a progress notification on Android.
-- Downloads over mobile data are off by default.
+- Background downloading on iPhone and iPad (the system's background transfer service); on Android 14+ a user-initiated transfer job with no daily time limit (a foreground service before that).
+- **Wi-Fi only** (the default) and **charging only**, with **Download now** to skip them for one download.
+- A notification when downloads are ready or need attention; a Live Activity on the iPhone Lock Screen and Dynamic Island; a count on the Mac's Dock icon; Android 16's progress notification.
 
 ## The check before "Ready"
 
@@ -32,9 +34,10 @@ Every finished download is checked before it's called ready: the size matches ex
 ## Playback
 
 - mpv plays everything; the built-in player (AVPlayer, ExoPlayer) is used when it can play the file in hardware, for picture in picture, AirPlay and battery life. Settings can force either.
-- Resume where you left off; playback speed from 0.5× to 2×; ±10 second skips; double-tap the sides to skip on phones.
-- Audio and subtitle choices, including subtitle files saved next to the download. Subtitle size in Settings.
-- **Skip intro** and **Skip credits** from Plex's markers; **Next episode** with a five-second countdown when the next one is downloaded.
+- Resume where you left off; playback speed from 0.5× to 2× (to 4× on mpv); ±10 second skips; double-tap the sides to skip on phones.
+- Audio and subtitle choices, including subtitle files saved next to the download.
+- **Subtitle style** (size, font, colour, outline, shadow or box, position) on both players, and **subtitle timing** in 0.1 s steps while watching. See [playback.md](playback.md#subtitles).
+- **Skip intro** and **Skip credits** from Plex's markers, offline too; **Next episode** with a five-second countdown when the next one is downloaded.
 - Picture in picture; lock-screen and Control Center controls on Apple devices.
 - Keyboard on the Mac: space, ← and →, Esc.
 
@@ -45,8 +48,9 @@ Progress and watched marks are saved on the device as you watch and sent back to
 ## Look and feel
 
 - Five free themes (Forest, Ink, Harbor, Midnight, Paper) and your own accent colour. Nothing is locked behind a purchase, because there are no purchases.
+- **Make your own theme** from four colours; Siphon works out the other shades and warns when text would be hard to read. **Share it** as a link or a QR code that adds it to Siphon on another device. See [themes.md](themes.md).
 - Phone and tablet layouts on both platforms; a sidebar on iPad, Mac and Android tablets.
-- Small animations that mean something: liquid brass for downloading, moving stripes while the server converts, a sweep while checking, a pop when a download is ready.
+- Small animations that mean something: liquid brass for downloading, moving stripes while the server converts, a sweep while checking, a pop when a download is ready, and a drop that fills as a kept show's episodes arrive.
 
 ## Help
 

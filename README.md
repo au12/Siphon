@@ -17,8 +17,9 @@ The official Plex app's downloads are slow to convert, fail often, and sometimes
 - **Downloads survive anything.** Chunks are written and synced one at a time, so a dropped connection, a locked phone or a restart picks up where it stopped. iPhone and iPad keep downloading in the background.
 - **Checked before it's "Ready".** Size, file signature, and a test decode at 2 %, 50 % and 95 % on the player that will play it. Preflight re-checks everything before a trip.
 - **Two players, picked per file**: the built-in one (picture in picture, AirPlay, better battery) when it can play the file in hardware, mpv for everything else.
+- **Keep downloaded**: the next few episodes of a show stay on the device as you watch, within a storage limit you set, on Wi-Fi or while charging if you like.
 - **Watched offline, synced later**: progress and watched marks go back to Plex when you're online.
-- **Free themes**, your own accent colour, skip intro and credits, next episode, audio and subtitle choices.
+- **Free themes**, including your own made from four colours and shared by link; subtitle styles and timing; skip intro and credits, next episode.
 
 More in [docs/features.md](docs/features.md).
 
@@ -51,8 +52,9 @@ More, including what each platform does in the background: [docs/install.md](doc
 |---|---|
 | [Features](docs/features.md) | Everything Siphon does |
 | [Qualities and sizes](docs/quality-and-sizes.md) | The presets, how sizes are estimated, what "Original" decides |
-| [Downloads](docs/downloads.md) | How downloads stay reliable, the check before Ready, storage |
-| [Playback](docs/playback.md) | mpv and the built-in players, formats, HDR and Dolby Vision |
+| [Downloads](docs/downloads.md) | How downloads stay reliable, the check before Ready, keep downloaded, Wi-Fi and storage limits |
+| [Playback](docs/playback.md) | mpv and the built-in players, formats, HDR and Dolby Vision, subtitle style and timing |
+| [Themes](docs/themes.md) | Making, sharing and the theme file |
 | [Plex Pass](docs/plex-pass.md) | What needs it, and the server settings that matter |
 | [Install](docs/install.md) | Every platform |
 | [Privacy](docs/privacy.md) | What Siphon talks to, and the debug log |
