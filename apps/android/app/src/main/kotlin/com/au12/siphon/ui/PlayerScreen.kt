@@ -99,7 +99,9 @@ fun PlayerScreen(model: PlayerModel, next: DownloadRecord?, onClose: () -> Unit,
                     })
             })
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val pictureHeight = maxHeight
+            // Sized by the picture's height in landscape; in portrait by the width, so a phone held upright doesn't
+            // get subtitles taller than the letterboxed picture.
+            val pictureHeight = minOf(maxHeight, maxWidth * 0.75f)
             val lift = pictureHeight * (0.06f + model.style.clampedLift * 0.035f)
             val overlay = model.overlayCues
             if (overlay != null) {

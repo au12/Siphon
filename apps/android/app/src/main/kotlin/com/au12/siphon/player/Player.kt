@@ -317,6 +317,7 @@ class PlayerModel(private val context: Context, val record: DownloadRecord, val 
         }
         m.init()
         m.addObserver(mpvObserver)
+        if (SiphonApp.instance.prefs.debugLog.value) m.addLogObserver(MpvLog())
         m.observeProperty("time-pos", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
         m.observeProperty("duration", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
         m.observeProperty("pause", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
@@ -487,5 +488,20 @@ object MpvFonts {
                 ?.let { runCatching { it.copyTo(fallback, overwrite = true) } }
         }
         return dir
+    }
+}
+
+/**
+ * mpv's warnings and errors, plus which decoder and video output it chose, in the debug log (when it's on). Capped,
+ * so a file full of decoding errors can't flood the log.
+ */
+private class MpvLog : MPVLib.LogObserver {
+    private var lines = 0
+    override fun logMessage(prefix: String, level: Int, text: String) {
+        // mpv levels: fatal 10, error 20, warn 30, info 40, verbose 50 and up.
+        val useful = level <= 30 || (level <= 40 && prefix in setOf("vd", "vo", "ad", "ao", "cplayer"))
+        if (!useful || lines >= 150) return
+        lines++
+        AppLog.info("mpv [$prefix] ${text.trim()}" + if (lines == 150) " (no more mpv messages for this file)" else "")
     }
 }

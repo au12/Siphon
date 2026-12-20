@@ -61,7 +61,9 @@ struct SubtitleOverlay: View {
                 VStack {
                     Spacer()
                     if !text.isEmpty {
-                        SubtitleText(text: text, style: model.subtitleStyle, height: g.size.height)
+                        // Sized by the picture's height in landscape; in portrait by the width, so a phone held
+                        // upright doesn't get subtitles taller than the letterboxed picture.
+                        SubtitleText(text: text, style: model.subtitleStyle, height: min(g.size.height, g.size.width * 0.75))
                             .padding(.horizontal, g.size.width * 0.08)
                             .padding(.bottom, g.size.height * (0.06 + Double(model.subtitleStyle.clampedLift) * 0.035))
                     }

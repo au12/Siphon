@@ -110,7 +110,8 @@ final class MPVHandle: @unchecked Sendable {
 
 /// Opens a file in a headless mpv and decodes a little at 2 %, 50 % and 95 %: the check behind "Ready".
 enum MPVProbe {
-    struct Outcome { var ok: Bool; var detail: String; var duration: Double }
+    /// `inconclusive`: the check ran out of time (a busy device) rather than finding a fault in the file.
+    struct Outcome { var ok: Bool; var detail: String; var duration: Double; var inconclusive = false }
 
     static func run(_ files: [URL], expectVideo: Bool, expectAudio: Bool) async -> Outcome {
         await withCheckedContinuation { cont in
@@ -124,10 +125,10 @@ enum MPVProbe {
         guard let h = MPVHandle(options: [("vo", "null"), ("ao", "null"), ("hwdec", "no"), ("config", "no"), ("terminal", "no"),
                                           ("load-scripts", "no"), ("sub-auto", "no"), ("keep-open", "yes"), ("pause", "yes"),
                                           ("idle", "yes"), ("cache", "no"), ("msg-level", "all=error")]) else {
-            return Outcome(ok: false, detail: "mpv couldn't start", duration: 0)
+            return Outcome(ok: false, detail: "mpv couldn't start", duration: 0, inconclusive: true)
         }
         defer { h.destroy() }
-        guard let m = h.mpv else { return Outcome(ok: false, detail: "mpv couldn't start", duration: 0) }
+        guard let m = h.mpv else { return Outcome(ok: false, detail: "mpv couldn't start", duration: 0, inconclusive: true) }
         mpv_request_log_messages(m, "error")
         let target = files.count == 1 ? files[0].path : "edl://" + files.map { "%\($0.path.utf8.count)%\($0.path)" }.joined(separator: ";")
         h.command(["loadfile", target, "replace"])
@@ -156,7 +157,9 @@ enum MPVProbe {
         }
 
         let (loaded, why) = wait(for: MPV_EVENT_FILE_LOADED, timeout: 20)
-        guard loaded else { return Outcome(ok: false, detail: "mpv couldn't open the file: \(why ?? "?")", duration: 0) }
+        guard loaded else {
+            return Outcome(ok: false, detail: "mpv couldn't open the file: \(why ?? "?")", duration: 0, inconclusive: why == "timed out")
+        }
         let duration = h.double("duration") ?? 0
         let tracks = h.tracks()
         if expectVideo && !tracks.contains(where: { $0.type == "video" }) { return Outcome(ok: false, detail: "No video track", duration: duration) }
@@ -166,7 +169,9 @@ enum MPVProbe {
         for fraction in [0.02, 0.5, 0.95] {
             h.command(["seek", String(format: "%.2f", fraction * 100), "absolute-percent"])
             let (restarted, err) = wait(for: MPV_EVENT_PLAYBACK_RESTART, timeout: 15)
-            guard restarted else { return Outcome(ok: false, detail: "Seeking to \(Int(fraction * 100)) % failed: \(err ?? "?")", duration: duration) }
+            guard restarted else {
+                return Outcome(ok: false, detail: "Seeking to \(Int(fraction * 100)) % failed: \(err ?? "?")", duration: duration, inconclusive: err == "timed out")
+            }
             let start = h.double("time-pos") ?? 0
             h.set("pause", "no")
             let deadline = Date().addingTimeInterval(8)
@@ -177,7 +182,7 @@ enum MPVProbe {
                 if h.flag("eof-reached") { advanced = true; break }
             }
             h.set("pause", "yes")
-            guard advanced else { return Outcome(ok: false, detail: "Playback stalled at \(Int(fraction * 100)) %", duration: duration) }
+            guard advanced else { return Outcome(ok: false, detail: "Playback stalled at \(Int(fraction * 100)) %", duration: duration, inconclusive: true) }
             if expectVideo, (h.int("video-params/w") ?? 0) <= 0 {
                 return Outcome(ok: false, detail: "No picture decoded at \(Int(fraction * 100)) %", duration: duration)
             }

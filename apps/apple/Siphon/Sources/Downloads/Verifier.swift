@@ -3,8 +3,21 @@ import AVFoundation
 import SiphonCore
 
 /// Decides whether a finished download really plays. Nothing is marked Ready any other way.
+///
+/// Checks run one at a time: decoders are shared and limited, and a busy device can fail a good file. A failed check
+/// in the built-in player is tried again, then in mpv, before a file is called bad; a file only mpv can play is marked
+/// to play in mpv. An mpv check that ran out of time (rather than finding a fault) is tried once more.
 enum Verifier {
+    private static let queue = CheckQueue()
+
     static func verify(_ record: DownloadRecord, root: URL) async -> VerifyResult {
+        await queue.acquire()
+        let result = await verifyNow(record, root: root)
+        await queue.release()
+        return result
+    }
+
+    private static func verifyNow(_ record: DownloadRecord, root: URL) async -> VerifyResult {
         let files = record.parts.map { root.appendingPathComponent(record.id).appendingPathComponent($0.fileName) }
         let container = record.plan.kind == .original ? record.source.container : (record.plan.container ?? record.source.container)
 
@@ -27,9 +40,28 @@ enum Verifier {
         let expectVideo = record.source.video != nil
         let expectAudio = !record.source.audio.isEmpty
         if record.engine == "native" && files.count == 1 {
-            return await native(record, file: files[0], expectVideo: expectVideo, expectAudio: expectAudio)
+            let first = await native(record, file: files[0], expectVideo: expectVideo, expectAudio: expectAudio)
+            if first.ok { return first }
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            let again = await native(record, file: files[0], expectVideo: expectVideo, expectAudio: expectAudio)
+            if again.ok { return again }
+            Log.info("\(record.displayTitle): the built-in player failed twice (\(again.detail)); checking it in mpv")
+            var probe = await mpvCheck(record, files: files, expectVideo: expectVideo, expectAudio: expectAudio)
+            guard probe.ok else { return again }
+            probe.detail += "; it will play in mpv, because the built-in player couldn't"
+            return probe
         }
-        let outcome = await MPVProbe.run(files, expectVideo: expectVideo, expectAudio: expectAudio)
+        return await mpvCheck(record, files: files, expectVideo: expectVideo, expectAudio: expectAudio)
+    }
+
+    /// The mpv check, tried a second time when the first ran out of time rather than finding a fault.
+    private static func mpvCheck(_ record: DownloadRecord, files: [URL], expectVideo: Bool, expectAudio: Bool) async -> VerifyResult {
+        var outcome = await MPVProbe.run(files, expectVideo: expectVideo, expectAudio: expectAudio)
+        if !outcome.ok && outcome.inconclusive {
+            Log.info("\(record.displayTitle): \(outcome.detail). Checking again.")
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            outcome = await MPVProbe.run(files, expectVideo: expectVideo, expectAudio: expectAudio)
+        }
         guard outcome.ok else { return fail(record, outcome.detail, engine: "mpv") }
         if let short = truncated(record, seconds: outcome.duration) { return fail(record, short, engine: "mpv") }
         return VerifyResult(ok: true, engine: "mpv", detail: outcome.detail)
@@ -69,5 +101,20 @@ enum Verifier {
 
     private static func fail(_ record: DownloadRecord, _ detail: String, engine: String? = nil) -> VerifyResult {
         VerifyResult(ok: false, engine: engine ?? record.engine, detail: detail)
+    }
+}
+
+/// One check at a time, in the order they were asked for.
+actor CheckQueue {
+    private var busy = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    func acquire() async {
+        if !busy { busy = true; return }
+        await withCheckedContinuation { waiting.append($0) }
+    }
+
+    func release() {
+        if waiting.isEmpty { busy = false } else { waiting.removeFirst().resume() }
     }
 }

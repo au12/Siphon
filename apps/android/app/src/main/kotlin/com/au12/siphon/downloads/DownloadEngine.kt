@@ -659,7 +659,8 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
                 val result = Verifier.verify(app, r, (0 until r.parts.size).map { file(r, it) })
                 if (record(id) == null) return@launch
                 if (result.ok) {
-                    val ready = update(id) { it.copy(state = DownloadState.READY, verify = result, completedAt = it.completedAt ?: System.currentTimeMillis(), error = null, serverProgress = null) }
+                    // The check may have found that only mpv plays it: the player follows the check.
+                    val ready = update(id) { it.copy(state = DownloadState.READY, verify = result, engine = result.engine, completedAt = it.completedAt ?: System.currentTimeMillis(), error = null, serverProgress = null) }
                     AppLog.info("${r.displayTitle} is ready: ${result.detail}")
                     if (ready != null) _events.tryEmit(DownloadEvent.Ready(ready))
                     cleanupServer(r)

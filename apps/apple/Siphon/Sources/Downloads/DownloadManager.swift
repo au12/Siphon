@@ -730,6 +730,7 @@ final class DownloadManager {
             if result.ok {
                 update(id) { rec in
                     rec.state = .ready; rec.verify = result; rec.completedAt = rec.completedAt ?? Date(); rec.error = nil; rec.serverProgress = nil
+                    rec.engine = result.engine  // the check may have found that only mpv plays it
                 }
                 Log.info("\(r.displayTitle) is ready: \(result.detail)")
                 if let done = record(id) { events?(.ready(done)) }

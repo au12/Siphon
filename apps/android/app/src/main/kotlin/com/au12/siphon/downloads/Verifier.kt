@@ -35,13 +35,28 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
-/** Decides whether a finished download really plays. Nothing is marked Ready any other way. */
+/**
+ * Decides whether a finished download really plays. Nothing is marked Ready any other way.
+ *
+ * Checks run one at a time: decoders are a shared, limited resource, and two at once stalled the emulator's decoder
+ * on good files. A failed check on the device's decoder is tried again, then in mpv, before a file is called bad;
+ * a file that only mpv can play is marked to play in mpv.
+ */
 object Verifier {
-    suspend fun verify(context: Context, r: DownloadRecord, files: List<File>): VerifyResult = withContext(Dispatchers.IO) {
+    private val gate = Mutex()
+
+    /** A check's result, and whether it failed for want of time (a busy device) rather than because of the file. */
+    private class Check(val result: VerifyResult, val inconclusive: Boolean = false)
+
+    suspend fun verify(context: Context, r: DownloadRecord, files: List<File>): VerifyResult = gate.withLock { verifyNow(context, r, files) }
+
+    private suspend fun verifyNow(context: Context, r: DownloadRecord, files: List<File>): VerifyResult = withContext(Dispatchers.IO) {
         val container = if (r.plan.kind == DownloadPlan.Kind.ORIGINAL) r.source.container else r.plan.container ?: r.source.container
         for ((part, f) in r.parts.zip(files)) {
             if (!f.exists()) return@withContext VerifyResult(false, r.engine, "The file is missing.")
@@ -55,7 +70,27 @@ object Verifier {
         }
         val expectVideo = r.source.video != null
         val expectAudio = r.source.audio.isNotEmpty()
-        if (r.engine == "native" && files.size == 1) native(r, files[0], expectVideo, expectAudio) else mpv(context, r, files, expectVideo, expectAudio)
+        if (r.engine == "native" && files.size == 1) {
+            val first = native(r, files[0], expectVideo, expectAudio)
+            if (first.ok) return@withContext first
+            delay(3000)
+            val again = native(r, files[0], expectVideo, expectAudio)
+            if (again.ok) return@withContext again
+            AppLog.info("${r.displayTitle}: the device's decoder failed twice (${again.detail}); checking it in mpv")
+            val probe = mpvChecked(context, r, files, expectVideo, expectAudio)
+            if (probe.ok) return@withContext probe.copy(detail = probe.detail + "; it will play in mpv, because the device's decoder couldn't")
+            return@withContext again
+        }
+        mpvChecked(context, r, files, expectVideo, expectAudio)
+    }
+
+    /** The mpv check, tried a second time when the first ran out of time rather than finding a fault. */
+    private suspend fun mpvChecked(context: Context, r: DownloadRecord, files: List<File>, expectVideo: Boolean, expectAudio: Boolean): VerifyResult {
+        val first = mpv(context, r, files, expectVideo, expectAudio)
+        if (first.result.ok || !first.inconclusive) return first.result
+        AppLog.info("${r.displayTitle}: ${first.result.detail} Checking again.")
+        delay(5000)
+        return mpv(context, r, files, expectVideo, expectAudio).result
     }
 
     private fun truncated(r: DownloadRecord, seconds: Double): String? {
@@ -142,11 +177,13 @@ object Verifier {
     }
 
     /** A headless mpv opens the file and plays a moment at 2 %, 50 % and 95 %. */
-    private suspend fun mpv(context: Context, r: DownloadRecord, files: List<File>, expectVideo: Boolean, expectAudio: Boolean): VerifyResult {
+    private suspend fun mpv(context: Context, r: DownloadRecord, files: List<File>, expectVideo: Boolean, expectAudio: Boolean): Check {
         val events = Channel<Int>(Channel.UNLIMITED)
         var loaded = false
         var endError: Int? = null
-        val mpv = runCatching { MPVLib.create(context) }.getOrNull() ?: return VerifyResult(false, "mpv", "mpv couldn't start")
+        fun bad(detail: String) = Check(VerifyResult(false, "mpv", detail))
+        fun slow(detail: String) = Check(VerifyResult(false, "mpv", detail), inconclusive = true)
+        val mpv = runCatching { MPVLib.create(context) }.getOrNull() ?: return slow("mpv couldn't start.")
         try {
             for ((k, v) in listOf("vo" to "null", "ao" to "null", "hwdec" to "no", "config" to "no", "terminal" to "no",
                 "load-scripts" to "no", "sub-auto" to "no", "keep-open" to "yes", "pause" to "yes", "idle" to "yes", "cache" to "no")) {
@@ -177,17 +214,21 @@ object Verifier {
                 }
                 @Suppress("UNREACHABLE_CODE") false
             } ?: false
-            if (!waitFor(MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED, 20_000)) return VerifyResult(false, "mpv", "mpv couldn't open the file.")
+            if (!waitFor(MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED, 20_000)) {
+                return if (endError != null) bad("mpv couldn't open the file.") else slow("mpv didn't open the file in time.")
+            }
             val duration = mpv.getPropertyDouble("duration") ?: 0.0
             val count = mpv.getPropertyInt("track-list/count") ?: 0
             val types = (0 until count).mapNotNull { mpv.getPropertyString("track-list/$it/type") }
-            if (expectVideo && "video" !in types) return VerifyResult(false, "mpv", "No video track.")
-            if (expectAudio && "audio" !in types) return VerifyResult(false, "mpv", "No audio track.")
-            if (duration <= 0) return VerifyResult(false, "mpv", "The file reports no length.")
-            truncated(r, duration)?.let { return VerifyResult(false, "mpv", it) }
+            if (expectVideo && "video" !in types) return bad("No video track.")
+            if (expectAudio && "audio" !in types) return bad("No audio track.")
+            if (duration <= 0) return bad("The file reports no length.")
+            truncated(r, duration)?.let { return bad(it) }
             for (fraction in listOf(0.02, 0.5, 0.95)) {
                 mpv.command(arrayOf("seek", "%.2f".format(java.util.Locale.US, fraction * 100), "absolute-percent"))
-                if (!waitFor(MPVLib.MpvEvent.MPV_EVENT_PLAYBACK_RESTART, 15_000)) return VerifyResult(false, "mpv", "Seeking to ${(fraction * 100).toInt()} % failed.")
+                if (!waitFor(MPVLib.MpvEvent.MPV_EVENT_PLAYBACK_RESTART, 15_000)) {
+                    return if (endError != null) bad("Seeking to ${(fraction * 100).toInt()} % failed.") else slow("Seeking to ${(fraction * 100).toInt()} % took too long.")
+                }
                 val start = mpv.getPropertyDouble("time-pos") ?: 0.0
                 mpv.setPropertyBoolean("pause", false)
                 var advanced = false
@@ -197,12 +238,12 @@ object Verifier {
                     if ((mpv.getPropertyDouble("time-pos") ?: 0.0) > start + 0.25 || mpv.getPropertyBoolean("eof-reached") == true) { advanced = true; break }
                 }
                 mpv.setPropertyBoolean("pause", true)
-                if (!advanced) return VerifyResult(false, "mpv", "Playback stalled at ${(fraction * 100).toInt()} %.")
-                if (expectVideo && (mpv.getPropertyInt("video-params/w") ?: 0) <= 0) return VerifyResult(false, "mpv", "No picture decoded at ${(fraction * 100).toInt()} %.")
+                if (!advanced) return slow("Playback stalled at ${(fraction * 100).toInt()} %.")
+                if (expectVideo && (mpv.getPropertyInt("video-params/w") ?: 0) <= 0) return bad("No picture decoded at ${(fraction * 100).toInt()} %.")
             }
-            return VerifyResult(true, "mpv", "Decoded at 2 %, 50 % and 95 % in mpv")
+            return Check(VerifyResult(true, "mpv", "Decoded at 2 %, 50 % and 95 % in mpv"))
         } catch (e: Exception) {
-            return VerifyResult(false, "mpv", "mpv couldn't play it: ${e.message}")
+            return slow("mpv couldn't play it: ${e.message}")
         } finally {
             runCatching { mpv.destroy() }
         }
