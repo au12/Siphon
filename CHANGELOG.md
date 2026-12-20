@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.5.0 — 2026-12-20
+
+Siphon is quicker to get around and easier to start. Sign in right in the app, get from any episode to its show, press and hold anything for its menu, and pages open instantly from what's already on the device.
+
+### Added
+- **Native sign-in.** Sign in with your Plex email or username and password inside the app, with the 6-digit code when your account uses two-step verification; password managers fill it in. Accounts made with Google, Apple or Facebook use **Sign in with a code instead**: a big code for plex.tv/link with Copy, a QR code on Apple, and the system browser if you want it there. Siphon carries on by itself once you approve, and swaps in a fresh code if one runs out.
+- **Press and hold for a menu** on posters, episodes and downloads: play or resume, stream, play next, add to queue, shuffle a season or show, download, mark watched or unwatched, and go to the season or show.
+- **From an episode to its show.** Episode pages (and downloaded episodes) show "Show › Season" at the top, and each part opens that page.
+- **Search inside each library**, narrowing its grid as you type.
+- **Resume or Play next on every show**, for the episode you're most likely to want, and a play button and progress bar on every episode row.
+- **More sorts**: release date and recently watched, beside title, recently added, year and rating.
+
+### Changed
+- **New type.** Titles are set in Fraunces, a soft, slightly wonky serif, and everything else in Radio Canada, which stays clear at small sizes. Both follow the system text size.
+- **Pages open instantly.** Libraries, shows, episodes, details and artwork are saved on the device as they load. The next visit shows them straight away, even offline, while Siphon checks the server for changes. Artwork stays cached whether you reach your server at home or away.
+- **Back keeps your place.** Going back to a long list (your TV shows, say) puts you where you were. Leaving for another section and coming back starts at the top.
+- **Each library remembers** its view (Recommended, Library or Collections), sort and unwatched filter, across launches.
+- **Signing out** also clears the saved library data and artwork, so the next account starts clean.
+
+### Fixed
+- **Sign-in through Plex's web page** often didn't return to Siphon after you'd signed in, and the page showed ads. Sign-in now happens in Siphon itself, and the plex.tv/link code never opens a browser inside the app.
+
 ## v0.4.0 — 2026-12-20
 
 Siphon is now a full Plex app on every platform. Android catches up with streaming and search, and everywhere you get music, a play queue, Watch Together, tracker sync, and widgets and shortcuts.

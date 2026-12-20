@@ -36,6 +36,13 @@
 - Trakt, Simkl, MyAnimeList and AniList sync, offline watches included; ratings.
 - Widgets and Siri shortcuts on iPhone and iPad, Shortcuts actions on the Mac, launcher shortcuts and a widget on Android.
 
+### v0.5
+- Native sign-in: email or username and password with two-step codes; a plex.tv/link code for Google, Apple and Facebook accounts. No browser.
+- Press-and-hold menus on posters, episodes and downloads; "Show › Season" links from every episode; Resume or Play next on every show.
+- Search inside each library; each library remembers its view, sort and filter; going back keeps your place.
+- Pages open instantly from library data and artwork saved on the device.
+- New type: Fraunces for titles and Radio Canada for text.
+
 ## Next
 
 - **libmpv 1.1** on Android once the build moves to Android Gradle Plugin 9 and compile SDK 37.
