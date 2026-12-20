@@ -17,10 +17,12 @@ public struct PlexMetadataContainer: Decodable {
     public var metadata: [PlexMetadata]
     public var directories: [PlexDirectory]
     public var hubs: [PlexHub]
+    /// Subtitle search results come back as bare streams.
+    public var streams: [PlexStream]
 
     enum CodingKeys: String, CodingKey {
         case size, totalSize, offset, allowSync, librarySectionID
-        case metadata = "Metadata", directories = "Directory", hubs = "Hub"
+        case metadata = "Metadata", directories = "Directory", hubs = "Hub", streams = "Stream"
     }
 
     public init(from decoder: Decoder) throws {
@@ -33,6 +35,7 @@ public struct PlexMetadataContainer: Decodable {
         metadata = (try? c.decodeIfPresent([PlexMetadata].self, forKey: .metadata)) ?? []
         directories = (try? c.decodeIfPresent([PlexDirectory].self, forKey: .directories)) ?? []
         hubs = (try? c.decodeIfPresent([PlexHub].self, forKey: .hubs)) ?? []
+        streams = (try? c.decodeIfPresent([PlexStream].self, forKey: .streams)) ?? []
     }
 }
 
@@ -123,6 +126,17 @@ public struct PlexMetadata: Decodable, Hashable, Sendable, Identifiable {
     public var librarySectionID: Int?
     public var studio: String?
     public var tagline: String?
+    /// "video" or "audio" for playlists.
+    public var playlistType: String?
+    /// A playlist's mosaic artwork.
+    public var composite: String?
+    /// For collections: what they hold ("movie", "show").
+    public var subtype: String?
+    public var parentYear: Int?
+    /// The person's own rating, 0 to 10 (five stars are 10).
+    public var userRating: Double?
+    /// The critics' rating, 0 to 10.
+    public var rating: Double?
     public var media: [PlexMedia]
     public var markers: [PlexMarker]
     public var chapters: [PlexChapter]
@@ -137,6 +151,7 @@ public struct PlexMetadata: Decodable, Hashable, Sendable, Identifiable {
         case leafCount, viewedLeafCount, childCount, index, parentIndex, parentTitle, parentRatingKey, parentThumb
         case grandparentTitle, grandparentRatingKey, grandparentThumb, grandparentArt, contentRating, audienceRating
         case originallyAvailableAt, addedAt, updatedAt, lastViewedAt, librarySectionID, studio, tagline
+        case playlistType, composite, subtype, parentYear, userRating, rating
         case media = "Media", markers = "Marker", chapters = "Chapter", genres = "Genre", directors = "Director", roles = "Role"
     }
 
@@ -178,6 +193,12 @@ public struct PlexMetadata: Decodable, Hashable, Sendable, Identifiable {
         librarySectionID = c.flexInt(.librarySectionID)
         studio = c.flexString(.studio)
         tagline = c.flexString(.tagline)
+        playlistType = c.flexString(.playlistType)
+        composite = c.flexString(.composite)
+        subtype = c.flexString(.subtype)
+        parentYear = c.flexInt(.parentYear)
+        userRating = c.flexDouble(.userRating)
+        rating = c.flexDouble(.rating)
         media = (try? c.decodeIfPresent([PlexMedia].self, forKey: .media)) ?? []
         markers = (try? c.decodeIfPresent([PlexMarker].self, forKey: .markers)) ?? []
         chapters = (try? c.decodeIfPresent([PlexChapter].self, forKey: .chapters)) ?? []
@@ -189,6 +210,11 @@ public struct PlexMetadata: Decodable, Hashable, Sendable, Identifiable {
     /// True once played to the end at least once (movies, episodes).
     public var isWatched: Bool { (viewCount ?? 0) > 0 }
     public var isPlayable: Bool { type == "movie" || type == "episode" || type == "clip" }
+    public var isTrack: Bool { type == "track" }
+    /// The lyrics stream Plex has for a track (LRC from LyricFind or a sidecar file), if any.
+    public var lyricsKey: String? {
+        media.first?.parts.first?.streams.first(where: { $0.streamType == 4 && $0.key != nil })?.key
+    }
 
     /// "S2 E4" for episodes.
     public var episodeLabel: String? {
@@ -354,12 +380,16 @@ public struct PlexStream: Decodable, Hashable, Sendable {
     public var key: String?
     public var format: String?
     public var profile: String?
+    /// Subtitle search results: where it came from, how well it matches, and whether it's for the hard of hearing.
+    public var providerTitle: String?
+    public var score: Double?
+    public var hearingImpaired: Bool?
 
     enum CodingKeys: String, CodingKey {
         case id, streamType, codec, index, bitrate, bitDepth, width, height, frameRate, colorTrc
         case doviPresent = "DOVIPresent", doviProfile = "DOVIProfile", doviBLCompatID = "DOVIBLCompatID"
         case channels, language, languageCode, title, displayTitle, extendedDisplayTitle
-        case isDefault = "default", selected, forced, key, format, profile
+        case isDefault = "default", selected, forced, key, format, profile, providerTitle, score, hearingImpaired
     }
 
     public init(from decoder: Decoder) throws {
@@ -389,6 +419,9 @@ public struct PlexStream: Decodable, Hashable, Sendable {
         key = c.flexString(.key)
         format = c.flexString(.format)
         profile = c.flexString(.profile)
+        providerTitle = c.flexString(.providerTitle)
+        score = c.flexDouble(.score)
+        hearingImpaired = c.flexBool(.hearingImpaired)
     }
 }
 

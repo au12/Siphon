@@ -37,6 +37,10 @@ public enum PlexError: Error, Equatable, Sendable, LocalizedError {
     case badResponse
     case pinExpired
     case noConnection(String)
+    /// A protected Plex Home profile refused the PIN.
+    case wrongPin
+    /// The server won't stream this (for example remote streaming without the owner's Plex Pass or Remote Watch Pass).
+    case streamRefused(String)
 
     public var errorDescription: String? {
         switch self {
@@ -48,6 +52,8 @@ public enum PlexError: Error, Equatable, Sendable, LocalizedError {
         case .badResponse: return "Plex sent an answer Siphon couldn't read."
         case .pinExpired: return "The sign-in code expired. Try again."
         case .noConnection(let name): return "\(name) isn't reachable from this network right now."
+        case .wrongPin: return "That PIN isn't right for this profile."
+        case .streamRefused(let why): return "The server won't stream this: \(why)"
         }
     }
 }
@@ -230,6 +236,26 @@ public struct PlexTV: Sendable {
                            email: w.email, thumb: w.thumb, hasPlexPass: pass)
     }
 
+    /// The people in the account's Plex Home (just the account itself when there is no Home).
+    public func homeUsers(token: String) async throws -> [PlexHomeUser] {
+        try await http.json(PlexHomeUsers.self, PlexHTTP.url(base, "/api/v2/home/users"), token: token).users
+    }
+
+    /// Switches to another Home member and returns their token. A protected profile needs its PIN.
+    public func switchUser(uuid: String, pin: String?, token: String) async throws -> String {
+        var q: [(String, String)] = []
+        if let pin, !pin.isEmpty { q.append(("pin", pin)) }
+        do {
+            let user = try await http.json(PlexHomeUser.self, PlexHTTP.url(base, "/api/v2/home/users/\(uuid)/switch", q), method: "POST", token: token)
+            guard let t = user.authToken, !t.isEmpty else { throw PlexError.badResponse }
+            return t
+        } catch PlexError.forbidden {
+            throw PlexError.wrongPin
+        } catch PlexError.unauthorized where pin != nil {
+            throw PlexError.wrongPin
+        }
+    }
+
     public func servers(token: String) async throws -> [PlexServer] {
         let url = PlexHTTP.url(clientsBase, "/api/v2/resources", [("includeHttps", "1"), ("includeRelay", "1"), ("includeIPv6", "1")])
         let resources = try await http.json([PlexResource].self, url, token: token)
@@ -238,6 +264,45 @@ public struct PlexTV: Sendable {
 
     private func enc(_ s: String) -> String {
         s.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? s
+    }
+}
+
+// MARK: - Plex Home
+
+/// One person in the account's Plex Home.
+public struct PlexHomeUser: Decodable, Sendable, Hashable, Identifiable {
+    public var id: Int
+    public var uuid: String
+    public var title: String
+    public var username: String?
+    public var thumb: String?
+    public var admin: Bool
+    public var restricted: Bool
+    /// Needs a PIN to switch to.
+    public var protected: Bool
+    public var authToken: String?
+
+    enum CodingKeys: String, CodingKey { case id, uuid, title, username, thumb, admin, restricted, protected, authToken }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = c.flexInt(.id) ?? 0
+        uuid = c.flexString(.uuid) ?? ""
+        username = c.flexString(.username)
+        title = c.flexString(.title) ?? username ?? "Plex user"
+        thumb = c.flexString(.thumb)
+        admin = c.flexBool(.admin) ?? false
+        restricted = c.flexBool(.restricted) ?? false
+        protected = c.flexBool(.protected) ?? false
+        authToken = c.flexString(.authToken)
+    }
+}
+
+struct PlexHomeUsers: Decodable {
+    var users: [PlexHomeUser]
+    enum CodingKeys: String, CodingKey { case users }
+    init(from decoder: Decoder) throws {
+        users = (try? decoder.container(keyedBy: CodingKeys.self).decodeIfPresent([PlexHomeUser].self, forKey: .users)) ?? []
     }
 }
 
@@ -369,6 +434,30 @@ struct SettingsContainer: Decodable {
     }
 }
 
+/// What the server will do with a stream. Plex's codes: 1000 plays directly, 1001 converts, 2000 and up won't play.
+public struct PlexStreamDecision: Decodable, Sendable {
+    public var generalDecisionCode: Int?
+    public var generalDecisionText: String?
+    public var transcodeDecisionCode: Int?
+    public var transcodeDecisionText: String?
+    public var metadata: [PlexMetadata]
+
+    public var allowed: Bool { (generalDecisionCode ?? 1000) < 2000 }
+
+    enum CodingKeys: String, CodingKey {
+        case generalDecisionCode, generalDecisionText, transcodeDecisionCode, transcodeDecisionText, metadata = "Metadata"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        generalDecisionCode = c.flexInt(.generalDecisionCode)
+        generalDecisionText = c.flexString(.generalDecisionText)
+        transcodeDecisionCode = c.flexInt(.transcodeDecisionCode)
+        transcodeDecisionText = c.flexString(.transcodeDecisionText)
+        metadata = (try? c.decodeIfPresent([PlexMetadata].self, forKey: .metadata)) ?? []
+    }
+}
+
 public struct PlexServerClient: Sendable {
     public let base: URL
     public let token: String
@@ -437,6 +526,115 @@ public struct PlexServerClient: Sendable {
 
     public func hubs() async throws -> [PlexHub] { try await container("/hubs", [("count", "16")]).hubs }
 
+    /// A library's own rows (recently added, unwatched, and so on).
+    public func sectionHubs(_ section: String) async throws -> [PlexHub] {
+        try await container("/hubs/sections/\(section)", [("count", "16")]).hubs
+    }
+
+    /// Search across the server: one row per kind (movies, shows, episodes, collections, artists, albums, tracks).
+    public func searchHubs(_ query: String, limit: Int = 12) async throws -> [PlexHub] {
+        let hubs = try await container("/hubs/search", [("query", query), ("limit", String(limit)), ("includeCollections", "1")]).hubs
+        return hubs.filter { !$0.metadata.isEmpty }
+    }
+
+    public func collections(section: String) async throws -> [PlexMetadata] {
+        try await container("/library/sections/\(section)/collections").metadata
+    }
+
+    public func collectionItems(_ ratingKey: String) async throws -> [PlexMetadata] {
+        try await container("/library/collections/\(ratingKey)/children").metadata
+    }
+
+    /// Playlists: "video", "audio", or nil for both.
+    public func playlists(type: String? = nil) async throws -> [PlexMetadata] {
+        try await container("/playlists", type.map { [("playlistType", $0)] } ?? []).metadata
+    }
+
+    public func playlistItems(_ ratingKey: String) async throws -> [PlexMetadata] {
+        try await container("/playlists/\(ratingKey)/items").metadata
+    }
+
+    /// A music library's albums (type 9) or tracks (type 10); artists are the default listing.
+    public func music(section: String, type: Int, start: Int, size: Int) async throws -> (items: [PlexMetadata], total: Int) {
+        let c = try await container("/library/sections/\(section)/all", [("type", String(type)), ("sort", "titleSort")],
+                                    headers: ["X-Plex-Container-Start": String(start), "X-Plex-Container-Size": String(size)])
+        return (c.metadata, c.totalSize ?? c.metadata.count)
+    }
+
+    /// A track's lyrics as text (LRC or plain).
+    public func lyrics(_ key: String) async throws -> String {
+        let (data, _) = try await http.send("GET", url(key), token: token, timeout: 20)
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    // MARK: Subtitle search
+
+    /// Subtitles Plex can fetch for this title (from OpenSubtitles and the like), best match first.
+    public func searchSubtitles(ratingKey: String, language: String, hearingImpaired: Bool = false, forced: Bool = false) async throws -> [PlexStream] {
+        let c = try await container("/library/metadata/\(ratingKey)/subtitles",
+                                    [("language", language), ("hearingImpaired", hearingImpaired ? "1" : "0"), ("forced", forced ? "1" : "0")])
+        return c.streams.sorted { ($0.score ?? 0) > ($1.score ?? 0) }
+    }
+
+    /// Has the server fetch one result and add it to the title's subtitles.
+    public func addSubtitle(ratingKey: String, key: String) async throws {
+        try await http.send("PUT", url("/library/metadata/\(ratingKey)/subtitles", [("key", key)]), token: token, timeout: 60)
+    }
+
+    // MARK: Streaming
+
+    /// The file itself, for direct play. The token rides in the URL because the player fetches it, not Siphon.
+    public func directPlayURL(_ partKey: String) -> URL { url(partKey, [("X-Plex-Token", token)]) }
+
+    private func transcodeQuery(_ q: [(String, String)], session: String, offsetMs: Int64, profile: String) -> [(String, String)] {
+        var out = q
+        out += [("offset", String(format: "%.3f", Double(offsetMs) / 1000)), ("session", session),
+                ("X-Plex-Session-Identifier", session), ("X-Plex-Client-Profile-Name", "Generic"),
+                ("X-Plex-Client-Profile-Extra", profile)]
+        for (k, v) in http.client.headers where k.hasPrefix("X-Plex-") && k != "X-Plex-Session-Identifier" { out.append((k, v)) }
+        out.append(("X-Plex-Token", token))
+        return out
+    }
+
+    /// Asks the server what it will do with this stream (and whether it's allowed), before playing it.
+    public func streamDecision(_ sp: StreamPlan, ratingKey: String, mediaIndex: Int, network: String, session: String, offsetMs: Int64) async throws -> PlexStreamDecision {
+        let q = transcodeQuery(Streaming.query(sp, ratingKey: ratingKey, mediaIndex: mediaIndex, network: network), session: session,
+                               offsetMs: offsetMs, profile: Streaming.profileExtra(sp))
+        let decision: PlexStreamDecision
+        do {
+            decision = try await http.json(PlexContainer<PlexStreamDecision>.self, url("/video/:/transcode/universal/decision", q), method: "GET",
+                                           token: token).mediaContainer
+        } catch PlexError.forbidden {
+            throw PlexError.streamRefused("this account isn't allowed to stream from the server.")
+        } catch PlexError.http(let status) where status == 400 {
+            throw PlexError.streamRefused("it turned the request down.")
+        }
+        guard decision.allowed else {
+            throw PlexError.streamRefused(decision.generalDecisionText ?? decision.transcodeDecisionText ?? "no reason given.")
+        }
+        return decision
+    }
+
+    /// The HLS playlist of a transcoded stream, starting at `offsetMs`.
+    public func streamURL(_ sp: StreamPlan, ratingKey: String, mediaIndex: Int, network: String, session: String, offsetMs: Int64) -> URL {
+        url("/video/:/transcode/universal/start.m3u8",
+            transcodeQuery(Streaming.query(sp, ratingKey: ratingKey, mediaIndex: mediaIndex, network: network), session: session,
+                           offsetMs: offsetMs, profile: Streaming.profileExtra(sp)))
+    }
+
+    /// Ends a transcode session so the server stops converting.
+    public func stopStream(session: String) async {
+        _ = try? await http.send("GET", url("/video/:/transcode/universal/stop", [("session", session)]), token: token, timeout: 8, accept: [404])
+    }
+
+    // MARK: Ratings
+
+    /// The person's rating, 0 to 10 (five stars are 10), or nil to clear it.
+    public func rate(ratingKey: String, rating: Double?) async throws {
+        try await http.send("PUT", url("/:/rate", [("key", ratingKey), ("identifier", "com.plexapp.plugins.library"),
+                                                    ("rating", rating.map { String(format: "%.1f", $0) } ?? "-1")]), token: token, timeout: 10)
+    }
+
     public func search(_ query: String) async throws -> [PlexMetadata] {
         let hubs = try await container("/hubs/search", [("query", query), ("limit", "20")]).hubs
         var seen = Set<String>()
@@ -494,10 +692,12 @@ public struct PlexServerClient: Sendable {
 
     // MARK: Watch state
 
-    public func timeline(ratingKey: String, state: String, timeMs: Int64, durationMs: Int64) async throws {
+    public func timeline(ratingKey: String, state: String, timeMs: Int64, durationMs: Int64, session: String? = nil) async throws {
+        var headers: [String: String] = [:]
+        if let session { headers["X-Plex-Session-Identifier"] = session }
         try await http.send("GET", url("/:/timeline", [("ratingKey", ratingKey), ("key", "/library/metadata/\(ratingKey)"),
                                                         ("state", state), ("time", String(timeMs)), ("duration", String(durationMs))]),
-                            token: token, timeout: 10)
+                            token: token, headers: headers, timeout: 10)
     }
 
     /// Sets the resume point directly; used when syncing progress that was watched offline.

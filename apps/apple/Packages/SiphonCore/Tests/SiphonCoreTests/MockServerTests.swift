@@ -63,7 +63,7 @@ final class MockServerTests: XCTestCase {
         let hevc = await server.hevcEncoding()
         XCTAssertEqual(hevc, true)
         let sections = try await server.sections()
-        XCTAssertEqual(sections.map(\.title), ["Movies", "TV Shows"])
+        XCTAssertEqual(sections.map(\.title), ["Movies", "TV Shows", "Music"])
         let page = try await server.items(section: "1", start: 2, size: 3)
         XCTAssertEqual(page.total, 8)
         XCTAssertEqual(page.items.count, 3)
@@ -172,5 +172,103 @@ final class MockServerTests: XCTestCase {
         } catch let e as PlexError {
             XCTAssertEqual(e, .unauthorized)
         }
+    }
+
+    /// v0.3: music with lyrics, collections, playlists, search, Home profiles, subtitle search, streaming and ratings.
+    func testFullClient() async throws {
+        let tv = PlexTV(http: http, base: base, clientsBase: base)
+        let server = PlexServerClient(base: base, token: "mock-token", http: http)
+
+        // Music: artists, albums, tracks, and LRC lyrics that parse into timed lines.
+        let artists = try await server.items(section: "3", start: 0, size: 50).items
+        XCTAssertEqual(artists.map(\.type), ["artist", "artist"])
+        let albums = try await server.children(artists[0].ratingKey)
+        XCTAssertEqual(albums.first?.type, "album")
+        let tracks = try await server.children(albums[0].ratingKey)
+        XCTAssertEqual(tracks.count, 4)
+        XCTAssertTrue(tracks.allSatisfy(\.isTrack))
+        let lyricsKey = try XCTUnwrap(tracks[0].lyricsKey)
+        XCTAssertNil(tracks[1].lyricsKey)
+        let lyrics = LyricsParser.parse(try await server.lyrics(lyricsKey))
+        XCTAssertEqual(lyrics.synced.first, LyricLine(ms: 1000, text: "The ferry leaves at six"))
+        XCTAssertEqual(LyricsParser.index(lyrics.synced, at: 9000), 2)
+        let allAlbums = try await server.music(section: "3", type: 9, start: 0, size: 50)
+        XCTAssertEqual(allAlbums.total, 4)
+
+        // Collections, playlists and a library's rows.
+        let collections = try await server.collections(section: "1")
+        XCTAssertEqual(collections.map(\.title), ["Lighthouses & Trains"])
+        let inCollection = try await server.collectionItems(collections[0].ratingKey)
+        XCTAssertEqual(inCollection.count, 3)
+        let audioLists = try await server.playlists(type: "audio")
+        XCTAssertEqual(audioLists.map(\.playlistType), ["audio"])
+        let mix = try await server.playlistItems(audioLists[0].ratingKey)
+        XCTAssertEqual(mix.count, 5)
+        XCTAssertTrue(mix.allSatisfy(\.isTrack))
+        let allLists = try await server.playlists()
+        XCTAssertEqual(allLists.count, 2)
+        let rows = try await server.sectionHubs("3")
+        XCTAssertEqual(rows.map(\.title), ["Recently Added", "Recently Added Albums"])
+
+        // Search: one row per kind.
+        let found = try await server.searchHubs("the")
+        XCTAssertEqual(found.map(\.type), ["movie", "artist", "track"])
+
+        // Plex Home: a protected profile needs its PIN.
+        let users = try await tv.homeUsers(token: "mock-token")
+        XCTAssertEqual(users.map(\.title), ["Siphon Demo", "Robin"])
+        XCTAssertTrue(users[1].protected)
+        do {
+            _ = try await tv.switchUser(uuid: users[1].uuid, pin: "0000", token: "mock-token")
+            XCTFail("a wrong PIN switched profiles")
+        } catch PlexError.wrongPin {}
+        let kidToken = try await tv.switchUser(uuid: users[1].uuid, pin: "1234", token: "mock-token")
+        XCTAssertEqual(kidToken, "mock-token-kid")
+        let kid = try await tv.account(token: kidToken)
+        XCTAssertEqual(kid.title, "Robin")
+        let kidServers = try await tv.servers(token: kidToken)
+        XCTAssertEqual(kidServers.first?.accessToken, kidToken)
+
+        // Subtitle search: results best first, and an added one shows up on the title.
+        let movie = try await server.items(section: "1", start: 0, size: 1).items[0]
+        let subs = try await server.searchSubtitles(ratingKey: movie.ratingKey, language: "eng")
+        XCTAssertEqual(subs.count, 3)
+        XCTAssertEqual(subs.map { $0.score ?? 0 }, subs.map { $0.score ?? 0 }.sorted(by: >))
+        try await server.addSubtitle(ratingKey: movie.ratingKey, key: try XCTUnwrap(subs[0].key))
+        let after = try await server.metadata(movie.ratingKey)
+        XCTAssertTrue(after.media[0].parts[0].streams.contains { $0.displayTitle?.contains("OpenSubtitles") == true })
+
+        // Streaming: the decision, then the HLS playlist the player opens, then stopping the session.
+        let source = try XCTUnwrap(after.sourceMedia(mediaIndex: 0))
+        let sp = StreamPlan(kind: .transcode, engine: "native", kbps: 2000, width: 1280, height: 720, reasons: ["over-bitrate"])
+        let decision = try await server.streamDecision(sp, ratingKey: movie.ratingKey, mediaIndex: 0, network: "remote", session: "test-session-1", offsetMs: 5000)
+        XCTAssertTrue(decision.allowed)
+        XCTAssertEqual(decision.generalDecisionCode, 1001)
+        let playlistURL = server.streamURL(sp, ratingKey: movie.ratingKey, mediaIndex: 0, network: "remote", session: "test-session-1", offsetMs: 5000)
+        let query = URLComponents(url: playlistURL, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        XCTAssertEqual(query.first { $0.name == "offset" }?.value, "5.000")
+        XCTAssertEqual(query.first { $0.name == "X-Plex-Client-Profile-Extra" }?.value, Streaming.profileExtra(sp))
+        XCTAssertNotNil(query.first { $0.name == "X-Plex-Client-Identifier" })
+        let (master, _) = try await http.send("GET", playlistURL, token: nil)
+        let text = String(decoding: master, as: UTF8.self)
+        XCTAssertTrue(text.contains("#EXT-X-STREAM-INF:BANDWIDTH=2000000"))
+        XCTAssertTrue(text.contains("session/test-session-1/base/index.m3u8"))
+        let (logData, _) = try await http.send("GET", PlexHTTP.url(base, "/mock/streams"), token: "mock-token")
+        let log = try JSONSerialization.jsonObject(with: logData) as! [[String: Any]]
+        XCTAssertEqual(log.last?["maxVideoBitrate"] as? String, "2000")
+        XCTAssertEqual(log.last?["videoResolution"] as? String, "1280x720")
+        XCTAssertEqual(log.last?["protocol"] as? String, "hls")
+        await server.stopStream(session: "test-session-1")
+        XCTAssertNotNil(source.video)
+        let direct = server.directPlayURL(try XCTUnwrap(after.media[0].parts[0].key))
+        XCTAssertTrue(direct.absoluteString.contains("X-Plex-Token=mock-token"))
+
+        // Ratings.
+        try await server.rate(ratingKey: movie.ratingKey, rating: 8)
+        let rated = try await server.metadata(movie.ratingKey)
+        XCTAssertEqual(rated.userRating, 8)
+        try await server.rate(ratingKey: movie.ratingKey, rating: nil)
+        let cleared = try await server.metadata(movie.ratingKey)
+        XCTAssertNil(cleared.userRating)
     }
 }

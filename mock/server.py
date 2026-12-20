@@ -10,7 +10,7 @@ right container signature, which is enough for the protocol tests.
 
 Sign-in: the PIN is authorised after --pin-polls checks. The account token is "mock-token".
 """
-import argparse, json, os, random, re, shutil, struct, subprocess, threading, time, zlib
+import argparse, json, os, random, re, shutil, struct, subprocess, tempfile, threading, time, zlib
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
@@ -34,6 +34,12 @@ FILES = {
     "hd.mp4": (["-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=24", "-f", "lavfi", "-i", "sine=frequency=550:sample_rate=48000",
                 "-t", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "30", "-c:a", "aac", "-b:a", "128k",
                 "-movflags", "+faststart"], b"\x00\x00\x00\x20ftypisom", "mp4"),
+    # Music (v0.3): short tones in three formats, so gapless playback and album downloads have something to play.
+    "tone.m4a": (["-f", "lavfi", "-i", "sine=frequency=392:sample_rate=44100", "-t", "20", "-c:a", "aac", "-b:a", "160k",
+                  "-movflags", "+faststart"], b"\x00\x00\x00\x20ftypM4A ", "mp4"),
+    "tone.flac": (["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100", "-t", "20", "-c:a", "flac"], b"fLaC", "flac"),
+    "tone.mp3": (["-f", "lavfi", "-i", "sine=frequency=494:sample_rate=44100", "-t", "20", "-c:a", "libmp3lame", "-b:a", "192k"],
+                 b"ID3\x04", "mp3"),
 }
 
 
@@ -85,13 +91,33 @@ SHOWS = [
     ("Kitchen Physics", 2024, "TV-PG", "A chef and a physicist settle arguments in the kitchen.", (130, 70, 36), 1, 8),
 ]
 
+ARTISTS = [
+    ("The Moorings", (40, 80, 96), [("Tide Tables", 2024, "tone.m4a"), ("Harbour Songs", 2021, "tone.flac")]),
+    ("Paper Lanterns", (150, 90, 50), [("Night Market", 2025, "tone.mp3"), ("Slow Signals", 2023, "tone.m4a")]),
+]
+TRACKS = ["Morning Ferry", "Rope and Anchor", "Lamp Room", "Out Past the Buoys"]
+
+LYRICS = ("[ti:Morning Ferry]\n[ar:The Moorings]\n[00:01.00]The ferry leaves at six\n[00:04.50]The gulls already know\n"
+          "[00:08.00]Every face along the rail\n[00:11.50]Is someone going home\n[00:15.00]\n[00:16.00]Morning ferry, carry me\n")
+
+KID_TOKEN = "mock-token-kid"
+HOME_USERS = [
+    {"id": 1, "uuid": "mockuser", "title": "Siphon Demo", "username": "siphon-demo", "thumb": "", "admin": True, "guest": False,
+     "restricted": False, "protected": False, "home": True},
+    {"id": 2, "uuid": "mockkid", "title": "Robin", "username": "", "thumb": "", "admin": False, "guest": False,
+     "restricted": True, "protected": True, "home": True},
+]
+KID_PIN = "1234"
+
 
 class Catalogue:
     def __init__(self):
         self.files = {name: probe(name) for name in FILES}
         self.items = {}     # ratingKey -> metadata dict
         self.children = {}  # ratingKey -> [ratingKey]
-        self.sections = {"1": [], "2": []}
+        self.sections = {"1": [], "2": [], "3": []}
+        self.lyrics = {}      # stream id -> LRC text
+        self.extra_subs = {}  # rating key -> [subtitle streams added by "subtitle search"]
         self.colors = {}
         self.part_files = {}  # part id -> media file name
         key = 1000
@@ -135,6 +161,80 @@ class Catalogue:
                     self.colors[ep] = color
                     self.items[ep] = m
                     self.children[season].append(ep)
+        # Music: artists, albums, tracks (with LRC lyrics on the first track of each album).
+        for a, (artist, color, albums) in enumerate(ARTISTS):
+            key += 1
+            ar = str(key)
+            self.colors[ar] = color
+            self.items[ar] = {"ratingKey": ar, "key": f"/library/metadata/{ar}/children", "type": "artist", "title": artist,
+                              "summary": f"{artist} play quiet songs about the sea.", "thumb": f"/library/metadata/{ar}/thumb/{NOW}",
+                              "art": f"/library/metadata/{ar}/art/{NOW}", "addedAt": NOW - a * 7200, "librarySectionID": 3,
+                              "childCount": len(albums)}
+            self.sections["3"].append(ar)
+            self.children[ar] = []
+            for b, (album, year, fname) in enumerate(albums):
+                key += 1
+                al = str(key)
+                self.colors[al] = tuple(min(255, c + 25 * (b + 1)) for c in color)
+                self.items[al] = {"ratingKey": al, "key": f"/library/metadata/{al}/children", "type": "album", "title": album,
+                                  "parentTitle": artist, "parentRatingKey": ar, "year": year, "addedAt": NOW - (a * 2 + b) * 3600,
+                                  "thumb": f"/library/metadata/{al}/thumb/{NOW}", "librarySectionID": 3,
+                                  "leafCount": len(TRACKS), "Genre": [{"tag": "Folk"}]}
+                self.children[ar].append(al)
+                self.children[al] = []
+                for t, track in enumerate(TRACKS):
+                    key += 1
+                    tr = str(key)
+                    self.colors[tr] = self.colors[al]
+                    self.items[tr] = self.track(tr, track, t + 1, album, al, artist, ar, year, fname, t == 0)
+                    self.children[al].append(tr)
+        # A collection and two playlists.
+        key += 1
+        self.collection = str(key)
+        movies = self.sections["1"]
+        self.items[self.collection] = {"ratingKey": self.collection, "key": f"/library/collections/{self.collection}/children",
+                                       "type": "collection", "subtype": "movie", "title": "Lighthouses & Trains",
+                                       "summary": "Films about keeping watch and going home.", "childCount": 3,
+                                       "thumb": f"/library/metadata/{self.collection}/thumb/{NOW}", "librarySectionID": 1}
+        self.colors[self.collection] = (60, 70, 40)
+        self.children[self.collection] = [movies[0], movies[4], movies[5]]
+        key += 1
+        self.video_playlist = str(key)
+        eps = [k for k, v in self.items.items() if v["type"] == "episode"]
+        self.items[self.video_playlist] = {"ratingKey": self.video_playlist, "key": f"/playlists/{self.video_playlist}/items",
+                                           "type": "playlist", "playlistType": "video", "title": "Road Trip", "leafCount": 3,
+                                           "composite": f"/playlists/{self.video_playlist}/composite/{NOW}", "duration": 90000}
+        self.children[self.video_playlist] = [movies[2], eps[0], movies[1]]
+        key += 1
+        self.audio_playlist = str(key)
+        tracks = [k for k, v in self.items.items() if v["type"] == "track"]
+        self.items[self.audio_playlist] = {"ratingKey": self.audio_playlist, "key": f"/playlists/{self.audio_playlist}/items",
+                                           "type": "playlist", "playlistType": "audio", "title": "Harbour Mix", "leafCount": 5,
+                                           "composite": f"/playlists/{self.audio_playlist}/composite/{NOW}", "duration": 100000}
+        self.children[self.audio_playlist] = [tracks[0], tracks[5], tracks[9], tracks[14], tracks[3]]
+
+    def track(self, rk, title, index, album, album_key, artist, artist_key, year, fname, lyrics):
+        size, duration = self.files[fname]
+        container = FILES[fname][2]
+        codec = {"tone.m4a": "aac", "tone.flac": "flac", "tone.mp3": "mp3"}[fname]
+        self.part_files[int(rk) * 10] = fname
+        audio = {"id": int(rk) * 10 + 2, "streamType": 2, "selected": True, "default": True, "codec": codec, "channels": 2,
+                 "bitrate": max(1, size * 8 // max(duration, 1)), "samplingRate": 44100, "displayTitle": codec.upper()}
+        streams = [audio]
+        if lyrics:
+            sid = int(rk) * 10 + 4
+            self.lyrics[sid] = LYRICS
+            streams.append({"id": sid, "streamType": 4, "codec": "lrc", "format": "lrc", "key": f"/library/streams/{sid}",
+                            "displayTitle": "LRC", "provider": "com.plexapp.agents.lyricfind"})
+        part = {"id": int(rk) * 10, "key": f"/library/parts/{int(rk) * 10}/{NOW}/file.{fname.rsplit('.', 1)[1]}", "duration": duration,
+                "file": f"/music/{artist}/{album}/{index:02d} {title}.{fname.rsplit('.', 1)[1]}", "size": size, "container": container,
+                "Stream": streams}
+        media = {"id": int(rk) * 10 + 1, "duration": duration, "bitrate": audio["bitrate"], "audioCodec": codec, "audioChannels": 2,
+                 "container": container, "Part": [part]}
+        return {"ratingKey": rk, "key": f"/library/metadata/{rk}", "type": "track", "title": title, "index": index, "parentIndex": 1,
+                "parentTitle": album, "parentRatingKey": album_key, "grandparentTitle": artist, "grandparentRatingKey": artist_key,
+                "parentThumb": f"/library/metadata/{album_key}/thumb/{NOW}", "thumb": f"/library/metadata/{album_key}/thumb/{NOW}",
+                "parentYear": year, "duration": duration, "addedAt": NOW, "librarySectionID": 3, "viewCount": 0, "Media": [media]}
 
     def playable(self, rk, kind, title, year, rating, summary, fname, i):
         size, duration = self.files[fname]
@@ -205,6 +305,8 @@ class State:
         self.queues = {}  # queue id -> {item id -> item}
         self.next_id = 1
         self.timeline = []   # every /:/timeline, /:/progress and /:/scrobble call, for tests
+        self.streams = []    # every transcoder decision and start, for tests
+        self.sessions = {}   # transcode session id -> state
         self.posters = {}
 
     def new_id(self):
@@ -258,8 +360,11 @@ class Handler(BaseHTTPRequestHandler):
     def mc(self, **kw):
         return {"MediaContainer": {k: v for k, v in kw.items() if v is not None}}
 
+    def token(self, q):
+        return self.headers.get("X-Plex-Token") or q.get("X-Plex-Token", [None])[0]
+
     def token_ok(self, q):
-        return self.headers.get("X-Plex-Token") == TOKEN or q.get("X-Plex-Token", [None])[0] == TOKEN
+        return self.token(q) in (TOKEN, KID_TOKEN)
 
     def send_file(self, path, content_type):
         size = os.path.getsize(path)
@@ -346,20 +451,41 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/v2/user":
             if not self.token_ok(q):
                 return self.send_json({"errors": [{"code": 1001, "message": "User could not be authenticated"}]}, 401)
+            if self.token(q) == KID_TOKEN:
+                return self.send_json({"id": 2, "uuid": "mockkid", "username": "", "title": "Robin", "email": "", "thumb": "",
+                                       "restricted": True, "home": True, "subscription": {"active": True, "status": "Active",
+                                       "plan": "lifetime"}, "roles": ["plexpass"]})
             return self.send_json({"id": 1, "uuid": "mockuser", "username": "siphon-demo", "title": "Siphon Demo",
-                                   "email": "demo@example.com", "thumb": "", "subscription": {"active": True, "status": "Active",
+                                   "email": "demo@example.com", "thumb": "", "home": True, "subscription": {"active": True, "status": "Active",
                                    "plan": "lifetime"}, "roles": ["plexpass"]})
+        if p == "/api/v2/home/users":
+            if not self.token_ok(q):
+                return self.send_json({"errors": [{"code": 1001}]}, 401)
+            return self.send_json({"id": 77, "name": "Mock Home", "users": HOME_USERS})
+        m = re.match(r"^/api/v2/home/users/([\w-]+)/switch$", p)
+        if m and method == "POST":
+            if not self.token_ok(q):
+                return self.send_json({"errors": [{"code": 1001}]}, 401)
+            user = next((u for u in HOME_USERS if u["uuid"] == m.group(1)), None)
+            if user is None:
+                return self.send_json({"errors": [{"code": 1020, "message": "Not found"}]}, 404)
+            if user["protected"] and q.get("pin", [""])[0] != KID_PIN:
+                return self.send_json({"errors": [{"code": 1041, "message": "Invalid PIN"}]}, 403)
+            return self.send_json({**user, "authToken": KID_TOKEN if user["uuid"] == "mockkid" else TOKEN})
         if p == "/api/v2/resources":
             if not self.token_ok(q):
                 return self.send_json({"errors": [{"code": 1001}]}, 401)
             host = self.headers.get("Host", f"127.0.0.1:{PORT}").split(":")[0]
             return self.send_json([{"name": "Mock Server", "product": "Plex Media Server", "productVersion": "1.43.4.10903",
                                     "platform": "Linux", "clientIdentifier": MACHINE, "provides": "server", "owned": True,
-                                    "accessToken": TOKEN, "httpsRequired": False, "presence": True,
+                                    "accessToken": self.token(q), "httpsRequired": False, "presence": True,
                                     "connections": [{"protocol": "http", "address": host, "port": PORT,
                                                      "uri": f"http://{host}:{PORT}", "local": True, "relay": False, "IPv6": False}]}])
 
         # Plex Media Server ------------------------------------------------------------------------------
+        m = re.match(r"^/video/:/transcode/universal/session/([\w-]+)/base/(index\.m3u8|\d{5}\.ts)$", p)
+        if m:
+            return self.send_hls(m.group(1), m.group(2))
         if p == "/identity":
             return self.send_json(self.mc(machineIdentifier=MACHINE, version="1.43.4.10903", claimed=True))
         if not self.token_ok(q):
@@ -372,12 +498,22 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(self.mc(Setting=[{"id": "hevcEncodingMode", "value": 2, "type": "int"},
                                                    {"id": "HardwareAcceleratedCodecs", "value": True, "type": "bool"}]))
         if p == "/library/sections":
-            return self.send_json(self.mc(size=2, Directory=[
+            return self.send_json(self.mc(size=3, Directory=[
                 {"key": "1", "title": "Movies", "type": "movie", "thumb": "", "art": ""},
-                {"key": "2", "title": "TV Shows", "type": "show", "thumb": "", "art": ""}]))
+                {"key": "2", "title": "TV Shows", "type": "show", "thumb": "", "art": ""},
+                {"key": "3", "title": "Music", "type": "artist", "thumb": "", "art": ""}]))
+        m = re.match(r"^/library/sections/(\d+)/collections$", p)
+        if m:
+            found = [CAT.items[CAT.collection]] if m.group(1) == "1" else []
+            return self.send_json(self.mc(size=len(found), Metadata=found))
         m = re.match(r"^/library/sections/(\d+)/all$", p)
         if m:
             keys = CAT.sections.get(m.group(1), [])
+            # Music sections list artists (type 8), albums (9) or tracks (10).
+            kind = q.get("type", [""])[0]
+            if m.group(1) == "3" and kind in ("9", "10"):
+                want = "album" if kind == "9" else "track"
+                keys = [k for k, v in CAT.items.items() if v["type"] == want]
             sort = q.get("sort", ["titleSort"])[0]
             items = [CAT.items[k] for k in keys]
             if sort.startswith("addedAt"):
@@ -395,7 +531,7 @@ class Handler(BaseHTTPRequestHandler):
             return [{k: v for k, v in it.items() if k != "Marker"} for it in items]
         m = re.match(r"^/library/metadata/([\d,]+)$", p)
         if m and method == "GET":
-            found = markers([CAT.items[k] for k in m.group(1).split(",") if k in CAT.items])
+            found = markers([self.with_extra_subs(CAT.items[k]) for k in m.group(1).split(",") if k in CAT.items])
             return self.send_json(self.mc(size=len(found), allowSync=True, Metadata=found)) if found else self.send_status(404)
         m = re.match(r"^/library/metadata/(\d+)/allLeaves$", p)
         if m:
@@ -405,6 +541,53 @@ class Handler(BaseHTTPRequestHandler):
         if m:
             kids = markers([CAT.items[k] for k in CAT.children.get(m.group(1), [])])
             return self.send_json(self.mc(size=len(kids), Metadata=kids))
+        m = re.match(r"^/library/collections/(\d+)/children$", p)
+        if m:
+            kids = [CAT.items[k] for k in CAT.children.get(m.group(1), [])]
+            return self.send_json(self.mc(size=len(kids), Metadata=kids))
+        if p == "/playlists":
+            kind = q.get("playlistType", [None])[0]
+            found = [CAT.items[k] for k in (CAT.video_playlist, CAT.audio_playlist) if kind in (None, CAT.items[k]["playlistType"])]
+            return self.send_json(self.mc(size=len(found), Metadata=found))
+        m = re.match(r"^/playlists/(\d+)/items$", p)
+        if m:
+            kids = [CAT.items[k] for k in CAT.children.get(m.group(1), [])]
+            return self.send_json(self.mc(size=len(kids), Metadata=kids)) if kids else self.send_status(404)
+        m = re.match(r"^/playlists/(\d+)/composite/\d+$", p)
+        if m:
+            return self.send_poster(m.group(1), False, 300, 300)
+        m = re.match(r"^/hubs/sections/(\d+)$", p)
+        if m:
+            sec = m.group(1)
+            items = [CAT.items[k] for k in CAT.sections.get(sec, [])]
+            hubs = [{"key": f"/hubs/sections/{sec}/recent", "title": "Recently Added", "type": items[0]["type"] if items else "mixed",
+                     "hubIdentifier": f"{sec}.recent", "more": False, "size": len(items), "Metadata": sorted(items, key=lambda x: -x.get("addedAt", 0))}]
+            if sec == "1":
+                hubs.append({"key": "/hubs/sections/1/unwatched", "title": "Unwatched", "type": "movie", "hubIdentifier": "1.unwatched",
+                             "more": False, "size": 4, "Metadata": [i for i in items if not i.get("viewCount")][:4]})
+            if sec == "3":
+                albums = [v for v in CAT.items.values() if v["type"] == "album"]
+                hubs.append({"key": "/hubs/sections/3/albums", "title": "Recently Added Albums", "type": "album",
+                             "hubIdentifier": "3.albums.recent", "more": False, "size": len(albums), "Metadata": albums})
+            return self.send_json(self.mc(size=len(hubs), Hub=hubs))
+        m = re.match(r"^/library/metadata/(\d+)/subtitles$", p)
+        if m and m.group(1) in CAT.items:
+            rk = m.group(1)
+            if method == "GET":
+                lang = q.get("language", ["eng"])[0]
+                found = [{"id": 900 + i, "key": f"/library/metadata/{rk}/subtitles/os-{i}", "codec": "srt", "languageCode": lang,
+                          "language": "English" if lang == "eng" else lang, "displayTitle": f"{'English' if lang == 'eng' else lang} ({p_})",
+                          "providerTitle": p_, "score": 98 - i * 7, "hearingImpaired": i == 1, "forced": False, "streamType": 3}
+                         for i, p_ in enumerate(["OpenSubtitles", "OpenSubtitles", "Podnapisi"])]
+                return self.send_json(self.mc(size=len(found), Stream=found))
+            if method == "PUT":
+                key = q.get("key", [""])[0]
+                if not key.startswith(f"/library/metadata/{rk}/subtitles/"):
+                    return self.send_status(400)
+                sid = int(rk) * 10 + 5 + len(CAT.extra_subs.get(rk, []))
+                CAT.extra_subs.setdefault(rk, []).append({"id": sid, "streamType": 3, "codec": "srt", "languageCode": "eng",
+                                                          "displayTitle": "English (SRT External, OpenSubtitles)", "key": f"/library/streams/{sid}"})
+                return self.send_status(200)
         m = re.match(r"^/library/metadata/(\d+)/(thumb|art)/\d+$", p)
         if m:
             return self.send_poster(m.group(1), m.group(2) == "art", 240, 360)
@@ -420,7 +603,14 @@ class Handler(BaseHTTPRequestHandler):
         if m:
             path = self.part_path(int(m.group(1)))
             return self.send_file(path, "application/octet-stream") if path else self.send_status(404)
-        m = re.match(r"^/library/streams/\d+$", p)
+        m = re.match(r"^/library/streams/(\d+)$", p)
+        if m and int(m.group(1)) in CAT.lyrics:
+            body = CAT.lyrics[int(m.group(1))].encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            return self.wfile.write(body)
         if m:
             # A line every three seconds for the whole 30 s clip, so a screenshot at any moment shows one.
             body = "".join(f"{i + 1}\n00:00:{i * 3:02d},000 --> 00:00:{i * 3 + 2:02d},900\nSubtitle line {i + 1} from the mock server.\n\n"
@@ -441,9 +631,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(self.mc(size=len(hubs), Hub=hubs))
         if p == "/hubs/search":
             needle = q.get("query", [""])[0].lower()
-            hits = [m for m in CAT.items.values() if needle and needle in m["title"].lower() and m["type"] in ("movie", "show", "episode")]
-            return self.send_json(self.mc(size=1, Hub=[{"title": "Results", "type": "mixed", "hubIdentifier": "search",
-                                                        "size": len(hits), "Metadata": hits[:20]}]))
+            limit = int(q.get("limit", ["10"])[0])
+            names = [("movie", "Movies"), ("show", "Shows"), ("episode", "Episodes"), ("collection", "Collections"),
+                     ("artist", "Artists"), ("album", "Albums"), ("track", "Tracks")]
+            hubs = []
+            for kind, title in names:
+                hits = [v for v in CAT.items.values() if needle and v["type"] == kind and needle in v["title"].lower()]
+                if hits:
+                    hubs.append({"title": title, "type": kind, "hubIdentifier": kind, "size": len(hits[:limit]), "Metadata": hits[:limit]})
+            return self.send_json(self.mc(size=len(hubs), Hub=hubs))
         if p in ("/:/timeline", "/:/progress", "/:/scrobble", "/:/unscrobble"):
             STATE.timeline.append({"path": p, **{k: v[0] for k, v in q.items() if k != "X-Plex-Token"}})
             rk = q.get("ratingKey", q.get("key", [""]))[0]
@@ -457,8 +653,56 @@ class Handler(BaseHTTPRequestHandler):
                 elif "time" in q:
                     item["viewOffset"] = int(q["time"][0])
             return self.send_json(self.mc(size=0))
+        if p == "/:/rate" and method == "PUT":
+            item = CAT.items.get(q.get("key", [""])[0])
+            if item is None:
+                return self.send_status(404)
+            rating = float(q.get("rating", ["-1"])[0])
+            item["userRating"] = None if rating < 0 else max(0.0, min(10.0, rating))
+            return self.send_status(200)
         if p == "/mock/timeline":
             return self.send_json(STATE.timeline)
+        if p == "/mock/streams":
+            return self.send_json(STATE.streams)
+
+        # Streaming (v0.3) ---------------------------------------------------------------------------------
+        if p == "/video/:/transcode/universal/decision":
+            rk = q.get("path", [""])[0].rsplit("/", 1)[-1]
+            item = CAT.items.get(rk)
+            if item is None or "Media" not in item:
+                return self.send_json(self.mc(generalDecisionCode=2000, generalDecisionText="Unknown item"), 400)
+            STATE.streams.append({"path": p, **{k: v[0] for k, v in q.items() if k != "X-Plex-Token"},
+                                  "profileExtra": self.headers.get("X-Plex-Client-Profile-Extra")})
+            media = json.loads(json.dumps(item["Media"][0]))
+            media["selected"] = True
+            media["Part"][0]["decision"] = "transcode"
+            return self.send_json(self.mc(size=1, generalDecisionCode=1001, generalDecisionText="Direct play not available; Conversion OK.",
+                                          transcodeDecisionCode=1001, transcodeDecisionText="Conversion OK.",
+                                          Metadata=[{**{k: v for k, v in item.items() if k != "Media"}, "Media": [media]}]))
+        if p == "/video/:/transcode/universal/start.m3u8":
+            rk = q.get("path", [""])[0].rsplit("/", 1)[-1]
+            item = CAT.items.get(rk)
+            session = q.get("session", [""])[0]
+            if item is None or "Media" not in item or not re.fullmatch(r"[\w-]{6,64}", session):
+                return self.send_status(400)
+            kbps = int(q.get("maxVideoBitrate", ["4000"])[0])
+            size = q.get("videoResolution", ["1280x720"])[0]
+            STATE.streams.append({"path": p, **{k: v[0] for k, v in q.items() if k != "X-Plex-Token"},
+                                  "profileExtra": self.headers.get("X-Plex-Client-Profile-Extra")})
+            STATE.sessions[session] = {"file": CAT.part_files[int(item["Media"][0]["Part"][0]["id"])], "kbps": kbps, "size": size,
+                                       "offset": float(q.get("offset", ["0"])[0]), "dir": None, "lock": threading.Lock()}
+            body = (f"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH={kbps * 1000},RESOLUTION={size},CODECS=\"avc1.64001f,mp4a.40.2\"\n"
+                    f"session/{session}/base/index.m3u8\n").encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/vnd.apple.mpegurl")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            return self.wfile.write(body) if self.command != "HEAD" else None
+        if p == "/video/:/transcode/universal/stop":
+            sess = STATE.sessions.pop(q.get("session", [""])[0], None)
+            if sess and sess["dir"]:
+                shutil.rmtree(sess["dir"], ignore_errors=True)
+            return self.send_status(200)
 
         # Downloads queue --------------------------------------------------------------------------------
         if p == "/downloadQueue" and method == "POST":
@@ -540,6 +784,38 @@ class Handler(BaseHTTPRequestHandler):
         if status == "available":
             out["fileSize"] = size
         return out
+
+    def with_extra_subs(self, item):
+        extra = CAT.extra_subs.get(item["ratingKey"])
+        if not extra:
+            return item
+        out = json.loads(json.dumps(item))
+        out["Media"][0]["Part"][0]["Stream"] += extra
+        return out
+
+    def send_hls(self, session, name):
+        """The transcoder's HLS for a session: rendered once with ffmpeg (H.264 and AAC in MPEG-TS), then served."""
+        sess = STATE.sessions.get(session)
+        if sess is None:
+            return self.send_status(404)
+        with sess["lock"]:
+            if sess["dir"] is None:
+                if shutil.which("ffmpeg") is None:
+                    return self.send_status(503)
+                out = tempfile.mkdtemp(prefix="mock-hls-")
+                w, h = sess["size"].split("x")
+                cmd = ["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{sess['offset']:.3f}", "-i", os.path.join(MEDIA, sess["file"]),
+                       "-c:v", "libx264", "-preset", "ultrafast", "-g", "48", "-b:v", f"{sess['kbps']}k", "-vf", f"scale={w}:{h}",
+                       "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-f", "hls", "-hls_time", "4", "-hls_playlist_type", "vod",
+                       "-hls_segment_filename", os.path.join(out, "%05d.ts"), os.path.join(out, "index.m3u8")]
+                if subprocess.run(cmd).returncode != 0:
+                    shutil.rmtree(out, ignore_errors=True)
+                    return self.send_status(500)
+                sess["dir"] = out
+        path = os.path.join(sess["dir"], name)
+        if not os.path.exists(path):
+            return self.send_status(404)
+        return self.send_file(path, "application/vnd.apple.mpegurl" if name.endswith(".m3u8") else "video/mp2t")
 
     def part_path(self, part_id):
         fname = CAT.part_files.get(part_id)
