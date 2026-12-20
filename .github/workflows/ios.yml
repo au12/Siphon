@@ -150,10 +150,10 @@ jobs:
             -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export" "${auth[@]}" 2>&1 | tee export.log
           grep -qE "Upload succeeded|EXPORT SUCCEEDED" export.log
           if [ "$DESTINATION" = export ]; then
-            codesign -d --entitlements - "$RUNNER_TEMP/export/Siphon.ipa" 2>/dev/null || true
+            grep -iE "app ?group|application-groups|provisioning profile" archive.log export.log | sort -u | head -20 || true
             cd "$RUNNER_TEMP" && unzip -q -o export/Siphon.ipa -d ipa
             for b in ipa/Payload/Siphon.app ipa/Payload/Siphon.app/PlugIns/SiphonWidgets.appex; do
-              echo "== $b"; codesign -d --entitlements - "$b" 2>&1 | grep -A3 application-groups || echo "(no App Group)"
+              echo "== $b"; codesign -d --entitlements - --xml "$b" 2>/dev/null | plutil -p - 2>&1 | head -30
             done
             echo "::notice::Signed export of Siphon $v works; nothing was uploaded."
           else
