@@ -74,8 +74,9 @@ jobs:
           path: apps/apple/Siphon-*-unsigned.ipa
           retention-days: 30
 
-  # Signed build to TestFlight with the App Store Connect API key (needs the Admin role). Siphon has no
-  # entitlements, so it archives unsigned and signs at export with Apple's cloud-managed certificate.
+  # Signed build to TestFlight with the App Store Connect API key (needs the Admin role). It archives signed:
+  # an unsigned archive kept MPVKit's own signatures on the bundled libraries, which App Store Connect rejected
+  # (Invalid Signature). Each signed archive on a fresh runner makes an Apple Development certificate.
   testflight:
     name: Upload to TestFlight
     if: inputs.version != '' || (github.event_name == 'workflow_dispatch' && inputs.testflight)
@@ -125,8 +126,8 @@ jobs:
           PLIST
           xcodebuild archive -project Siphon.xcodeproj -scheme Siphon -configuration Release \
             -destination generic/platform=iOS -archivePath "$RUNNER_TEMP/Siphon.xcarchive" \
-            CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
-            MARKETING_VERSION="$v" 2>&1 | tee archive.log | grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)" || true
+            CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            MARKETING_VERSION="$v" "${auth[@]}" 2>&1 | tee archive.log | grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)" || true
           grep -q "ARCHIVE SUCCEEDED" archive.log
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Siphon.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export" "${auth[@]}" 2>&1 | tee export.log
@@ -136,7 +137,7 @@ jobs:
         if: failure()
         run: |
           grep -hE "error:|No profiles|Provisioning|bundle identifier|App Store Connect" archive.log export.log 2>/dev/null | sort -u | head -40 || true
-          echo "::error::If the app record can't be found, create Siphon in App Store Connect (bundle ID com.au12.siphon). If it can't make a certificate or profile, the API key needs the Admin role."
+          echo "::error::If the app record can't be found, create Siphon in App Store Connect (bundle ID com.au12.siphon). If it can't make a certificate or profile, the API key needs the Admin role and the team needs a registered device."
       - name: No signing secrets
         if: env.APPLE_API_KEY_P8 == ''
         working-directory: .
