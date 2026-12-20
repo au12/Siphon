@@ -77,7 +77,11 @@ class Session(private val context: Context, private val prefs: Prefs) {
     /** Screenshots and end-to-end runs against mock/server.py sign in by themselves. */
     suspend fun ensureDemoSignIn() {
         if (token != null) return
-        runCatching { complete("mock-token") }.onFailure { AppLog.error("Demo sign-in failed: ${it.message}") }
+        // The emulator can take a moment to reach the mock server on the first launch.
+        repeat(10) { attempt ->
+            if (runCatching { complete("mock-token") }.onFailure { if (attempt == 9) AppLog.error("Demo sign-in failed: ${it.message}") }.isSuccess) return
+            kotlinx.coroutines.delay(1500)
+        }
     }
 
     suspend fun createPin(strong: Boolean): PlexPin = tv.createPin(strong)

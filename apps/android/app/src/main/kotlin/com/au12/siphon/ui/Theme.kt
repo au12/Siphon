@@ -158,7 +158,8 @@ val Body = FontFamily(
 )
 
 private val SiphonTypography = Typography().let { d ->
-    fun TextStyle.body() = copy(fontFamily = Body)
+    // Radio Canada is open enough on its own; Material's extra tracking (up to 0.5 sp) makes it look airy.
+    fun TextStyle.body() = copy(fontFamily = Body, letterSpacing = (letterSpacing.value.coerceAtMost(0.1f)).sp)
     fun TextStyle.title() = copy(fontFamily = Display, fontWeight = FontWeight.SemiBold)
     d.copy(
         displayLarge = d.displayLarge.title(), displayMedium = d.displayMedium.title(), displaySmall = d.displaySmall.title(),
