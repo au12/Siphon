@@ -102,3 +102,22 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(try ThemeMath.parse(ThemeMath.json(t)).get(), t)
     }
 }
+
+final class RuleStoreTests: XCTestCase {
+    func testRulesRoundTripAndMissingFile() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = RuleStore(file: dir.appendingPathComponent("rules.json"))
+        let empty = await store.load()
+        XCTAssertEqual(empty, [])
+        var rule = KeepRule(serverId: "s1", serverName: "Home", ratingKey: "42", title: "Harbor Lights", thumb: nil, limit: 3,
+                            presetId: "720", removeWatched: .day)
+        rule.note = "Storage limit reached"
+        try await store.save([rule])
+        let loaded = await store.load()
+        XCTAssertEqual(loaded.count, 1)
+        XCTAssertEqual(loaded.first?.id, rule.id)
+        XCTAssertEqual(loaded.first?.spec, rule.spec)
+        XCTAssertEqual(loaded.first?.note, "Storage limit reached")
+        XCTAssertEqual(loaded.first?.createdAt.timeIntervalSince1970 ?? 0, rule.createdAt.timeIntervalSince1970, accuracy: 0.001)
+    }
+}

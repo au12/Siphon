@@ -110,3 +110,25 @@ public enum DiskSpace {
     /// Leave this much free after a download so the device keeps working.
     public static let reserve: Int64 = 1_000_000_000
 }
+
+/// Keep-downloaded rules, one JSON file written atomically.
+public actor RuleStore {
+    public let file: URL
+
+    public init(file: URL) { self.file = file }
+
+    public func load() -> [KeepRule] {
+        guard let data = try? Data(contentsOf: file) else { return [] }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .secondsSince1970
+        return (try? decoder.decode([KeepRule].self, from: data)) ?? []
+    }
+
+    public func save(_ rules: [KeepRule]) throws {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .secondsSince1970
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(rules).write(to: file, options: .atomic)
+    }
+}

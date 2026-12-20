@@ -136,6 +136,12 @@ public struct DownloadRecord: Codable, Hashable, Sendable, Identifiable {
     public var watchDirty: Bool
     public var watchChangedAt: Date?
     public var lastPlayedAt: Date?
+    /// The keep-downloaded rule that added this download, or nil when the person added it.
+    public var ruleId: String?
+    /// When this device learned it was watched; keep-downloaded rules remove watched episodes from this time.
+    public var watchedAt: Date?
+    /// The person chose "Download now": Wi-Fi-only and charging-only don't hold this one back.
+    public var downloadNow: Bool?
 
     public init(serverId: String, serverName: String, item: PlexMetadata, presetId: String, plan: DownloadPlan,
                 source: SourceMedia, mediaIndex: Int, order: Double) {
@@ -165,7 +171,21 @@ public struct DownloadRecord: Codable, Hashable, Sendable, Identifiable {
         addedAt = Date()
         viewOffsetMs = item.viewOffset ?? 0
         watched = item.isWatched
+        watchedAt = item.isWatched ? item.lastViewedAt.map { Date(timeIntervalSince1970: TimeInterval($0)) } ?? Date() : nil
         watchDirty = false
+    }
+
+    /// Records a change of watched state, keeping `watchedAt` in step.
+    public mutating func markWatched(_ value: Bool, at date: Date = Date()) {
+        if value && !watched { watchedAt = date }
+        if !value { watchedAt = nil }
+        watched = value
+    }
+
+    /// What the keep-downloaded planner needs to know about this download.
+    public func ruleRecord(playing: Bool) -> RuleRecord {
+        RuleRecord(id: id, ratingKey: ratingKey, ruleId: ruleId, state: state.rawValue, watched: watched,
+                   watchedAt: watchedAt.map { Int64($0.timeIntervalSince1970) }, playing: playing)
     }
 
     public static func makeId(serverId: String, ratingKey: String) -> String {

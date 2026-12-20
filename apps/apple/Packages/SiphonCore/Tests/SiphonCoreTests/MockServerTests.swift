@@ -122,6 +122,34 @@ final class MockServerTests: XCTestCase {
         XCTAssertFalse(after.contains { $0.id == item })
     }
 
+    func testKeepRuleAgainstTheServer() async throws {
+        let server = PlexServerClient(base: base, token: "mock-token", http: http)
+        let shows = try await server.items(section: "2", start: 0, size: 50).items
+        let show = try XCTUnwrap(shows.first { $0.title == "Kitchen Physics" })
+        func episodes() async throws -> [RuleEpisode] {
+            try await server.allLeaves(show.ratingKey).map { RuleEpisode(ratingKey: $0.ratingKey, season: $0.parentIndex ?? 1, episode: $0.index ?? 0, watched: $0.isWatched) }
+        }
+        let rule = RuleSpec(id: "r1", limit: 3, removeWatched: .now)
+        let first = RulePlanner.plan(rule, episodes: try await episodes(), records: [], now: 0)
+        XCTAssertEqual(first.add.count, 3)
+        XCTAssertEqual(first.remove, [])
+
+        // The batch fetch brings markers, so a download keeps skip intro and credits.
+        let items = try await server.metadata(first.add)
+        XCTAssertEqual(items.map(\.ratingKey), first.add)
+        let markers = try XCTUnwrap(items.first?.sourceMedia(mediaIndex: 0)?.markers)
+        XCTAssertEqual(markers.map(\.type), ["intro", "credits"])
+
+        // The first kept episode is watched somewhere: it goes, and the next one comes.
+        try await server.scrobble(ratingKey: first.add[0])
+        let records = first.add.map { RuleRecord(id: "srv-\($0)", ratingKey: $0, ruleId: "r1", state: "ready", watched: $0 == first.add[0], watchedAt: 0) }
+        let second = RulePlanner.plan(rule, episodes: try await episodes(), records: records, now: 10)
+        XCTAssertEqual(second.remove, ["srv-\(first.add[0])"])
+        XCTAssertEqual(second.add.count, 1)
+        XCTAssertFalse(first.add.contains(second.add[0]))
+        try await server.unscrobble(ratingKey: first.add[0])
+    }
+
     func testOriginalDownloadRangesAndWatchState() async throws {
         let server = PlexServerClient(base: base, token: "mock-token", http: http)
         let movies = try await server.items(section: "1", start: 0, size: 50).items

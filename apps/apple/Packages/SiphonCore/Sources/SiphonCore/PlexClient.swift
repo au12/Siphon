@@ -420,7 +420,8 @@ public struct PlexServerClient: Sendable {
         var i = 0
         while i < ratingKeys.count {
             let batch = ratingKeys[i..<min(ratingKeys.count, i + 40)]
-            out += try await container("/library/metadata/\(batch.joined(separator: ","))").metadata
+            // Markers and chapters too: a download keeps them, so skip intro works offline.
+            out += try await container("/library/metadata/\(batch.joined(separator: ","))", [("includeMarkers", "1"), ("includeChapters", "1")]).metadata
             i += 40
         }
         return out

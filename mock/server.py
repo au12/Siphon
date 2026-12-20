@@ -131,6 +131,7 @@ class Catalogue:
                               "grandparentTitle": title, "grandparentRatingKey": show,
                               "grandparentThumb": f"/library/metadata/{show}/thumb/{NOW}",
                               "viewCount": 1 if (sn == 1 and en <= 2) else 0})
+                    m["Marker"] = [{"type": "intro", "startTimeOffset": 2000, "endTimeOffset": 8000}] + m["Marker"]
                     self.colors[ep] = color
                     self.items[ep] = m
                     self.children[season].append(ep)
@@ -387,17 +388,22 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("X-Plex-Container-Size") or q.get("X-Plex-Container-Size", ["50"])[0])
             page = items[start:start + size]
             return self.send_json(self.mc(size=len(page), totalSize=len(items), offset=start, Metadata=page))
+        # Like Plex, markers only come with includeMarkers=1.
+        def markers(items):
+            if q.get("includeMarkers") == ["1"]:
+                return items
+            return [{k: v for k, v in it.items() if k != "Marker"} for it in items]
         m = re.match(r"^/library/metadata/([\d,]+)$", p)
         if m and method == "GET":
-            found = [CAT.items[k] for k in m.group(1).split(",") if k in CAT.items]
+            found = markers([CAT.items[k] for k in m.group(1).split(",") if k in CAT.items])
             return self.send_json(self.mc(size=len(found), allowSync=True, Metadata=found)) if found else self.send_status(404)
         m = re.match(r"^/library/metadata/(\d+)/allLeaves$", p)
         if m:
-            leaves = [CAT.items[e] for season in CAT.children.get(m.group(1), []) for e in CAT.children.get(season, [])]
+            leaves = markers([CAT.items[e] for season in CAT.children.get(m.group(1), []) for e in CAT.children.get(season, [])])
             return self.send_json(self.mc(size=len(leaves), Metadata=leaves))
         m = re.match(r"^/library/metadata/(\d+)/children$", p)
         if m:
-            kids = [CAT.items[k] for k in CAT.children.get(m.group(1), [])]
+            kids = markers([CAT.items[k] for k in CAT.children.get(m.group(1), [])])
             return self.send_json(self.mc(size=len(kids), Metadata=kids))
         m = re.match(r"^/library/metadata/(\d+)/(thumb|art)/\d+$", p)
         if m:
