@@ -423,6 +423,7 @@ fun ShowScreen(nav: Nav, show: PlexMetadata, initialSeason: String?) {
             if (episodes.isNotEmpty()) item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SecondaryButton("Download season") { sheet = episodes }
+                    SeasonQueueButton(seasons.firstOrNull { it.ratingKey == season }, show)
                     val unwatched = episodes.filter { !it.isWatched }
                     if (unwatched.isNotEmpty()) SecondaryButton("Next ${minOf(3, unwatched.size)} unwatched") { sheet = unwatched.take(3) }
                 }
@@ -505,6 +506,7 @@ fun DetailScreen(nav: Nav, item: PlexMetadata) {
                 else SecondaryButton("Download", Modifier.fillMaxWidth()) { if (full != null && state.downloadsAllowed) showSheet = true }
                 if (!state.downloadsAllowed) Banner("The owner of ${state.server?.name ?: "this server"} hasn't allowed downloads for your account.", "error")
             }
+            if (m.isPlayable && (state.isOnline || record?.state == DownloadState.READY)) QueueButtons(m)
             full?.let { f -> f.sourceMedia(f.bestMediaIndex)?.let { TechCard(it) } }
             error?.let { Banner(it, "error") }
         }
@@ -739,6 +741,7 @@ fun DownloadsScreen(nav: Nav) {
                     }
                 }
             }
+            item(key = "play-queue") { QueueCard(nav) }
             if (records.isEmpty() && rules.isEmpty()) item { EmptyState("No downloads yet", "Pick a movie or episode and choose Download. Siphon checks every file plays before calling it ready.") }
             if (rules.isNotEmpty()) {
                 item(key = "h-kept") {
@@ -754,7 +757,7 @@ fun DownloadsScreen(nav: Nav) {
             if (failed.isNotEmpty()) { header("Needs attention"); items(failed, key = { it.id }) { DownloadRow(it, live[it.id] ?: 0) { nav.push(Screen.DownloadDetail(it.id)) } } }
             if (inProgress.isNotEmpty()) { header("In progress"); items(inProgress, key = { it.id }) { DownloadRow(it, live[it.id] ?: 0) { nav.push(Screen.DownloadDetail(it.id)) } } }
             if (queue.isNotEmpty()) {
-                header("Up next · long-press and drag to reorder")
+                header("Waiting to download · long-press and drag to reorder")
                 item(key = "queue") { ReorderableQueue(queue) { nav.push(Screen.DownloadDetail(it.id)) } }
             }
             if (ready.isNotEmpty()) { header("Ready to watch · ${ready.size}"); items(ready, key = { it.id }) { DownloadRow(it, 0) { nav.push(Screen.DownloadDetail(it.id)) } } }

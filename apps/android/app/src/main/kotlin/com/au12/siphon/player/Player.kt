@@ -16,6 +16,7 @@ import android.view.SurfaceView
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -577,8 +578,11 @@ class PlayerActivity : ComponentActivity() {
                 if (m != null) {
                     key(m) {
                         val stream = m.item.stream
+                        val queued by PlayQueue.items.collectAsState()
+                        val fromQueue = queued.firstOrNull()?.takeIf { m.record != null || request?.queue.isNullOrEmpty() }
                         PlayerScreen(m,
-                            next = m.record?.let { r -> SiphonApp.instance.downloads.nextEpisode(r)?.let { com.au12.siphon.ui.UpNext.of(it) } } ?: streamNext,
+                            next = fromQueue?.let { com.au12.siphon.ui.UpNext(if (it.type == "episode") it.showTitle ?: it.title else it.title, it.episodeLabel) }
+                                ?: m.record?.let { r -> SiphonApp.instance.downloads.nextEpisode(r)?.let { com.au12.siphon.ui.UpNext.of(it) } } ?: streamNext,
                             stream = stream?.let { s -> com.au12.siphon.ui.StreamControls(s.quality, if (s.isTranscode) "Converting on the server" else "Playing the original from the server") { q -> startStream(q, (m.position * 1000).toLong()) } },
                             onClose = { finish() }, onNext = { playNext() }, onPip = { enterPip() })
                     }
@@ -627,6 +631,18 @@ class PlayerActivity : ComponentActivity() {
     private fun playNext() {
         val current = model ?: return
         val r = current.record
+        // The playback queue comes first, unless a stream is playing its own list (a playlist or collection).
+        if (r != null || request?.queue.isNullOrEmpty()) {
+            val q = PlayQueue.popFirst()
+            if (q != null) {
+                val d = PlayQueue.download(q)
+                if (d != null) { open(d.id); return }
+                request = StreamRequest(q.serverId, q.ratingKey)
+                model?.release(); model = null
+                startStream(null, 0)
+                return
+            }
+        }
         if (r != null) {
             val next = SiphonApp.instance.downloads.nextEpisode(r) ?: return
             open(next.id)

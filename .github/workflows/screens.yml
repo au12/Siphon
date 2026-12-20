@@ -198,6 +198,8 @@ jobs:
             launch downloads --es demoPlay $engine --ez demoSubs true
             sleep 16; shot player-$engine
           done
+          # Playback queue: two movies, one played next, a shuffled season; then the queue plays.
+          launch downloads --ez demoPlayQueue true; sleep 14; shot queue; sleep 12; shot queue-playing
           # Watch Together: host from the player, join from a second session over loopback, pause from the guest.
           launch downloads --es demoPlay native --ez demoTogether true
           sleep 14; shot together; sleep 10

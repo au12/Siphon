@@ -63,6 +63,7 @@ class SiphonApp : Application() {
         instance = this
         prefs = Prefs(this)
         AppLog.init(this, prefs)
+        com.au12.siphon.player.PlayQueue.init(this)
         Demo.load(prefs)
         if (Demo.server != null) prefs.set("debugLog", true)
         DownloadNotifications.channels(this)
@@ -165,6 +166,8 @@ object Demo {
     @Volatile var trackers = false
     /** End-to-end runs: host Watch Together from the player and join it from a second session over loopback. */
     @Volatile var together = false
+    /** End-to-end runs: fill the playback queue and play it. */
+    @Volatile var playQueue = false
 
     fun load(prefs: Prefs) { if (BuildConfig.DEBUG) server = prefs.string("demoServer") }
 
@@ -184,6 +187,7 @@ object Demo {
         music = intent.getBooleanExtra("demoMusic", false)
         trackers = intent.getBooleanExtra("demoTrackers", false)
         together = intent.getBooleanExtra("demoTogether", false)
+        playQueue = intent.getBooleanExtra("demoPlayQueue", false)
         return server != null
     }
 

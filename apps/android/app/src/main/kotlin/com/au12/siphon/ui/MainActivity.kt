@@ -107,6 +107,26 @@ class MainActivity : ComponentActivity() {
                         com.au12.siphon.music.Music.play(tracks.mapNotNull { com.au12.siphon.music.MusicTrack.make(it, st.server!!.id, c) })
                     }
                 }
+                if (com.au12.siphon.Demo.playQueue && app.waitForConnection()) {
+                    // End-to-end runs: queue two movies, one more to play next and a shuffled season; then play it.
+                    val st = app.session.state.value
+                    val c = st.client
+                    val movies = runCatching { c?.items("1", 0, 5)?.first }.getOrNull() ?: emptyList()
+                    val show = runCatching { c?.items("2", 0, 20)?.first }.getOrNull()?.firstOrNull { it.title == "Kitchen Physics" }
+                    val season = show?.let { sh -> runCatching { c?.children(sh.ratingKey) }.getOrNull()?.firstOrNull { it.type == "season" } }
+                    if (movies.size < 3 || season == null) com.au12.siphon.AppLog.error("Demo: nothing to queue")
+                    else {
+                        val q = com.au12.siphon.player.PlayQueue
+                        q.clear()
+                        movies.take(2).forEach { q.add(it, com.au12.siphon.player.PlayQueue.Scope.ITEMS) }
+                        val n = q.add(season, com.au12.siphon.player.PlayQueue.Scope.SEASON, shuffle = true)
+                        q.add(movies[2], com.au12.siphon.player.PlayQueue.Scope.ITEMS, next = true)
+                        com.au12.siphon.AppLog.info("Demo: queue has ${q.items.value.size} ($n shuffled episodes): ${q.items.value.joinToString(" | ") { it.displayTitle }}")
+                        kotlinx.coroutines.delay(8000)
+                        q.playAll(this@MainActivity)
+                        com.au12.siphon.AppLog.info("Demo: playing the queue, ${q.items.value.size} left")
+                    }
+                }
                 com.au12.siphon.Demo.stream?.let { title ->
                     if (app.waitForConnection()) {
                         val st = app.session.state.value
@@ -176,6 +196,7 @@ sealed class Screen {
     data class ThemeImport(val text: String = "") : Screen()
     object SubtitleStyle : Screen()
     object Trackers : Screen()
+    object Queue : Screen()
 }
 
 /** One back stack per tab. */
@@ -259,6 +280,7 @@ fun MainScreen() {
                     is Screen.ThemeImport -> ThemeImportScreen(nav, screen.text)
                     Screen.SubtitleStyle -> SubtitleStyleScreen(nav)
                     Screen.Trackers -> TrackersScreen(nav)
+                    Screen.Queue -> QueueScreen(nav)
                 }
             }
         }
