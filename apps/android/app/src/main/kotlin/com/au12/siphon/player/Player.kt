@@ -32,6 +32,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.exoplayer.ExoPlayer
 import com.au12.siphon.AppLog
@@ -66,6 +67,8 @@ class PlayerModel(private val context: Context, val record: DownloadRecord, val 
     var cues by mutableStateOf<List<String>>(emptyList())
     var cueBitmaps by mutableStateOf<List<Bitmap>>(emptyList())
     var inPip by mutableStateOf(false)
+    /** The picture's shape on the built-in player, which draws to the whole surface; mpv letterboxes by itself. */
+    var videoAspect by mutableStateOf<Float?>(null)
     /** Subtitle timing offset; positive shows them later. */
     var subtitleDelayMs by mutableStateOf(0)
         private set
@@ -219,6 +222,9 @@ class PlayerModel(private val context: Context, val record: DownloadRecord, val 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { paused = !playWhenReady }
             override fun onPlayerError(e: PlaybackException) { error = "This file couldn't be played: ${e.errorCodeName}"; AppLog.error("ExoPlayer: ${e.message}") }
             override fun onTracksChanged(tracks: Tracks) { refreshExoTracks(tracks) }
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) videoAspect = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+            }
             override fun onCues(cueGroup: CueGroup) {
                 cues = cueGroup.cues.mapNotNull { it.text?.toString() }
                 cueBitmaps = cueGroup.cues.mapNotNull { it.bitmap }

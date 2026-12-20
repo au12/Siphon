@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -86,7 +88,7 @@ fun PlayerScreen(model: PlayerModel, next: DownloadRecord?, onClose: () -> Unit,
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        AndroidView(factory = { ctx -> SurfaceView(ctx).also { model.attach(it) } }, modifier = Modifier.fillMaxSize()
+        BoxWithConstraints(Modifier.fillMaxSize()
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { if (controls) controls = false else poke() },
@@ -97,7 +99,17 @@ fun PlayerScreen(model: PlayerModel, next: DownloadRecord?, onClose: () -> Unit,
                             else -> model.togglePause()
                         }
                     })
-            })
+            }, contentAlignment = Alignment.Center) {
+            // The built-in player stretches the picture to the surface, so the surface takes the picture's shape;
+            // mpv keeps the picture's shape inside a full-screen surface by itself.
+            val ratio = model.videoAspect?.takeIf { model.engine == "native" && it > 0f }
+            val surface = when {
+                ratio == null -> Modifier.fillMaxSize()
+                maxWidth / maxHeight > ratio -> Modifier.fillMaxHeight().aspectRatio(ratio)
+                else -> Modifier.fillMaxWidth().aspectRatio(ratio)
+            }
+            AndroidView(factory = { ctx -> SurfaceView(ctx).also { model.attach(it) } }, modifier = surface)
+        }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             // Sized by the picture's height in landscape; in portrait by the width, so a phone held upright doesn't
             // get subtitles taller than the letterboxed picture.
