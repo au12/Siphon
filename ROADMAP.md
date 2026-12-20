@@ -43,6 +43,9 @@
 - Pages open instantly from library data and artwork saved on the device.
 - New type: Fraunces for titles and Radio Canada for text.
 
+### v0.5.1
+- The picture stays fitted when an iPad turns mid-play; Fit, Fill or Stretch on every player.
+
 ## Next
 
 - **libmpv 1.1** on Android once the build moves to Android Gradle Plugin 9 and compile SDK 37.

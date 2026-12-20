@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.5.1 — 2026-12-20
+
+The picture now stays fitted when you turn an iPad mid-play, and you can choose how it fills the screen.
+
+### Fixed
+- **Turning an iPad (or phone) while a video plays** no longer leaves the picture at its old size, crammed toward a corner. Start in portrait, turn to landscape, and the picture fills the screen as it should, for downloads and streams alike. The same goes for resizing the window on a Mac.
+
+### Added
+- **Fit, Fill or Stretch**, as in Plex: Fit shows the whole picture with black bars, Fill fills the screen by trimming the edges, Stretch fills it by changing the shape. Pick it from the button beside the playback speed, or pinch on iPhone, iPad and Mac (out to fill, in to fit). Siphon remembers your choice, and Settings › Playback › Picture sets the default. On both platforms and both players.
+
 ## v0.5.0 — 2026-12-20
 
 Siphon is quicker to get around and easier to start. Sign in right in the app, get from any episode to its show, press and hold anything for its menu, and pages open instantly from what's already on the device.
