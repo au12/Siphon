@@ -99,7 +99,24 @@ class Session(private val context: Context, private val prefs: Prefs) {
         _state.value = State(phase = Phase.SIGNED_OUT)
     }
 
-    suspend fun refresh() {
+    private val refreshLock = Mutex()
+    @Volatile private var refreshedAt = 0L
+
+    private fun recentlyRefreshed() = _state.value.link == Link.Online && System.currentTimeMillis() - refreshedAt < 20_000
+
+    /**
+     * Re-reads the account and servers, then connects. Overlapping calls (the app's start and its first ON_START both
+     * ask) run one at a time, and one that finds a refresh finished in the last 20 seconds stops there unless [force].
+     */
+    suspend fun refresh(force: Boolean = false) {
+        if (!force && recentlyRefreshed()) return
+        refreshLock.withLock {
+            if (!force && recentlyRefreshed()) return
+            refreshNow()
+        }
+    }
+
+    private suspend fun refreshNow() {
         val token = token ?: return
         try {
             val account = tv.account(token)
@@ -137,6 +154,7 @@ class Session(private val context: Context, private val prefs: Prefs) {
         val info = runCatching { c.info() }.getOrNull()
         val hevc = if (server.owned) c.hevcEncoding() else null
         update { it.copy(client = c, link = Link.Online, sections = sections, info = info, hevcEncoding = hevc) }
+        refreshedAt = System.currentTimeMillis()
         AppLog.info("Connected to ${server.name} (downloads allowed: ${info?.allowSync})")
     }
 

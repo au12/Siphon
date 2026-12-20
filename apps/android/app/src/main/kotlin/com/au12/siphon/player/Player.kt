@@ -189,6 +189,7 @@ class PlayerModel(private val context: Context, val record: DownloadRecord, val 
 
     fun release() {
         saveProgress(force = true)
+        pendingLoad = null
         main.removeCallbacks(ticker)
         exo?.release()
         exo = null
@@ -300,7 +301,9 @@ class PlayerModel(private val context: Context, val record: DownloadRecord, val 
         mpv = m
         // libass needs fonts: a config folder with a fonts.conf over the system fonts, and one font as the fallback.
         val configDir = MpvFonts.configDir(context)
-        val options = mutableListOf("vo" to "gpu", "gpu-context" to "android", "opengl-es" to "yes", "hwdec" to "mediacodec,mediacodec-copy",
+        // No video output until the SurfaceView's surface exists: with "gpu" and no surface, mpv gives up on the
+        // picture for the whole file ("Missing surface pointer"). surfaceCreated switches to "gpu".
+        val options = mutableListOf("vo" to "null", "gpu-context" to "android", "opengl-es" to "yes", "hwdec" to "mediacodec,mediacodec-copy",
             "hwdec-codecs" to "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1", "ao" to "audiotrack,opensles", "keep-open" to "yes", "idle" to "yes",
             "config" to "yes", "config-dir" to configDir.path, "terminal" to "no", "input-default-bindings" to "no", "load-scripts" to "no",
             "sub-auto" to "no", "subs-fallback" to "yes", "force-window" to "no", "demuxer-max-bytes" to "150MiB", "save-position-on-quit" to "no")
@@ -327,7 +330,19 @@ class PlayerModel(private val context: Context, val record: DownloadRecord, val 
         m.observeProperty("aid", MPVLib.MpvFormat.MPV_FORMAT_INT64)
         m.observeProperty("sid", MPVLib.MpvFormat.MPV_FORMAT_INT64)
         val target = if (files.size == 1) files[0].path else "edl://" + files.joinToString(";") { "%${it.path.toByteArray().size}%${it.path}" }
-        m.command(arrayOf("loadfile", target, "replace"))
+        // Load once the surface is there (mpv-android does the same), or after a moment regardless, so sound never waits on it.
+        pendingLoad = target
+        if (surfaceReady) loadPending()
+        else main.postDelayed({ loadPending() }, 3000)
+    }
+
+    private var pendingLoad: String? = null
+    private var surfaceReady = false
+
+    private fun loadPending() {
+        val target = pendingLoad ?: return
+        pendingLoad = null
+        mpv?.command(arrayOf("loadfile", target, "replace"))
     }
 
     fun refreshMpvTracks() {
@@ -350,13 +365,16 @@ class PlayerModel(private val context: Context, val record: DownloadRecord, val 
     /** SurfaceView plumbing for whichever engine is playing. */
     val surfaceCallback = object : SurfaceHolder.Callback {
         override fun surfaceCreated(holder: SurfaceHolder) {
+            surfaceReady = true
             exo?.setVideoSurfaceHolder(holder)
             mpv?.let { it.attachSurface(holder.surface); it.setOptionString("force-window", "yes"); it.setPropertyString("vo", "gpu") }
+            loadPending()
         }
         override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
             mpv?.setPropertyString("android-surface-size", "${width}x$height")
         }
         override fun surfaceDestroyed(holder: SurfaceHolder) {
+            surfaceReady = false
             mpv?.let { it.setPropertyString("vo", "null"); it.setOptionString("force-window", "no"); it.detachSurface() }
         }
     }
