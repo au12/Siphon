@@ -185,7 +185,7 @@ jobs:
           sleep 70; shot downloads-later
           launch settings; sleep 10; shot settings
           # Keep downloaded: a rule on a mock show adds the next three episodes; one is marked watched, removed, and the next added.
-          launch downloads --ez demoRule true --ez demoWatch true; sleep 40; shot kept
+          launch downloads --ez demoRule true --ez demoWatch true --ez demoTrackers true; sleep 40; shot kept
           sleep 45; shot kept-later
           for screen in keep theme subtitles; do launch $screen; sleep 12; shot $screen; done
           for engine in native mpv; do

@@ -21,6 +21,10 @@ android {
         versionName = appVersion
         versionCode = versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2]
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        // Tracker client IDs from the build environment (CI sets them from repo secrets); empty: "Not set up in this build".
+        for (name in listOf("TRAKT_CLIENT_ID", "TRAKT_CLIENT_SECRET", "SIMKL_CLIENT_ID", "ANILIST_CLIENT_ID", "MAL_CLIENT_ID")) {
+            buildConfigField("String", name, "\"" + (System.getenv(name) ?: "").replace("\"", "") + "\"")
+        }
     }
 
     signingConfigs {

@@ -65,6 +65,7 @@ class PlayerModel(private val context: Context, val item: PlaybackItem, val engi
     private val reporter = item.stream?.let { StreamReporter(it) }
     private val remembers = SiphonApp.instance.prefs.rememberTracks.value
     private var appliedMemory = false
+    private var reportedWatched = false
     /** A seek in a stream the server converts: the stream restarts at the new point. */
     var onTranscodeSeek: ((Double) -> Unit)? = null
     var position by mutableStateOf((item.stream?.timeBaseMs ?: 0) / 1000.0)
@@ -287,6 +288,11 @@ class PlayerModel(private val context: Context, val item: PlaybackItem, val engi
         val r = item.record
         if (r != null) SiphonApp.instance.downloads.saveProgress(r.id, (position * 1000).toLong(), (duration * 1000).toLong())
         else reporter?.progress((position * 1000).toLong(), (duration * 1000).toLong(), paused)
+        // A stream watched past 90 % goes to the trackers (a download does through its record).
+        if (item.stream != null && !reportedWatched && position >= duration * 0.9) {
+            reportedWatched = true
+            com.au12.siphon.trackers.TrackerSync.watched(item.serverId, item.ratingKey)
+        }
     }
 
     fun release() {

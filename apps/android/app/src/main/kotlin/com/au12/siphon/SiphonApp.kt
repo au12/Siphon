@@ -111,6 +111,7 @@ class SiphonApp : Application() {
             if (waitForConnection()) {
                 rules.refresh(force = true, reason = "launch")
                 downloads.repairExtras()
+                com.au12.siphon.trackers.TrackerSync.flush()
             } else {
                 rules.tidyOffline()
             }
@@ -160,6 +161,8 @@ object Demo {
     @Volatile var streamQuality: String? = null
     /** End-to-end runs: play and download the first album of the mock music library. */
     @Volatile var music = false
+    /** End-to-end runs: connect every tracker to the mock. */
+    @Volatile var trackers = false
 
     fun load(prefs: Prefs) { if (BuildConfig.DEBUG) server = prefs.string("demoServer") }
 
@@ -177,6 +180,7 @@ object Demo {
         stream = intent.getStringExtra("demoStream")
         streamQuality = intent.getStringExtra("demoStreamQuality")
         music = intent.getBooleanExtra("demoMusic", false)
+        trackers = intent.getBooleanExtra("demoTrackers", false)
         return server != null
     }
 
@@ -368,6 +372,21 @@ object TokenStore {
     }.getOrNull()
 
     fun clear(context: Context) = context.getSharedPreferences("auth", Context.MODE_PRIVATE).edit().clear().apply()
+
+    /** Another secret (a tracker's sign-in), encrypted the same way, under [name]. Null removes it. */
+    fun saveNamed(context: Context, name: String, value: String?) {
+        val sp = context.getSharedPreferences("auth", Context.MODE_PRIVATE)
+        if (value == null) { sp.edit().remove("n-$name").apply(); return }
+        val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
+        sp.edit().putString("n-$name", Base64.encodeToString(c.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(c.doFinal(value.toByteArray()), Base64.NO_WRAP)).apply()
+    }
+
+    fun loadNamed(context: Context, name: String): String? = runCatching {
+        val blob = context.getSharedPreferences("auth", Context.MODE_PRIVATE).getString("n-$name", null) ?: return null
+        val (iv, data) = blob.split(":", limit = 2)
+        val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP))) }
+        String(c.doFinal(Base64.decode(data, Base64.NO_WRAP)))
+    }.getOrNull()
 
     /** The token of the account that signed in, kept while another Plex Home profile is in use. */
     fun saveHome(context: Context, token: String?) {

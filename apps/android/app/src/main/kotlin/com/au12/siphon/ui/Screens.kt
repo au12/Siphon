@@ -973,6 +973,8 @@ fun SettingsScreen(nav: Nav) {
                 choice("Away from home", streamAway, qualities) { prefs.set("streamQualityAway", it) }
                 choice("On mobile data", streamCell, qualities) { prefs.set("streamQualityCellular", it) }
                 toggle("Remember audio and subtitles", rememberTracks, "rememberTracks")
+                val trackerTokens by com.au12.siphon.trackers.TrackerSync.tokens.collectAsState()
+                row("Trackers", trackerTokens.keys.joinToString { it.title }.ifEmpty { "None" } + " ›") { nav.push(Screen.Trackers) }
             }
             section("Playback", "Automatic uses the built-in player when it can play a file with hardware decoding, and mpv for everything else.") {
                 choice("Player", engineChoice, listOf("auto" to "Automatic", "mpv" to "mpv", "native" to "Built-in")) { prefs.set("engine", it) }

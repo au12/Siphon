@@ -416,3 +416,78 @@ fun RatingRow(item: PlexMetadata) {
         if (failed) Text("Couldn't save", color = t.danger, fontSize = 12.sp)
     }
 }
+
+// MARK: - Trackers
+
+/** Settings › Trackers: connect Trakt, Simkl, AniList and MyAnimeList. */
+@Composable
+fun TrackersScreen(nav: Nav) {
+    val t = LocalSiphon.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val sync = com.au12.siphon.trackers.TrackerSync
+    val tokens by sync.tokens.collectAsState()
+    val status by sync.status.collectAsState()
+    val scope = rememberCoroutineScope()
+    var device by remember { mutableStateOf<Pair<com.au12.siphon.core.TrackerKind, com.au12.siphon.core.DeviceCode>?>(null) }
+    var waiting by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var pasting by remember { mutableStateOf(false) }
+    var pasted by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    fun open(url: String) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+    fun connect(kind: com.au12.siphon.core.TrackerKind) {
+        error = null
+        when (kind) {
+            com.au12.siphon.core.TrackerKind.TRAKT, com.au12.siphon.core.TrackerKind.SIMKL -> scope.launch {
+                try {
+                    val code = sync.client.startDevice(kind)
+                    device = kind to code
+                    waiting = scope.launch {
+                        try { sync.waitForApproval(kind, code) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = e.message }
+                        device = null
+                    }
+                } catch (e: Exception) { error = e.message }
+            }
+            com.au12.siphon.core.TrackerKind.ANILIST -> sync.client.anilistAuthorizeUrl()?.let { open(it); pasting = true }
+            com.au12.siphon.core.TrackerKind.MAL -> sync.malSignInUrl()?.let { open(it) }
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        TopBar("Trackers", onBack = { nav.pop() })
+        Column(Modifier.padding(horizontal = 16.dp).widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.au12.siphon.core.TrackerKind.entries.forEach { kind ->
+                Row(Modifier.fillMaxWidth().card(t, 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(kind.title, color = t.text)
+                        status[kind]?.let { Text(it, color = t.text3, fontSize = 12.sp) }
+                    }
+                    when {
+                        !sync.available(kind) -> Text("Not set up in this build", color = t.text3, fontSize = 12.sp)
+                        tokens.containsKey(kind) -> TextButton(onClick = { sync.disconnect(kind) }) { Text("Disconnect", color = t.danger) }
+                        else -> TextButton(onClick = { connect(kind) }) { Text("Connect", color = t.accent) }
+                    }
+                }
+            }
+            error?.let { Banner(it, "error") }
+            Text("Siphon sends what you finish in Siphon, downloads and streams alike; watches made offline go once you're back online. Trakt and Simkl match by IMDb, TMDB and TVDB IDs; AniList and MyAnimeList by title, so only anime they list is updated.",
+                color = t.text3, fontSize = 12.sp)
+        }
+    }
+    device?.let { (kind, code) ->
+        AlertDialog(onDismissRequest = { waiting?.cancel(); device = null }, title = { Text("Connect ${kind.title}") }, text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Text("On any device, go to", color = t.text2)
+                Text(code.verificationUrl.removePrefix("https://"), color = t.accent, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { open(code.verificationUrl) })
+                Text(code.userCode, color = t.text, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp)
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = t.accent)
+            }
+        }, confirmButton = { TextButton(onClick = { waiting?.cancel(); device = null }) { Text("Cancel") } })
+    }
+    if (pasting) AlertDialog(onDismissRequest = { pasting = false }, title = { Text("Paste the AniList token") }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("AniList shows a token after you approve Siphon. Copy it and paste it here.", color = t.text2, fontSize = 13.sp)
+            OutlinedTextField(pasted, { pasted = it.trim() }, singleLine = true, label = { Text("Token") })
+        }
+    }, confirmButton = {
+        TextButton(onClick = { if (pasted.isNotEmpty()) sync.save(com.au12.siphon.core.TrackerToken(pasted), com.au12.siphon.core.TrackerKind.ANILIST); pasted = ""; pasting = false }) { Text("Connect", color = t.accent) }
+    }, dismissButton = { TextButton(onClick = { pasting = false }) { Text("Cancel") } })
+}

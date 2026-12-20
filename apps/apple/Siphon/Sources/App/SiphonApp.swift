@@ -111,6 +111,10 @@ enum Demo {
                                           thumb: show.thumb, limit: 3, presetId: "original", removeWatched: .now))
         }
         guard UserDefaults.standard.bool(forKey: "demoWatch") else { return }
+        // With demoTrackers, wait for the trackers to connect so the watch below reaches them.
+        if UserDefaults.standard.bool(forKey: "demoTrackers") {
+            for _ in 0..<30 where !TrackerSync.shared.connected(.mal) { try? await Task.sleep(nanoseconds: 500_000_000) }
+        }
         for _ in 0..<120 {
             if let first = app.downloads.records.filter({ $0.ruleId != nil && $0.state == .ready && !$0.watched })
                 .min(by: { ($0.seasonIndex ?? 0, $0.episodeIndex ?? 0) < ($1.seasonIndex ?? 0, $1.episodeIndex ?? 0) }) {

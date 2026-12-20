@@ -84,6 +84,15 @@ class MainActivity : ComponentActivity() {
             app.prefs.set("debugLog", true)
             app.scope.launch {
                 app.session.ensureDemoSignIn()
+                if (com.au12.siphon.Demo.trackers) {
+                    val sync = com.au12.siphon.trackers.TrackerSync
+                    for (kind in listOf(com.au12.siphon.core.TrackerKind.TRAKT, com.au12.siphon.core.TrackerKind.SIMKL)) {
+                        runCatching { sync.waitForApproval(kind, sync.client.startDevice(kind)) }
+                    }
+                    sync.save(com.au12.siphon.core.TrackerToken("anilist-token"), com.au12.siphon.core.TrackerKind.ANILIST)
+                    runCatching { sync.save(sync.client.malExchange("mock-code", "demo"), com.au12.siphon.core.TrackerKind.MAL) }
+                    com.au12.siphon.AppLog.info("Demo: trackers connected: ${com.au12.siphon.core.TrackerKind.entries.filter { sync.connected(it) }.joinToString { it.title }}")
+                }
                 if (com.au12.siphon.Demo.queue) com.au12.siphon.Demo.queueSamples(app)
                 if (com.au12.siphon.Demo.rule) com.au12.siphon.Demo.keepShow(app)
                 if (com.au12.siphon.Demo.music && app.waitForConnection()) {
@@ -145,6 +154,8 @@ object ThemeLinks {
     fun take(intent: Intent?) {
         val data = intent?.dataString ?: return
         if (data.startsWith(com.au12.siphon.core.ThemeMath.LINK_PREFIX)) pending.value = data
+        // MyAnimeList's sign-in coming back: siphon://mal?code=…
+        if (data.startsWith("siphon://mal")) SiphonApp.instance.scope.launch { com.au12.siphon.trackers.TrackerSync.handleCallback(data) }
     }
 }
 
@@ -164,6 +175,7 @@ sealed class Screen {
     object ThemeEditor : Screen()
     data class ThemeImport(val text: String = "") : Screen()
     object SubtitleStyle : Screen()
+    object Trackers : Screen()
 }
 
 /** One back stack per tab. */
@@ -246,6 +258,7 @@ fun MainScreen() {
                     Screen.ThemeEditor -> ThemeEditorScreen(nav)
                     is Screen.ThemeImport -> ThemeImportScreen(nav, screen.text)
                     Screen.SubtitleStyle -> SubtitleStyleScreen(nav)
+                    Screen.Trackers -> TrackersScreen(nav)
                 }
             }
         }

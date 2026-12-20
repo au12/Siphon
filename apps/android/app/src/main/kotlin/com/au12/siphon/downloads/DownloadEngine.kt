@@ -279,12 +279,18 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
             (if (watched) r.markWatched(true) else r).copy(viewOffsetMs = if (watched) 0 else maxOf(0, ms), watchDirty = true,
                 watchChangedAt = System.currentTimeMillis(), lastPlayedAt = System.currentTimeMillis())
         }
-        if (changed != null && was == false && changed.watched) _events.tryEmit(DownloadEvent.Watched(changed))
+        if (changed != null && was == false && changed.watched) {
+            _events.tryEmit(DownloadEvent.Watched(changed))
+            com.au12.siphon.trackers.TrackerSync.watched(changed.serverId, changed.ratingKey)
+        }
     }
 
     fun setWatched(id: String, watched: Boolean) {
         val changed = update(id) { it.markWatched(watched).copy(viewOffsetMs = 0, watchDirty = true, watchChangedAt = System.currentTimeMillis()) }
-        if (changed != null) _events.tryEmit(DownloadEvent.Watched(changed))
+        if (changed != null) {
+            _events.tryEmit(DownloadEvent.Watched(changed))
+            if (watched) com.au12.siphon.trackers.TrackerSync.watched(changed.serverId, changed.ratingKey)
+        }
         scope.launch { syncWatchState() }
     }
 
