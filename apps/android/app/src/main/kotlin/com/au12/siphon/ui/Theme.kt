@@ -339,6 +339,8 @@ object SiphonIcons {
     val Back10 = icon("Back10") { moveTo(12f, 5f); lineTo(12f, 1f); lineTo(7f, 6f); lineTo(12f, 11f); lineTo(12f, 7f); curveTo(15.3f, 7f, 18f, 9.7f, 18f, 13f); curveTo(18f, 16.3f, 15.3f, 19f, 12f, 19f); curveTo(8.7f, 19f, 6f, 16.3f, 6f, 13f); lineTo(4f, 13f); curveTo(4f, 17.4f, 7.6f, 21f, 12f, 21f); curveTo(16.4f, 21f, 20f, 17.4f, 20f, 13f); curveTo(20f, 8.6f, 16.4f, 5f, 12f, 5f); close() }
     val Forward10 = icon("Forward10") { moveTo(12f, 5f); lineTo(12f, 1f); lineTo(17f, 6f); lineTo(12f, 11f); lineTo(12f, 7f); curveTo(8.7f, 7f, 6f, 9.7f, 6f, 13f); curveTo(6f, 16.3f, 8.7f, 19f, 12f, 19f); curveTo(15.3f, 19f, 18f, 16.3f, 18f, 13f); lineTo(20f, 13f); curveTo(20f, 17.4f, 16.4f, 21f, 12f, 21f); curveTo(7.6f, 21f, 4f, 17.4f, 4f, 13f); curveTo(4f, 8.6f, 7.6f, 5f, 12f, 5f); close() }
     val Subtitles = icon("Subtitles") { moveTo(4f, 5f); lineTo(20f, 5f); lineTo(20f, 19f); lineTo(4f, 19f); close(); moveTo(6f, 13f); lineTo(6f, 15f); lineTo(14f, 15f); lineTo(14f, 13f); close(); moveTo(16f, 13f); lineTo(16f, 15f); lineTo(18f, 15f); lineTo(18f, 13f); close() }
+    val SkipNext = icon("SkipNext") { moveTo(6f, 6f); lineTo(14.5f, 12f); lineTo(6f, 18f); close(); moveTo(16f, 6f); lineTo(18f, 6f); lineTo(18f, 18f); lineTo(16f, 18f); close() }
+    val SkipPrevious = icon("SkipPrevious") { moveTo(6f, 6f); lineTo(8f, 6f); lineTo(8f, 18f); lineTo(6f, 18f); close(); moveTo(9.5f, 12f); lineTo(18f, 6f); lineTo(18f, 18f); close() }
     val People = icon("People") {
         moveTo(6f, 8f); arcTo(3f, 3f, 0f, true, true, 12f, 8f); arcTo(3f, 3f, 0f, true, true, 6f, 8f); close()
         moveTo(2f, 19f); curveTo(2f, 15.5f, 5f, 13f, 9f, 13f); curveTo(13f, 13f, 16f, 15.5f, 16f, 19f); close()

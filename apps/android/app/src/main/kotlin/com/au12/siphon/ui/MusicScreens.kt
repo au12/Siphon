@@ -234,7 +234,7 @@ fun NowPlayingBar() {
             IconButton(onClick = { player.togglePause() }) {
                 Icon(if (paused) Icons.Filled.PlayArrow else SiphonIcons.Pause, if (paused) "Play" else "Pause", tint = t.text)
             }
-            IconButton(onClick = { player.next() }, enabled = index + 1 < queue.size) { Icon(SiphonIcons.Forward10, "Next track", tint = t.text2) }
+            IconButton(onClick = { player.next() }, enabled = index + 1 < queue.size) { Icon(SiphonIcons.SkipNext, "Next track", tint = t.text2) }
         }
         Box(Modifier.fillMaxWidth(if (duration > 0) (position / duration).toFloat().coerceIn(0f, 1f) else 0f).height(2.dp).background(t.accent))
     }
@@ -276,11 +276,11 @@ fun NowPlayingSheet(onDismiss: () -> Unit) {
                 Text("-" + Format.clock(maxOf(0.0, duration - (scrub?.toDouble() ?: position))), color = t.text3, fontSize = 12.sp)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(40.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { player.previous() }) { Icon(SiphonIcons.Back10, "Previous track", tint = t.text, modifier = Modifier.size(32.dp)) }
+                IconButton(onClick = { player.previous() }) { Icon(SiphonIcons.SkipPrevious, "Previous track", tint = t.text, modifier = Modifier.size(32.dp)) }
                 IconButton(onClick = { player.togglePause() }, modifier = Modifier.size(64.dp)) {
                     Icon(if (paused) Icons.Filled.PlayArrow else SiphonIcons.Pause, if (paused) "Play" else "Pause", tint = t.text, modifier = Modifier.size(52.dp))
                 }
-                IconButton(onClick = { player.next() }, enabled = index + 1 < queue.size) { Icon(SiphonIcons.Forward10, "Next track", tint = t.text, modifier = Modifier.size(32.dp)) }
+                IconButton(onClick = { player.next() }, enabled = index + 1 < queue.size) { Icon(SiphonIcons.SkipNext, "Next track", tint = t.text, modifier = Modifier.size(32.dp)) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("lyrics" to "Lyrics", "queue" to "Up next").forEach { (k, v) ->
