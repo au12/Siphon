@@ -208,6 +208,23 @@ final class MockServerTests: XCTestCase {
         XCTAssertEqual(((log[2]["body"] as? [String: Any])?["variables"] as? [String: Any])?["progress"] as? Int, full.index)
     }
 
+    /// v0.5: native sign-in with a password, and two-step verification.
+    func testPasswordSignIn() async throws {
+        let tv = PlexTV(http: http, base: base, clientsBase: base)
+        let token = try await tv.signIn(login: "demo", password: "siphon-demo")
+        XCTAssertEqual(token, "mock-token")
+        do { _ = try await tv.signIn(login: "demo", password: "wrong"); XCTFail("wrong password must fail") }
+        catch let e as PlexError { XCTAssertEqual(e, .badCredentials("That email, username or password isn't right.")) }
+        do { _ = try await tv.signIn(login: "twostep", password: "siphon-demo"); XCTFail("needs a code") }
+        catch let e as PlexError { XCTAssertEqual(e, .verificationRequired) }
+        do { _ = try await tv.signIn(login: "twostep", password: "siphon-demo", code: "000000"); XCTFail("wrong code") }
+        catch let e as PlexError { if case .badCredentials = e {} else { XCTFail("\(e)") } }
+        let twoStep = try await tv.signIn(login: "twostep", password: "siphon-demo", code: "123456")
+        XCTAssertEqual(twoStep, "mock-token")
+        // A password with characters that need escaping still goes through as typed.
+        XCTAssertEqual(PlexTV.formEncode("a&b=c d+é"), "a%26b%3Dc%20d%2B%C3%A9")
+    }
+
     /// v0.5: library reads are saved and can be read back from the device alone; a library filters by title.
     func testCacheAndLibraryFilter() async throws {
         let store = MemoryStore()

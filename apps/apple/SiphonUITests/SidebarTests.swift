@@ -136,3 +136,43 @@ final class PlayerTests: XCTestCase {
         check(engine: "mpv")
     }
 }
+
+/// Native sign-in against the mock server: a wrong password says so, two-step verification asks for the code, and
+/// the right details go straight to the library. (The mock's demo password, not a real account.)
+final class SignInTests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app = XCUIApplication()
+        app.launchEnvironment["SIPHON_DEMO"] = ProcessInfo.processInfo.environment["SIPHON_DEMO"] ?? "http://127.0.0.1:32400"
+        app.launchArguments = ["-demoSignInForm", "YES"]
+        app.launch()
+    }
+
+    private func type(_ id: String, _ text: String) {
+        let field = app.descendants(matching: .any).matching(identifier: id).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 15), "no field \(id)")
+        field.tap()
+        if let current = field.value as? String, !current.isEmpty, !current.hasPrefix("Email"), current != "Password" {
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
+        }
+        field.typeText(text)
+    }
+
+    func testWrongPasswordThenTwoStepThenSignedIn() {
+        type("signin-login", "twostep")
+        type("signin-password", "wrong")
+        app.buttons["signin-submit"].tap()
+        XCTAssertTrue(app.staticTexts["That email, username or password isn't right."].waitForExistence(timeout: 10))
+        type("signin-password", "siphon-demo")
+        app.buttons["signin-submit"].tap()
+        let code = app.descendants(matching: .any).matching(identifier: "signin-code").firstMatch
+        XCTAssertTrue(code.waitForExistence(timeout: 10), "two-step verification should ask for the code")
+        code.tap()
+        code.typeText("123456")
+        XCTAssertTrue(app.cells.containing(NSPredicate(format: "label BEGINSWITH 'Downloads'")).firstMatch.waitForExistence(timeout: 20),
+                      "after signing in, the library should open")
+    }
+}

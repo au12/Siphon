@@ -43,6 +43,12 @@ public enum PlexError: Error, Equatable, Sendable, LocalizedError {
     case streamRefused(String)
     /// A device-only read found nothing saved (see `PlexCache`).
     case cacheMiss
+    /// Sign-in: the account uses two-step verification and needs the code from its authenticator app.
+    case verificationRequired
+    /// Sign-in: the email, username, password or code wasn't right.
+    case badCredentials(String)
+    /// Plex is refusing for a while after too many tries.
+    case tooManyTries
 
     public var errorDescription: String? {
         switch self {
@@ -57,6 +63,9 @@ public enum PlexError: Error, Equatable, Sendable, LocalizedError {
         case .wrongPin: return "That PIN isn't right for this profile."
         case .streamRefused(let why): return "The server won't stream this: \(why)"
         case .cacheMiss: return "This isn't saved on this device yet."
+        case .verificationRequired: return "Enter the 6-digit code from your authenticator app."
+        case .badCredentials(let why): return why
+        case .tooManyTries: return "Plex has paused sign-ins after too many tries. Wait a few minutes and try again."
         }
     }
 }
@@ -95,9 +104,10 @@ public final class PlexHTTP: @unchecked Sendable {
     }
 
     public func request(_ method: String, _ url: URL, token: String?, headers: [String: String] = [:],
-                        timeout: TimeInterval = 20) -> URLRequest {
+                        timeout: TimeInterval = 20, body: Data? = nil) -> URLRequest {
         var r = URLRequest(url: NetworkPolicy.secured(url), timeoutInterval: timeout)
         r.httpMethod = method
+        r.httpBody = body
         for (k, v) in client.headers { r.setValue(v, forHTTPHeaderField: k) }
         if let token { r.setValue(token, forHTTPHeaderField: "X-Plex-Token") }
         for (k, v) in headers { r.setValue(v, forHTTPHeaderField: k) }
@@ -106,8 +116,8 @@ public final class PlexHTTP: @unchecked Sendable {
 
     @discardableResult
     public func send(_ method: String = "GET", _ url: URL, token: String?, headers: [String: String] = [:],
-                     timeout: TimeInterval = 20, accept: Set<Int> = []) async throws -> (Data, HTTPURLResponse) {
-        let req = request(method, url, token: token, headers: headers, timeout: timeout)
+                     timeout: TimeInterval = 20, accept: Set<Int> = [], body: Data? = nil) async throws -> (Data, HTTPURLResponse) {
+        let req = request(method, url, token: token, headers: headers, timeout: timeout, body: body)
         let data: Data, response: URLResponse
         do {
             (data, response) = try await session.data(for: req)
@@ -200,6 +210,49 @@ public struct PlexTV: Sendable {
     /// A strong PIN for the browser flow, or a four-character code for plex.tv/link.
     public func createPin(strong: Bool) async throws -> PlexPin {
         try await http.json(PlexPin.self, PlexHTTP.url(base, "/api/v2/pins", [("strong", strong ? "true" : "false")]), method: "POST", token: nil)
+    }
+
+    /// Signs in with the account's email or username and password (and the authenticator code, when the account uses
+    /// two-step verification), the way Plex's own apps do, and returns the account's token. Nothing is kept but the
+    /// token.
+    public func signIn(login: String, password: String, code: String? = nil) async throws -> String {
+        var form = [("login", login), ("password", password), ("rememberMe", "true")]
+        if let code, !code.isEmpty { form.append(("verificationCode", code)) }
+        let body = Data(form.map { "\(Self.formEncode($0.0))=\(Self.formEncode($0.1))" }.joined(separator: "&").utf8)
+        let (data, response) = try await http.send("POST", PlexHTTP.url(base, "/api/v2/users/signin"), token: nil,
+                                                   headers: ["Content-Type": "application/x-www-form-urlencoded"],
+                                                   accept: [400, 401, 422, 429], body: body)
+        let text = String(decoding: data, as: UTF8.self)
+        switch response.statusCode {
+        case 200..<300:
+            struct Signed: Decodable { var authToken: String? }
+            guard let token = (try? JSONDecoder().decode(Signed.self, from: data))?.authToken, !token.isEmpty else { throw PlexError.badResponse }
+            return token
+        case 429:
+            throw PlexError.tooManyTries
+        default:
+            if text.lowercased().contains("verification code") {
+                // Asked for a code without one: two-step verification. With one: the code was wrong or expired.
+                if code?.isEmpty ?? true { throw PlexError.verificationRequired }
+                throw PlexError.badCredentials("That code isn't right, or it expired. Enter the newest one from your authenticator app.")
+            }
+            throw PlexError.badCredentials(Self.signInMessage(text) ?? "That email, username or password isn't right.")
+        }
+    }
+
+    /// Plex's own reason, when it gives one ({"errors":[{"message": ...}]}).
+    static func signInMessage(_ text: String) -> String? {
+        struct Errors: Decodable { struct E: Decodable { var code: Int?; var message: String? }; var errors: [E]? }
+        guard let e = try? JSONDecoder().decode(Errors.self, from: Data(text.utf8)), let first = e.errors?.first else { return nil }
+        // 1001 is Plex's "couldn't be authenticated": say it plainly.
+        if first.code == 1001 { return "That email, username or password isn't right." }
+        return first.message.map { $0.hasSuffix(".") ? $0 : $0 + "." }
+    }
+
+    static func formEncode(_ s: String) -> String {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        return s.addingPercentEncoding(withAllowedCharacters: allowed) ?? s
     }
 
     public func checkPin(_ id: Int) async throws -> PlexPin {

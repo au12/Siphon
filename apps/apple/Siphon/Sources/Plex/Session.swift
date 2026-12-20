@@ -101,8 +101,10 @@ final class Session {
     var serverCaps: ServerCaps { ServerCaps(canConvert: canConvert, hevcEncoding: hevcEncoding) }
 
     func start() async {
+        // UI tests of the sign-in screen start signed out, whatever an earlier run left in the Keychain.
+        if Demo.server != nil, UserDefaults.standard.bool(forKey: "demoSignInForm") { TokenStore.clear() }
         token = TokenStore.load()
-        if token == nil, Demo.server != nil {
+        if token == nil, Demo.server != nil, !UserDefaults.standard.bool(forKey: "demoSignInForm") {
             // Screenshots and end-to-end runs against mock/server.py sign in by themselves.
             try? await complete(token: "mock-token")
             return
@@ -120,7 +122,11 @@ final class Session {
 
     func createPin(strong: Bool) async throws -> PlexPin { try await tv.createPin(strong: strong) }
 
-    func authURL(_ pin: PlexPin) -> URL { tv.authURL(pin: pin, forward: "siphon://signed-in") }
+    /// Native sign-in: the account's email or username and password, plus the authenticator code when Plex asks.
+    func signIn(login: String, password: String, code: String?) async throws {
+        let token = try await tv.signIn(login: login.trimmingCharacters(in: .whitespacesAndNewlines), password: password, code: code)
+        try await complete(token: token)
+    }
 
     func waitForToken(_ pin: PlexPin) async throws -> String { try await tv.waitForToken(pin) }
 

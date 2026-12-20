@@ -236,6 +236,19 @@ class MockServerTest {
 
     /** v0.3: music with lyrics, collections, playlists, search, Home profiles, subtitle search, streaming and ratings. */
     @Test
+    fun passwordSignIn() = runBlocking {
+        if (!ensure()) return@runBlocking
+        val tv = PlexTv(http, base, base)
+        assertEquals("mock-token", tv.signIn("demo", "siphon-demo"))
+        val wrong = assertFailsWith<PlexException.BadCredentials> { tv.signIn("demo", "wrong") }
+        assertEquals("That email, username or password isn't right.", wrong.message)
+        assertFailsWith<PlexException.VerificationRequired> { tv.signIn("twostep", "siphon-demo") }
+        assertFailsWith<PlexException.BadCredentials> { tv.signIn("twostep", "siphon-demo", "000000") }
+        assertEquals("mock-token", tv.signIn("twostep", "siphon-demo", "123456"))
+        assertEquals("a%26b%3Dc%20d%2B%C3%A9", formEncode("a&b=c d+é"))
+    }
+
+    @Test
     fun cacheAndLibraryFilter() = runBlocking {
         if (!ensure()) return@runBlocking
         val saved = HashMap<String, ByteArray>()

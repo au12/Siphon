@@ -510,6 +510,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.tracker(method, p, q)
 
         # plex.tv ---------------------------------------------------------------------------------------
+        # Sign-in with a password, like Plex's: demo / siphon-demo works; "twostep" also needs code 123456.
+        if p == "/api/v2/users/signin" and method == "POST":
+            form = {k: v[0] for k, v in parse_qs((self.body or b"").decode()).items()}
+            login, password, code = form.get("login", ""), form.get("password", ""), form.get("verificationCode")
+            if password != "siphon-demo" or login.lower() not in ("demo", "demo@example.com", "twostep"):
+                return self.send_json({"errors": [{"code": 1001, "message": "User could not be authenticated", "status": 401}]}, 401)
+            if login.lower() == "twostep" and code != "123456":
+                return self.send_json({"errors": [{"code": 1029, "message": "Please enter the verification code", "status": 401}]}, 401)
+            return self.send_json({"id": 1, "uuid": "mockuser", "username": "siphon-demo", "authToken": TOKEN}, 201)
         if p == "/api/v2/pins" and method == "POST":
             pid = STATE.new_id()
             strong = q.get("strong", ["false"])[0] == "true"

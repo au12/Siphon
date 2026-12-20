@@ -47,6 +47,12 @@ sealed class PlexException(message: String) : Exception(message) {
     object PinExpired : PlexException("The sign-in code expired. Try again.")
     /** A protected Plex Home profile refused the PIN. */
     object WrongPin : PlexException("That PIN isn't right for this profile.")
+    /** Sign-in: the account uses two-step verification and needs the code from its authenticator app. */
+    object VerificationRequired : PlexException("Enter the 6-digit code from your authenticator app.")
+    /** Sign-in: the email, username, password or code wasn't right. */
+    class BadCredentials(why: String) : PlexException(why)
+    /** Plex is refusing for a while after too many tries. */
+    object TooManyTries : PlexException("Plex has paused sign-ins after too many tries. Wait a few minutes and try again.")
     /** The server won't stream this (for example remote streaming without the owner's Plex Pass or Remote Watch Pass). */
     class StreamRefused(why: String) : PlexException("The server won't stream this: $why")
     /** A device-only read found nothing saved (see `PlexCache`). */
@@ -79,7 +85,7 @@ class PlexHttp(val client: ClientInfo, val ok: OkHttpClient = defaultClient()) {
         fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
     }
 
-    fun request(method: String, url: String, token: String?, headers: Map<String, String> = emptyMap()): Request {
+    fun request(method: String, url: String, token: String?, headers: Map<String, String> = emptyMap(), body: ByteArray? = null): Request {
         val secured = NetworkPolicy.secured(url)
         val b = Request.Builder().url(secured)
         client.headers.forEach { (k, v) -> b.header(k, v) }
@@ -88,16 +94,16 @@ class PlexHttp(val client: ClientInfo, val ok: OkHttpClient = defaultClient()) {
         when (method) {
             "GET" -> b.get()
             "DELETE" -> b.delete()
-            else -> b.method(method, ByteArray(0).toRequestBody(null))
+            else -> b.method(method, (body ?: ByteArray(0)).toRequestBody(null))
         }
         return b.build()
     }
 
     /** Runs on the IO dispatcher: reading a body is network work, which Android refuses on the main thread. */
     suspend fun send(method: String, url: String, token: String?, headers: Map<String, String> = emptyMap(),
-                     timeoutSeconds: Long = 20, accept: Set<Int> = emptySet()): Pair<ByteArray, Response> = withContext(Dispatchers.IO) {
+                     timeoutSeconds: Long = 20, accept: Set<Int> = emptySet(), body: ByteArray? = null): Pair<ByteArray, Response> = withContext(Dispatchers.IO) {
         val call = try {
-            ok.newBuilder().callTimeout(timeoutSeconds, TimeUnit.SECONDS).build().newCall(request(method, url, token, headers))
+            ok.newBuilder().callTimeout(timeoutSeconds, TimeUnit.SECONDS).build().newCall(request(method, url, token, headers, body))
         } catch (e: IllegalArgumentException) {
             throw PlexException.Unreachable("the address isn't valid.")
         }
@@ -132,6 +138,30 @@ class PlexTv(val http: PlexHttp, val base: String = "https://plex.tv", val clien
 
     suspend fun createPin(strong: Boolean): PlexPin =
         pin(http.json("POST", PlexHttp.url(base, "/api/v2/pins", listOf("strong" to strong.toString())), null) as JsonObject)
+
+    /**
+     * Signs in with the account's email or username and password (and the authenticator code when the account uses
+     * two-step verification), as SiphonCore's `PlexTV.signIn`. Returns the token; nothing else is kept.
+     */
+    suspend fun signIn(login: String, password: String, code: String? = null): String {
+        val form = mutableListOf("login" to login, "password" to password, "rememberMe" to "true")
+        if (!code.isNullOrEmpty()) form += "verificationCode" to code
+        val body = form.joinToString("&") { "${formEncode(it.first)}=${formEncode(it.second)}" }.toByteArray()
+        val (data, response) = http.send("POST", PlexHttp.url(base, "/api/v2/users/signin"), null,
+            mapOf("Content-Type" to "application/x-www-form-urlencoded"), accept = setOf(400, 401, 422, 429), body = body)
+        val text = String(data)
+        when {
+            response.code in 200..299 -> {
+                val token = (runCatching { plexJson.parseToJsonElement(text) as? JsonObject }.getOrNull())?.str("authToken")
+                return token?.ifEmpty { null } ?: throw PlexException.BadResponse
+            }
+            response.code == 429 -> throw PlexException.TooManyTries
+            text.lowercase().contains("verification code") ->
+                throw if (code.isNullOrEmpty()) PlexException.VerificationRequired
+                else PlexException.BadCredentials("That code isn't right, or it expired. Enter the newest one from your authenticator app.")
+            else -> throw PlexException.BadCredentials(signInMessage(text) ?: "That email, username or password isn't right.")
+        }
+    }
 
     suspend fun checkPin(id: Long): PlexPin = pin(http.json("GET", PlexHttp.url(base, "/api/v2/pins/$id"), null) as JsonObject)
 
@@ -464,4 +494,23 @@ class PlexServerClient(val base: String, val token: String, val http: PlexHttp, 
     suspend fun unscrobble(ratingKey: String) {
         http.send("GET", url("/:/unscrobble", listOf("key" to ratingKey, "identifier" to "com.plexapp.plugins.library")), token, timeoutSeconds = 10)
     }
+}
+
+
+/** Plex's own reason for a refused sign-in ({"errors":[{"code":..,"message":..}]}), in plain words. */
+internal fun signInMessage(text: String): String? {
+    val first = runCatching { ((plexJson.parseToJsonElement(text) as? JsonObject)?.get("errors") as? kotlinx.serialization.json.JsonArray)?.firstOrNull() as? JsonObject }.getOrNull() ?: return null
+    if (first.int("code") == 1001) return "That email, username or password isn't right."
+    return first.str("message")?.let { if (it.endsWith(".")) it else "$it." }
+}
+
+/** Form encoding that keeps only unreserved characters, the same as SiphonCore's `PlexTV.formEncode`. */
+fun formEncode(s: String): String {
+    val sb = StringBuilder()
+    for (b in s.toByteArray(Charsets.UTF_8)) {
+        val c = b.toInt() and 0xff
+        if ((c in 'a'.code..'z'.code) || (c in 'A'.code..'Z'.code) || (c in '0'.code..'9'.code) || c == '-'.code || c == '.'.code || c == '_'.code || c == '~'.code) sb.append(c.toChar())
+        else sb.append('%').append("%02X".format(c))
+    }
+    return sb.toString()
 }
