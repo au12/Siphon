@@ -33,6 +33,7 @@ More in [docs/features.md](docs/features.md).
 |---|---|---|
 | <img src="docs/screenshots/mobile-home.jpg" width="220"> | <img src="docs/screenshots/android-home.jpg" width="220"> | <img src="docs/screenshots/desktop-home.jpg" width="360"> |
 | <img src="docs/screenshots/mobile-downloads.jpg" width="220"> | <img src="docs/screenshots/android-downloads.jpg" width="220"> | <img src="docs/screenshots/desktop-downloads.jpg" width="360"> |
+| <img src="docs/screenshots/mobile-music.jpg" width="220"> | <img src="docs/screenshots/android-queue.jpg" width="220"> | <img src="docs/screenshots/desktop-music.jpg" width="360"> |
 
 The screenshots come from the iPhone and iPad simulators and an Android emulator against the [mock Plex server](mock/server.py); every title is made up.
 
