@@ -308,6 +308,7 @@ struct DetailView: View {
                      poster: m.type == "episode" ? (m.grandparentThumb ?? m.parentThumb) : m.thumb,
                      title: m.type == "episode" ? m.title : m.title,
                      meta: meta(m), summary: m.summary)
+                if full != nil { RatingRow(item: m) }
                 if let record, record.state == .ready {
                     DownloadStatusCard(record: record)
                 } else {

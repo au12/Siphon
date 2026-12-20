@@ -489,6 +489,7 @@ fun DetailScreen(nav: Nav, item: PlexMetadata) {
             Hero(if (m.type == "episode") m.thumb ?: m.grandparentArt else m.art, if (m.type == "episode") m.grandparentThumb ?: m.parentThumb else m.thumb,
                 m.title, listOfNotNull(m.episodeLabel, if (m.type != "episode") m.year?.toString() else null, m.contentRating,
                     m.duration?.let { Format.duration(it) }, if (m.isWatched) "Watched" else null), m.summary)
+            if (full != null) RatingRow(m)
             val context = LocalContext.current
             if (record != null && record.state == DownloadState.READY) {
                 StatusCard(record) { nav.pop() }

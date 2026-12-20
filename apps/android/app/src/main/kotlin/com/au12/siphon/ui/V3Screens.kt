@@ -381,3 +381,38 @@ fun openElsewhere(context: Context, r: DownloadRecord) {
     val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     runCatching { context.startActivity(Intent.createChooser(view, "Open ${r.displayTitle} in").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
+
+// MARK: - Ratings
+
+/** Your stars for a title (saved to the server), with the critics' and audience scores Plex has. */
+@Composable
+fun RatingRow(item: PlexMetadata) {
+    val t = LocalSiphon.current
+    val state by SiphonApp.instance.session.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    // 0 to 10 in Plex's terms; five stars are 10.
+    var mine by remember(item.ratingKey) { mutableStateOf(item.userRating) }
+    var failed by remember { mutableStateOf(false) }
+    fun set(value: Double?) {
+        val before = mine
+        mine = value
+        failed = false
+        scope.launch {
+            val c = state.client ?: return@launch
+            runCatching { c.rate(item.ratingKey, value) }.onFailure { mine = before; failed = true }
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row {
+            for (star in 1..5) {
+                val value = star * 2.0
+                val v = mine ?: 0.0
+                Text(if (v >= value - 1) "★" else "☆", color = t.accent, fontSize = 22.sp,
+                    modifier = Modifier.clip(CircleShape).clickable(enabled = state.isOnline) { set(if (mine == value) null else value) }.padding(3.dp))
+            }
+        }
+        item.rating?.let { Pill("Critics ${"%.1f".format(java.util.Locale.US, it)}") }
+        item.audienceRating?.let { Pill("Audience ${"%.1f".format(java.util.Locale.US, it)}") }
+        if (failed) Text("Couldn't save", color = t.danger, fontSize = 12.sp)
+    }
+}
