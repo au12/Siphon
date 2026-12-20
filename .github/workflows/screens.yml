@@ -158,6 +158,8 @@ jobs:
           "$adb" shell settings put global window_animation_scale 0
           "$adb" shell settings put global transition_animation_scale 0
           "$adb" shell settings put global animator_duration_scale 0
+          # Android shows a one-time "Viewing full screen" hint over the first full-screen app; it covered the player.
+          "$adb" shell settings put secure immersive_mode_confirmations confirmed
 
       - name: Screenshots and logs
         run: |

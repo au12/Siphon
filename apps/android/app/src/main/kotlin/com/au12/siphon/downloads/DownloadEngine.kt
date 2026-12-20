@@ -725,6 +725,8 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
         save(if (item.type == "episode") item.thumb ?: item.grandparentArt else item.art, 1280, 720, "backdrop.jpg")
         if (File(dir, "backdrop.jpg").exists()) update(r.id) { it.copy(backdropFile = "backdrop.jpg") }
         for (s in r.source.subtitles.filter { it.external && it.isText }) {
+            // Removed meanwhile (a keep-downloaded rule removing a watched episode, say): nothing left to save into.
+            if (record(r.id) == null) return
             val key = s.key ?: continue
             val name = "sub-${s.id}.${if (s.codec == "webvtt") "vtt" else s.codec}"
             val file = File(dir, name)
@@ -743,6 +745,7 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
                     }
                 }
             }
+            if (record(r.id) == null) return
             if (!file.exists()) {
                 AppLog.error("${r.displayTitle}: couldn't save the subtitle file \"${s.title ?: s.language ?: "subtitles"}\"; trying again later")
                 continue

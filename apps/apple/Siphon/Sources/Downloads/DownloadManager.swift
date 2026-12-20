@@ -808,6 +808,8 @@ final class DownloadManager {
         }
         if exists("backdrop.jpg") { update(r.id) { $0.backdropFile = "backdrop.jpg" } }
         for s in r.source.subtitles where s.external && s.isText {
+            // Removed meanwhile (a keep-downloaded rule removing a watched episode, say): nothing left to save into.
+            guard record(r.id) != nil else { return }
             guard let key = s.key else { continue }
             let ext = s.codec == "webvtt" ? "vtt" : s.codec
             let file = "sub-\(s.id).\(ext)"
@@ -824,6 +826,7 @@ final class DownloadManager {
                     }
                 }
             }
+            guard record(r.id) != nil else { return }
             guard exists(file) else {
                 Log.error("\(r.displayTitle): couldn't save the subtitle file \"\(s.title ?? s.language ?? "subtitles")\"; trying again later")
                 continue

@@ -127,9 +127,11 @@ object Verifier {
                 codec.configure(fmt, surface, null, 0)
                 codec.start()
                 ex.selectTrack(video)
-                for (fraction in listOf(0.02, 0.5, 0.95)) {
+                for ((i, fraction) in listOf(0.02, 0.5, 0.95).withIndex()) {
                     ex.seekTo((durationUs * fraction).toLong(), MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-                    codec.flush()
+                    // Flushing before the codec's first output drops the codec-specific data (SPS/PPS) given to
+                    // configure(), and it then decodes nothing. The first seek needs no flush: nothing was queued yet.
+                    if (i > 0) codec.flush()
                     if (!decodeOne(ex, codec)) return VerifyResult(false, "native", "No picture decoded at ${(fraction * 100).toInt()} %.")
                 }
             }
