@@ -268,8 +268,7 @@ struct SplitNav: View {
                     Text(session.server?.name ?? "Plex")
                 }
                 Section {
-                    Label("Downloads", systemImage: "arrow.down.circle").tag(NavItem.downloads)
-                        .badge(downloads.records.filter { $0.state.isActive }.count)
+                    DownloadsSidebarRow().tag(NavItem.downloads)
                     Label("Settings", systemImage: "gearshape").tag(NavItem.settings)
                 }
             }
@@ -297,6 +296,18 @@ struct SplitNav: View {
             switch t { case "downloads", "queue": selection = .downloads; case "search": selection = .search; default: selection = .home }
             app.openTab = nil
         }
+    }
+}
+
+/// The sidebar's Downloads row. Its badge (downloads in progress) lives in its own view, so the count changing as
+/// downloads move redraws only this row, not the whole sidebar list, and the row's selection tag stays outermost.
+/// In 0.3.0 the badge sat after the tag and was worked out in the sidebar itself, and tapping Downloads on iPad did
+/// nothing. SidebarTests checks that every sidebar item opens.
+struct DownloadsSidebarRow: View {
+    @Environment(DownloadManager.self) private var downloads
+    var body: some View {
+        Label("Downloads", systemImage: "arrow.down.circle")
+            .badge(downloads.records.filter { $0.state.isActive }.count)
     }
 }
 
