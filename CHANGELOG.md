@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.1 — 2026-12-20
+
+A fix for iPad: the Downloads item in the sidebar opens again.
+
+### Fixed
+- **Downloads opens from the iPad sidebar.** Tapping Downloads did nothing while every other sidebar item worked. The row's download count now lives in its own small view, and a new UI test taps every sidebar item on an iPad simulator.
+
 ## v0.3.0 — 2026-12-19
 
 Siphon on iPhone, iPad and Mac is now a full Plex app as well as a downloader: stream with a quality for home, away and cellular, search, browse collections and playlists, and switch Plex Home profiles. Android gets these in 0.4.
