@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.3.0 — 2026-12-19
+
+Siphon on iPhone, iPad and Mac is now a full Plex app as well as a downloader: stream with a quality for home, away and cellular, search, browse collections and playlists, and switch Plex Home profiles. Android gets these in 0.4.
+
+### Added
+- **Streaming (iPhone, iPad and Mac).** Play streams a title from your server: the original file when this device can play it within the quality you chose, otherwise a conversion by your server's encoder. Qualities from 1 Mbps 480p to Original, set separately for home, away and cellular, and changeable in the player while watching. When Plex won't stream away from home (it needs Plex Pass on the server owner's account, your Plex Pass, or a Remote Watch Pass), Siphon shows Plex's reason.
+- **Search** across your server as you type: movies, shows, episodes, collections and playlists.
+- **Recommended, Library and Collections** views for each library, **collections and playlists** with Play all and Download all, and your video playlists on Home.
+- **Plex Home profiles.** Switch between the people in your Plex Home (with their PIN when a profile has one). Downloads stay for everyone, and each keeps the watch state of the profile that downloaded it.
+- **Remembered audio and subtitles.** The languages you pick for a show or movie are used for its next episode too, on both players. It can be turned off in Settings.
+- **Find subtitles…** in the player: Plex's subtitle search, in your device's languages first. A subtitle you add is saved on the server and next to the download.
+- **Open in another app.** Hand a downloaded file to VLC, Infuse or the Files app on iPhone and iPad, or to any player (or Finder) on the Mac.
+
+### Fixed
+- **Android's built-in player keeps the picture's shape.** It stretched every video to the screen: 16:9 on a 20:9 phone, wide films, and anything watched with the phone upright.
+
 ## v0.2.0 — 2026-12-19
 
 Siphon now keeps your shows downloaded by itself, within limits you set, and you can make it look and read the way you like.

@@ -22,10 +22,15 @@
 - Subtitle style and timing on both players; skip intro and credits offline for every episode.
 - Poster size, Continue Watching switch, speeds up to 4× on mpv.
 
+### v0.3 (iPhone, iPad and Mac)
+- Streaming: the original or a server conversion, with a quality for home, away and cellular, switchable while watching.
+- Search; Recommended, Library and Collections views; collections and playlists with Play all and Download all.
+- Plex Home profiles; downloads keep the profile that made them.
+- Remembered audio and subtitle languages per show; subtitle search through Plex; Open in another app for downloads.
+
 ## Next
 
-- **v0.3 (iPhone, iPad and Mac)**: streaming with quality switching, search, collections and playlists, Plex Home profiles, subtitle search, remembered audio and subtitle choices, and opening downloaded files in another app.
-- **v0.4**: the same on Android; music on every platform (gapless, lock-screen controls, album downloads, synced lyrics); Watch Together; Trakt, Simkl, MyAnimeList and AniList sync; ratings; Live TV and DVR; Shortcuts and widgets.
+- **v0.4**: v0.3's streaming, search, collections, playlists and profiles on Android; music on every platform (gapless, lock-screen controls, album downloads, synced lyrics); Watch Together; Trakt, Simkl, MyAnimeList and AniList sync; ratings; Live TV and DVR; Shortcuts and widgets.
 - **libmpv 1.1** on Android once the build moves to Android Gradle Plugin 9 and compile SDK 37.
 
 ## Matching and passing Plezy
