@@ -1,0 +1,50 @@
+name: UI tests
+
+# Started by hand. Runs the XCUITest suite (apps/apple/SiphonUITests) on an iPad simulator against the mock Plex
+# server. A failure prints the screen's element tree; screenshots are in the result bundle artifact.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ipad:
+    name: iPad UI tests
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - name: Xcode 26
+        run: bash apps/apple/scripts/select-xcode.sh
+      - name: Tools
+        run: brew install xcodegen ffmpeg
+      - name: Mock Plex server
+        run: |
+          MOCK_THROTTLE=0.6 nohup python3 mock/server.py --port 32400 --host 127.0.0.1 --convert-seconds 30 > "$RUNNER_TEMP/mock.log" 2>&1 &
+          for i in $(seq 1 120); do curl -sf http://127.0.0.1:32400/identity >/dev/null && break; sleep 1; done
+          curl -sf http://127.0.0.1:32400/identity
+      - name: Test on iPad
+        working-directory: apps/apple
+        run: |
+          set -o pipefail
+          xcodegen generate
+          dev=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; c=[x for r,l in sorted(d.items()) if 'iOS' in r for x in l if 'iPad Pro' in x['name']]; print(c[-1]['udid'])")
+          echo "iPad: $dev"
+          xcrun simctl boot "$dev" || true
+          xcrun simctl bootstatus "$dev" -b > /dev/null
+          SIPHON_DEMO=http://127.0.0.1:32400 xcodebuild test -project Siphon.xcodeproj -scheme Siphon -destination "id=$dev" \
+            -derivedDataPath build -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" -resultBundlePath "$RUNNER_TEMP/UITests.xcresult" \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= 2>&1 | tee test.log \
+            | grep -E "error:|Test Case|SIDEBAR-TEST|TEST (SUCCEEDED|FAILED)|\*\* " || true
+          grep -q "TEST SUCCEEDED" test.log
+      - name: Element tree on failure
+        if: failure()
+        working-directory: apps/apple
+        run: sed -n '/SIDEBAR-TEST/,/^Test Case/p' test.log | head -300
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-test-results
+          path: ${{ runner.temp }}/UITests.xcresult
+          retention-days: 7

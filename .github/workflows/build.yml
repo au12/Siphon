@@ -32,7 +32,8 @@ jobs:
           v="$(tr -d '[:space:]' < VERSION)"
           echo "version=$v" >> "$GITHUB_OUTPUT"
           release=false
-          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+          # main, or a release-X.Y branch for a fix to an earlier version (started by hand).
+          if [ "$GITHUB_REF" = "refs/heads/main" ] || [[ "$GITHUB_REF" == refs/heads/release-* ]]; then
             if ! gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$v" >/dev/null 2>&1; then release=true; fi
           fi
           echo "release=$release" >> "$GITHUB_OUTPUT"

@@ -93,6 +93,20 @@ targets:
         PRODUCT_NAME: SiphonWidgets
         TARGETED_DEVICE_FAMILY: "1,2"
         SKIP_INSTALL: YES
+  # UI tests (iPad sidebar and other taps) against the mock server; run by .github/workflows/ui-tests.yml.
+  SiphonUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: SiphonUITests
+    dependencies:
+      - target: Siphon
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.au12.siphon.uitests
+        TEST_TARGET_NAME: Siphon
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
   SiphonMac:
     type: application
     platform: macOS
@@ -132,6 +146,10 @@ schemes:
         Siphon: all
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - SiphonUITests
   SiphonMac:
     build:
       targets:
