@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.1.0 — 2026-12-19
 
 The first version of Siphon: download movies and shows from your Plex server to iPhone, iPad, Mac and Android, checked to play before they're called ready.
 
