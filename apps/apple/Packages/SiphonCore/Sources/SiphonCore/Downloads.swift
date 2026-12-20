@@ -142,6 +142,11 @@ public struct DownloadRecord: Codable, Hashable, Sendable, Identifiable {
     public var watchedAt: Date?
     /// The person chose "Download now": Wi-Fi-only and charging-only don't hold this one back.
     public var downloadNow: Bool?
+    /// For music: the album a track is on (the artist is `showTitle`).
+    public var albumTitle: String?
+    public var albumRatingKey: String?
+    /// The Plex account (Plex Home profile) that downloaded it; its watch state syncs as that profile.
+    public var accountId: Int?
 
     public init(serverId: String, serverName: String, item: PlexMetadata, presetId: String, plan: DownloadPlan,
                 source: SourceMedia, mediaIndex: Int, order: Double) {
@@ -149,6 +154,7 @@ public struct DownloadRecord: Codable, Hashable, Sendable, Identifiable {
         nonce = UUID().uuidString
         self.serverId = serverId; self.serverName = serverName; ratingKey = item.ratingKey; type = item.type
         title = item.title; showTitle = item.grandparentTitle; showRatingKey = item.grandparentRatingKey
+        if item.type == "track" { albumTitle = item.parentTitle; albumRatingKey = item.parentRatingKey }
         seasonIndex = item.parentIndex; episodeIndex = item.index; year = item.year; summary = item.summary
         contentRating = item.contentRating
         self.presetId = presetId; self.plan = plan; self.source = source; self.mediaIndex = mediaIndex
@@ -202,8 +208,10 @@ public struct DownloadRecord: Codable, Hashable, Sendable, Identifiable {
         return t > 0 ? min(1, Double(bytesDone) / Double(t)) : 0
     }
     public var isEpisode: Bool { type == "episode" }
+    public var isTrack: Bool { type == "track" }
     public var displayTitle: String {
         if isEpisode, let show = showTitle { return "\(show) · \(episodeLabel ?? title)" }
+        if isTrack, let artist = showTitle { return "\(artist) · \(title)" }
         return title
     }
     public var episodeLabel: String? {
@@ -276,7 +284,7 @@ public enum ContainerSignature {
         switch container.lowercased() {
         case "mkv", "webm", "mka":
             return b.starts(with: [0x1A, 0x45, 0xDF, 0xA3])
-        case "mp4", "m4v", "mov", "3gp":
+        case "mp4", "m4v", "mov", "3gp", "m4a", "m4b":
             // An ISO BMFF file starts with a box: ftyp, or occasionally free/wide/mdat/moov.
             guard b.count >= 8 else { return false }
             let kind = String(bytes: b[4..<8], encoding: .ascii) ?? ""
@@ -290,6 +298,14 @@ public enum ContainerSignature {
             return b.starts(with: [0x00, 0x00, 0x01, 0xBA]) || b.starts(with: [0x00, 0x00, 0x01, 0xB3])
         case "wmv", "asf":
             return b.starts(with: [0x30, 0x26, 0xB2, 0x75])
+        case "flac":
+            return b.starts(with: Array("fLaC".utf8)) || b.starts(with: Array("ID3".utf8))
+        case "mp3":
+            return b.starts(with: Array("ID3".utf8)) || (b.count >= 2 && b[0] == 0xFF && b[1] & 0xE0 == 0xE0)
+        case "ogg", "oga", "opus":
+            return b.starts(with: Array("OggS".utf8))
+        case "wav":
+            return b.count >= 12 && b.starts(with: Array("RIFF".utf8)) && Array(b[8..<12]) == Array("WAVE".utf8)
         case "flv":
             return b.starts(with: Array("FLV".utf8))
         default:

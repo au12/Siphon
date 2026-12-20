@@ -24,6 +24,9 @@ struct RootView: View {
             if let r = app.playing {
                 PlayerScreen(record: r).transition(.opacity).zIndex(10)
             }
+            if let s = app.streaming {
+                StreamPlayerScreen(request: s).transition(.opacity).zIndex(11)
+            }
             #endif
         }
         .animation(.easeInOut(duration: 0.3), value: session.phase)
@@ -71,15 +74,25 @@ struct RootView: View {
         .fullScreenCover(item: $app.playing) { r in
             PlayerScreen(record: r)
         }
+        .fullScreenCover(item: $app.streaming) { s in
+            StreamPlayerScreen(request: s)
+        }
         #endif
     }
 }
 
 enum NavItem: Hashable {
     case home
+    case search
     case library(PlexDirectory)
     case downloads
     case settings
+}
+
+extension PlexDirectory {
+    var symbol: String {
+        switch type { case "show": return "tv"; case "artist": return "music.note"; default: return "film" }
+    }
 }
 
 struct MainView: View {
@@ -103,8 +116,13 @@ struct PhoneTabs: View {
     var body: some View {
         TabView(selection: $tab) {
             NavigationStack { HomeView().withBrowseDestinations() }
+                .safeAreaInset(edge: .bottom) { NowPlayingBar() }
                 .tabItem { Label("Browse", systemImage: "rectangle.stack") }.tag(0)
+            NavigationStack { SearchView().withBrowseDestinations() }
+                .safeAreaInset(edge: .bottom) { NowPlayingBar() }
+                .tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(3)
             NavigationStack { DownloadsView().withBrowseDestinations() }
+                .safeAreaInset(edge: .bottom) { NowPlayingBar() }
                 .tabItem { Label("Downloads", systemImage: "arrow.down.circle") }.tag(1)
                 .badge(downloads.records.filter { $0.state.isActive }.count)
             NavigationStack { SettingsView() }
@@ -113,7 +131,7 @@ struct PhoneTabs: View {
         .onAppear {
             // Open on Downloads when there's no connection: that's what can be watched.
             if case .offline = session.link, !downloads.ready.isEmpty { tab = 1 }
-            switch Demo.screen { case "downloads": tab = 1; case "settings": tab = 2; default: break }
+            switch Demo.screen { case "downloads": tab = 1; case "settings": tab = 2; case "search": tab = 3; default: break }
         }
     }
 }
@@ -131,8 +149,9 @@ struct SplitNav: View {
             List(selection: $selection) {
                 Section {
                     Label("Home", systemImage: "house").tag(NavItem.home)
+                    Label("Search", systemImage: "magnifyingglass").tag(NavItem.search)
                     ForEach(session.sections) { s in
-                        Label(s.title, systemImage: s.type == "show" ? "tv" : "film").tag(NavItem.library(s))
+                        Label(s.title, systemImage: s.symbol).tag(NavItem.library(s))
                     }
                 } header: {
                     Text(session.server?.name ?? "Plex")
@@ -151,6 +170,7 @@ struct SplitNav: View {
                 Group {
                     switch selection ?? .home {
                     case .home: HomeView()
+                    case .search: SearchView()
                     case .library(let s): LibraryView(section: s)
                     case .downloads: DownloadsView()
                     case .settings: SettingsView()
@@ -159,6 +179,7 @@ struct SplitNav: View {
                 .withBrowseDestinations()
             }
             .id(selection)
+            .safeAreaInset(edge: .bottom) { NowPlayingBar().frame(maxWidth: 640) }
         }
     }
 }
@@ -183,6 +204,7 @@ struct HomeView: View {
     @Environment(DownloadManager.self) private var downloads
     @Environment(\.theme) private var theme
     @State private var hubs: [PlexHub] = []
+    @State private var playlists: [PlexMetadata] = []
     @State private var loadError: String?
 
     var body: some View {
@@ -213,13 +235,16 @@ struct HomeView: View {
                     if hubs.isEmpty && loadError == nil {
                         ProgressView().frame(maxWidth: .infinity).padding(40)
                     }
+                    if !playlists.isEmpty {
+                        HubRow(hub: PlexHub(title: "Playlists", type: "playlist", metadata: playlists))
+                    }
                     if !session.sections.isEmpty && Device.isPhone {
                         VStack(alignment: .leading, spacing: 12) {
                             SectionTitle(text: "Libraries")
                             ForEach(session.sections) { s in
                                 NavigationLink(value: s) {
                                     HStack {
-                                        Image(systemName: s.type == "show" ? "tv" : "film").foregroundStyle(theme.accent).frame(width: 28)
+                                        Image(systemName: s.symbol).foregroundStyle(theme.accent).frame(width: 28)
                                         Text(s.title).foregroundStyle(theme.text)
                                         Spacer()
                                         Image(systemName: "chevron.right").font(.caption).foregroundStyle(theme.text3)
@@ -297,6 +322,7 @@ struct HomeView: View {
         } catch {
             loadError = "Couldn't load your server's home screen: \(error.localizedDescription)"
         }
+        playlists = (try? await client.playlists(type: "video")) ?? []
     }
 }
 
@@ -325,7 +351,7 @@ struct PosterCell: View {
     @Environment(DownloadManager.self) private var downloads
     @Environment(\.theme) private var theme
     var body: some View {
-        let poster = item.type == "episode" ? (item.grandparentThumb ?? item.thumb) : item.thumb
+        let poster = item.type == "episode" ? (item.grandparentThumb ?? item.thumb) : (item.type == "playlist" ? item.composite ?? item.thumb : item.thumb)
         let record = session.server.flatMap { downloads.record(serverId: $0.id, ratingKey: item.ratingKey) }
         VStack(alignment: .leading, spacing: 6) {
             PosterView(request: session.imageRequest(poster, width: 300, height: 450), title: item.title)

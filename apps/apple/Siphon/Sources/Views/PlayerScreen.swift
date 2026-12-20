@@ -15,8 +15,8 @@ struct PlayerScreen: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let model {
-                PlayerSurface(model: model, next: downloads.nextEpisode(after: record), onClose: close, onNext: playNext)
-                    .id(model.record.id)
+                PlayerSurface(model: model, next: downloads.nextEpisode(after: record).map(UpNext.init(record:)), onClose: close, onNext: playNext)
+                    .id(model.item.id)
             }
         }
         .onAppear { makeModel() }
@@ -65,11 +65,28 @@ struct PlayerScreen: View {
     }
 }
 
+/// What plays after this: the next downloaded episode, or the next item of a stream's queue.
+struct UpNext {
+    var title: String
+    var label: String?
+    init(record: DownloadRecord) { title = record.title; label = record.episodeLabel }
+    init(item: PlexMetadata) { title = item.title; label = item.episodeLabel }
+}
+
+/// For streams: the quality in use and how to change it.
+struct StreamControls {
+    var quality: String
+    var detail: String
+    var change: (String) -> Void
+}
+
 struct PlayerSurface: View {
     var model: PlayerModel
-    var next: DownloadRecord?
+    var next: UpNext?
     var onClose: () -> Void
     var onNext: () -> Void
+    var stream: StreamControls? = nil
+    var onFindSubtitles: (() -> Void)? = nil
     @Environment(Preferences.self) private var prefs
     @Environment(\.theme) private var theme
     @State private var controls = true
@@ -132,11 +149,13 @@ struct PlayerSurface: View {
                 Button(action: onClose) { Image(systemName: "xmark").font(.headline) }
                     .buttonStyle(PlayerButtonStyle()).accessibilityLabel("Close")
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(model.record.isEpisode ? (model.record.showTitle ?? model.record.title) : model.record.title)
+                    Text(model.item.isEpisode ? (model.item.showTitle ?? model.item.title) : model.item.title)
                         .font(.headline).foregroundStyle(.white).lineLimit(1)
-                    if model.record.isEpisode {
-                        Text([model.record.episodeLabel, model.record.title].compactMap { $0 }.joined(separator: " · "))
+                    if model.item.isEpisode {
+                        Text([model.item.episodeLabel, model.item.title].compactMap { $0 }.joined(separator: " · "))
                             .font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                    } else if let stream {
+                        Text(stream.detail).font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
                     }
                 }
                 Spacer()
@@ -208,6 +227,18 @@ struct PlayerSurface: View {
                     Button { model.selectSubtitle(t.id) } label: { if t.selected { Label(t.title, systemImage: "checkmark") } else { Text(t.title) } }
                 }
             }
+            if let find = onFindSubtitles {
+                Button { find() } label: { Label("Find subtitles…", systemImage: "magnifyingglass") }
+            }
+            if let stream {
+                Section("Quality") {
+                    ForEach(Spec.streaming) { q in
+                        Button { stream.change(q.id) } label: {
+                            if q.id == stream.quality { Label(q.name, systemImage: "checkmark") } else { Text(q.name) }
+                        }
+                    }
+                }
+            }
             Section("Subtitle timing · \(String(format: "%+.1f", Double(model.subtitleDelayMs) / 1000)) s") {
                 Button { model.setSubtitleDelay(model.subtitleDelayMs - 500) } label: { Label("Earlier by 0.5 s", systemImage: "backward") }
                 Button { model.setSubtitleDelay(model.subtitleDelayMs - 100) } label: { Label("Earlier by 0.1 s", systemImage: "backward.frame") }
@@ -230,7 +261,7 @@ struct PlayerSurface: View {
                 if let countdown, let next {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Up next · \(countdown)").font(.caption.weight(.semibold)).foregroundStyle(theme.accentLight)
-                        Text([next.episodeLabel, next.title].compactMap { $0 }.joined(separator: " · ")).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                        Text([next.label, next.title].compactMap { $0 }.joined(separator: " · ")).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                         HStack {
                             Button("Play now", action: onNext).buttonStyle(PrimaryButtonStyle())
                             Button("Cancel") { self.countdown = nil }.buttonStyle(SecondaryButtonStyle())

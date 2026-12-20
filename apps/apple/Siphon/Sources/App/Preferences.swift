@@ -37,13 +37,20 @@ final class Preferences {
     /// A custom accent colour as hex, or empty for the theme's own.
     var accentHex: String { didSet { d.set(accentHex, forKey: "accentHex") } }
     var debugLog: Bool { didSet { d.set(debugLog, forKey: "debugLog"); Log.shared.enabled = debugLog } }
+    /// Streaming quality on the home network, away from home, and on mobile data (an id from `Spec.streaming`).
+    var streamQualityHome: String { didSet { d.set(streamQualityHome, forKey: "streamQualityHome") } }
+    var streamQualityAway: String { didSet { d.set(streamQualityAway, forKey: "streamQualityAway") } }
+    var streamQualityCellular: String { didSet { d.set(streamQualityCellular, forKey: "streamQualityCellular") } }
+    /// Start each episode with the audio and subtitle language last chosen for its show.
+    var rememberTracks: Bool { didSet { d.set(rememberTracks, forKey: "rememberTracks") } }
 
     init() {
         d.register(defaults: ["defaultPreset": "original", "allowCellular": false, "simultaneousDownloads": 2, "engine": "auto",
                               "preferNativeContainer": false, "avoidSoftwareDecode": false, "autoplayNext": true,
                               "showSkipButtons": true, "subtitleScale": 1.0, "themeId": "forest", "accentHex": "", "debugLog": false,
                               "chargingOnly": false, "storageLimitGB": 0, "keepFreeGB": 2, "makeRoom": true, "notify": true,
-                              "posterSize": "medium", "showContinueWatching": true])
+                              "posterSize": "medium", "showContinueWatching": true, "streamQualityHome": "original",
+                              "streamQualityAway": "12m", "streamQualityCellular": "4m", "rememberTracks": true])
         defaultPreset = d.string(forKey: "defaultPreset") ?? "original"
         allowCellular = d.bool(forKey: "allowCellular")
         simultaneousDownloads = min(4, max(1, d.integer(forKey: "simultaneousDownloads")))
@@ -65,7 +72,20 @@ final class Preferences {
         showContinueWatching = d.bool(forKey: "showContinueWatching")
         accentHex = d.string(forKey: "accentHex") ?? ""
         debugLog = d.bool(forKey: "debugLog")
+        streamQualityHome = d.string(forKey: "streamQualityHome") ?? "original"
+        streamQualityAway = d.string(forKey: "streamQualityAway") ?? "12m"
+        streamQualityCellular = d.string(forKey: "streamQualityCellular") ?? "4m"
+        rememberTracks = d.bool(forKey: "rememberTracks")
         Log.shared.enabled = debugLog
+    }
+
+    /// The streaming quality for a kind of network ("lan", "remote" or "cellular").
+    func streamQuality(for network: String) -> String {
+        switch network {
+        case "lan": return streamQualityHome
+        case "cellular": return streamQualityCellular
+        default: return streamQualityAway
+        }
     }
 
     var policy: PlaybackPolicy {

@@ -159,6 +159,7 @@ final class DownloadManager {
         var r = DownloadRecord(serverId: server.id, serverName: server.name, item: item, presetId: presetId, plan: plan,
                                source: source, mediaIndex: mediaIndex, order: order)
         r.ruleId = ruleId
+        r.accountId = session.account?.id
         do {
             try await store.save(r)
         } catch {
@@ -260,8 +261,14 @@ final class DownloadManager {
     }
 
     /// Sends what was watched offline, then takes the server's state for anything not changed here.
+    /// Downloads made by the profile in use (or before profiles were tracked): the ones whose watch state syncs now.
+    private var mine: [DownloadRecord] {
+        let me = session.account?.id
+        return records.filter { $0.accountId == nil || $0.accountId == me }
+    }
+
     func syncWatchState() async {
-        for r in records where r.watchDirty {
+        for r in mine where r.watchDirty {
             guard let client = await session.client(for: r.serverId) else { continue }
             do {
                 if r.watched {
@@ -276,7 +283,7 @@ final class DownloadManager {
                 Log.info("Watch state sync waits: \(error.localizedDescription)")
             }
         }
-        let byServer = Dictionary(grouping: records.filter { $0.state == .ready && !$0.watchDirty }, by: \.serverId)
+        let byServer = Dictionary(grouping: mine.filter { $0.state == .ready && !$0.watchDirty }, by: \.serverId)
         for (serverId, recs) in byServer {
             guard let client = await session.client(for: serverId),
                   let items = try? await client.metadata(recs.map(\.ratingKey)) else { continue }
@@ -834,6 +841,19 @@ final class DownloadManager {
             let sub = LocalSubtitle(streamId: s.id, fileName: file, codec: s.codec, language: s.language, title: s.title, forced: s.forced)
             update(r.id) { rec in if !rec.subtitles.contains(where: { $0.streamId == s.id }) { rec.subtitles.append(sub) } }
         }
+    }
+
+    /// A subtitle file found by subtitle search while watching a download: saved with it, so it works offline too.
+    @discardableResult
+    func addSubtitle(_ id: String, sub: LocalSubtitle, data: Data) -> URL? {
+        guard records.contains(where: { $0.id == id }) else { return nil }
+        let url = store.directory(id).appendingPathComponent(sub.fileName)
+        do { try data.write(to: url, options: .atomic) } catch { return nil }
+        update(id) { rec in
+            rec.subtitles.removeAll { $0.streamId == sub.streamId }
+            rec.subtitles.append(sub)
+        }
+        return url
     }
 
     private var extrasTried = Set<String>()

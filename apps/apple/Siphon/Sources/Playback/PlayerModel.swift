@@ -12,14 +12,15 @@ struct TrackOption: Identifiable, Hashable {
     var selected: Bool
 }
 
-/// One playback of a downloaded item, on mpv or the built-in player, behind one set of controls.
+/// One playback of a download or a stream, on mpv or the built-in player, behind one set of controls.
 @MainActor
 @Observable
 final class PlayerModel {
-    let record: DownloadRecord
+    let item: PlaybackItem
     let engine: String
-    let files: [URL]
-    let subtitleFiles: [(LocalSubtitle, URL)]
+    var files: [URL] { item.urls }
+    /// Subtitle files: saved with a download, fetched for a stream, or found by subtitle search while watching.
+    private(set) var subtitleFiles: [(LocalSubtitle, URL)]
 
     var position: Double = 0
     var duration: Double
@@ -51,20 +52,33 @@ final class PlayerModel {
     private var endObserver: NSObjectProtocol?
     private var lastSaved = Date.distantPast
     private var started = false
-    private let onProgress: (Int64, Int64) -> Void
+    /// Remembered audio and subtitle choices are applied once, when the tracks are first known.
+    private var appliedMemory = false
+    private let onProgress: (Int64, Int64, Bool) -> Void
+    /// A seek in a transcoded stream restarts the stream at the new time (the server converts from there).
+    var onTranscodeSeek: ((Double) -> Void)?
 
-    init(record: DownloadRecord, files: [URL], subtitles: [(LocalSubtitle, URL)], engine: String, onProgress: @escaping (Int64, Int64) -> Void) {
-        self.record = record
-        self.files = files
-        self.subtitleFiles = subtitles
+    /// Transcoded HLS starts at the offset it was asked for; the player's own clock starts at zero there.
+    private var timeBase: Double { item.stream?.timeBase ?? 0 }
+
+    /// `onProgress(positionMs, durationMs, paused)` runs every ten seconds, on pause, and at the end.
+    init(item: PlaybackItem, engine: String, onProgress: @escaping (Int64, Int64, Bool) -> Void) {
+        self.item = item
+        self.subtitleFiles = item.subtitles.map { ($0.sub, $0.url) }
         self.engine = engine
-        self.duration = Double(record.source.durationMs) / 1000
+        self.duration = Double(item.source.durationMs) / 1000
         self.onProgress = onProgress
+        self.position = item.stream?.timeBase ?? 0
+    }
+
+    convenience init(record: DownloadRecord, files: [URL], subtitles: [(LocalSubtitle, URL)], engine: String, onProgress: @escaping (Int64, Int64) -> Void) {
+        let item = PlaybackItem(record: record, files: files, subtitles: subtitles.map { SubtitleFile(sub: $0.0, url: $0.1) })
+        self.init(item: item, engine: engine) { ms, duration, _ in onProgress(ms, duration) }
     }
 
     /// Where to start: the resume point unless it's nearly the end.
     var startAt: Double {
-        let offset = Double(record.viewOffsetMs) / 1000
+        let offset = Double(item.viewOffsetMs) / 1000
         return offset > 20 && (duration <= 0 || offset < duration * 0.95) ? offset : 0
     }
 
@@ -102,10 +116,16 @@ final class PlayerModel {
     func seek(to seconds: Double) {
         let t = max(0, min(seconds, duration > 0 ? duration - 1 : seconds))
         position = t
+        if item.stream?.isTranscode == true, let onTranscodeSeek {
+            // Ahead or behind what the server has converted: restart the stream there.
+            onTranscodeSeek(t)
+            return
+        }
+        let local = max(0, t - timeBase)
         if let avPlayer {
-            avPlayer.seek(to: CMTime(seconds: t, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+            avPlayer.seek(to: CMTime(seconds: local, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         } else {
-            mpv?.command(["seek", String(format: "%.3f", t), "absolute"])
+            mpv?.command(["seek", String(format: "%.3f", local), "absolute"])
         }
         updateNowPlaying()
     }
@@ -118,10 +138,16 @@ final class PlayerModel {
     }
 
     func selectAudio(_ id: String) {
+        rememberAudio(id)
         if engine == "native" { selectNative(.audible, id) } else { mpv?.set("aid", id); refreshMPVTracks() }
     }
 
     func selectSubtitle(_ id: String?) {
+        rememberSubtitle(id)
+        applySubtitle(id)
+    }
+
+    private func applySubtitle(_ id: String?) {
         guard engine == "native" else { mpv?.set("sid", id ?? "no"); refreshMPVTracks(); return }
         if let id, id.hasPrefix("f:"), let streamId = Int(id.dropFirst(2)) {
             selectNative(.legible, nil)
@@ -133,6 +159,67 @@ final class PlayerModel {
         }
     }
 
+    /// A subtitle file found while watching (subtitle search): loaded and shown at once.
+    func addSubtitleFile(_ sub: LocalSubtitle, url: URL) {
+        subtitleFiles.append((sub, url))
+        if engine == "native" {
+            loadOverlay(sub.streamId)
+        } else {
+            mpv?.command(["sub-add", url.path, "select", sub.title ?? "Subtitles", sub.language ?? ""])
+            refreshMPVTracks()
+        }
+    }
+
+    // MARK: Remembered choices
+
+    private var remembers: Bool { AppModel.shared.prefs.rememberTracks && item.isEpisode && item.showKey != nil }
+
+    private func rememberAudio(_ id: String) {
+        guard remembers else { return }
+        let language: String?
+        if engine == "native" {
+            language = nativeAudioLanguages[id]
+        } else {
+            language = mpv?.tracks().first { $0.type == "audio" && String($0.id) == id }?.lang
+        }
+        TrackMemoryStore.shared.rememberAudio(language, serverId: item.serverId, showKey: item.showKey)
+    }
+
+    private func rememberSubtitle(_ id: String?) {
+        guard remembers else { return }
+        guard let id else {
+            TrackMemoryStore.shared.rememberSubtitles(nil, serverId: item.serverId, showKey: item.showKey)
+            return
+        }
+        let language: String?
+        if id.hasPrefix("f:"), let streamId = Int(id.dropFirst(2)) {
+            language = subtitleFiles.first { $0.0.streamId == streamId }?.0.language
+        } else if engine == "native" {
+            language = nativeSubtitleLanguages[id]
+        } else {
+            language = mpv?.tracks().first { $0.type == "sub" && String($0.id) == id }?.lang
+        }
+        if language != nil { TrackMemoryStore.shared.rememberSubtitles(language, serverId: item.serverId, showKey: item.showKey) }
+    }
+
+    /// Picks the tracks remembered for this show, once, using the same rules on every platform (`TrackPicker`).
+    private func applyMemoryOnMPV() {
+        guard !appliedMemory, remembers, let mpv,
+              let memory = TrackMemoryStore.shared.memory(serverId: item.serverId, showKey: item.showKey) else { return }
+        appliedMemory = true
+        let tracks = mpv.tracks()
+        let audio = tracks.filter { $0.type == "audio" }.map {
+            TrackOptionInfo(id: $0.id, language: $0.lang, channels: $0.channels, default: $0.isDefault, selected: $0.selected)
+        }
+        let subs = tracks.filter { $0.type == "sub" }.map {
+            TrackOptionInfo(id: $0.id, language: $0.lang, forced: $0.forced, default: $0.isDefault, selected: $0.selected, text: $0.isTextSubtitle)
+        }
+        let pick = TrackPicker.pick(audio: audio, subtitles: subs, memory: memory)
+        if let a = pick.audio, !(audio.first { $0.id == a }?.selected ?? false) { mpv.set("aid", String(a)) }
+        mpv.set("sid", pick.subtitles.map(String.init) ?? "no")
+        refreshMPVTracks()
+    }
+
     /// Moves subtitles earlier (negative) or later (positive), on either player.
     func setSubtitleDelay(_ ms: Int) {
         subtitleDelayMs = max(-60_000, min(60_000, ms))
@@ -142,8 +229,9 @@ final class PlayerModel {
     /// The overlay text at the playhead, or "".
     func overlayText() -> String {
         guard let cues = overlayCues else { return "" }
-        let t = avPlayer?.currentTime().seconds ?? position
-        return SubtitleCues.activeText(cues, timeMs: Int64((t.isFinite ? t : position) * 1000), delayMs: Int64(subtitleDelayMs))
+        let raw = avPlayer?.currentTime().seconds
+        let t = raw.map { $0.isFinite ? $0 + timeBase : position } ?? position
+        return SubtitleCues.activeText(cues, timeMs: Int64(t * 1000), delayMs: Int64(subtitleDelayMs))
     }
 
     private func loadOverlay(_ streamId: Int) {
@@ -165,7 +253,7 @@ final class PlayerModel {
     /// The marker the playhead is in, for the Skip button.
     var currentMarker: Marker? {
         let ms = Int64(position * 1000)
-        return record.source.markers.first { ($0.type == "intro" || $0.type == "credits") && ms >= $0.startMs && ms < $0.endMs - 1000 }
+        return item.source.markers.first { ($0.type == "intro" || $0.type == "credits") && ms >= $0.startMs && ms < $0.endMs - 1000 }
     }
 
     func close() {
@@ -190,7 +278,7 @@ final class PlayerModel {
     func saveProgress(force: Bool = false) {
         guard force || Date().timeIntervalSince(lastSaved) > 10, duration > 0 else { return }
         lastSaved = Date()
-        onProgress(Int64(position * 1000), Int64(duration * 1000))
+        onProgress(Int64(position * 1000), Int64(duration * 1000), paused)
     }
 
     func appDidEnterBackground() {
@@ -236,17 +324,19 @@ final class PlayerModel {
         }
         self.pump = pump
         pump.attach()
-        let target = files.count == 1 ? files[0].path : "edl://" + files.map { "%\($0.path.utf8.count)%\($0.path)" }.joined(separator: ";")
+        let paths = files.map { $0.isFileURL ? $0.path : $0.absoluteString }
+        let target = paths.count == 1 ? paths[0] : "edl://" + paths.map { "%\($0.utf8.count)%\($0)" }.joined(separator: ";")
         h.command(["loadfile", target, "replace"])
     }
 
     private func apply(_ change: MPVEventPump.Change) {
         switch change {
         case .double("time-pos", let v):
-            position = v
+            position = v + timeBase
             saveProgress()
         case .double("duration", let v) where v > 0:
-            duration = v
+            // A transcode's own length is what's left from where it started; the title's length stays.
+            if item.stream?.isTranscode != true { duration = v }
         case .flag("pause", let v):
             paused = v
         case .flag("paused-for-cache", let v):
@@ -256,12 +346,13 @@ final class PlayerModel {
         case .int("track-list/count", _), .int("aid", _), .int("sid", _):
             refreshMPVTracks()
         case .fileLoaded:
-            let defaultSub = record.source.subtitles.first(where: \.isDefault)?.id
+            let defaultSub = item.source.subtitles.first(where: \.isDefault)?.id
             for (i, (sub, url)) in subtitleFiles.enumerated() {
                 let select = sub.forced || sub.streamId == defaultSub || (preferSubtitles && i == 0)
                 mpv?.command(["sub-add", url.path, select ? "select" : "auto", sub.title ?? "Subtitles", sub.language ?? ""])
             }
             refreshMPVTracks()
+            applyMemoryOnMPV()
             updateNowPlaying()
         case .endFile(let failed, let message):
             if failed { error = "This file couldn't be played: \(message)" }
@@ -302,8 +393,8 @@ final class PlayerModel {
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] time in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.position = time.seconds.isFinite ? time.seconds : 0
-                if let d = player.currentItem?.duration.seconds, d.isFinite, d > 0 { self.duration = d }
+                self.position = (time.seconds.isFinite ? time.seconds : 0) + self.timeBase
+                if self.item.stream?.isTranscode != true, let d = player.currentItem?.duration.seconds, d.isFinite, d > 0 { self.duration = d }
                 self.buffering = player.timeControlStatus == .waitingToPlayAtSpecifiedRate
                 self.saveProgress()
             }
@@ -317,13 +408,54 @@ final class PlayerModel {
         }
         let resume = startAt
         // A forced or default sidecar file shows from the start, as mpv would choose it.
-        let defaultSub = record.source.subtitles.first(where: \.isDefault)?.id
+        let defaultSub = item.source.subtitles.first(where: \.isDefault)?.id
         if let first = subtitleFiles.first(where: { $0.0.forced || $0.0.streamId == defaultSub || preferSubtitles }) { loadOverlay(first.0.streamId) }
         Task {
             if resume > 0 { _ = await player.seek(to: CMTime(seconds: resume, preferredTimescale: 600)) }
             await loadNativeTracks()
+            await applyMemoryOnNative()
             player.play()
             updateNowPlaying()
+        }
+    }
+
+    /// Option index → language, for remembering what was picked in the built-in player.
+    private var nativeAudioLanguages: [String: String] = [:]
+    private var nativeSubtitleLanguages: [String: String] = [:]
+
+    private func applyMemoryOnNative() async {
+        guard !appliedMemory, remembers, let item = avPlayer?.currentItem,
+              let memory = TrackMemoryStore.shared.memory(serverId: self.item.serverId, showKey: self.item.showKey) else { return }
+        appliedMemory = true
+        let asset = item.asset
+        var audio: [TrackOptionInfo] = []
+        var audioOptions: [AVMediaSelectionOption] = []
+        if let group = try? await asset.loadMediaSelectionGroup(for: .audible) {
+            let current = item.currentMediaSelection.selectedMediaOption(in: group)
+            audioOptions = group.options
+            audio = group.options.enumerated().map { i, o in
+                TrackOptionInfo(id: i, language: o.extendedLanguageTag ?? o.locale?.identifier, default: i == 0, selected: o == current)
+            }
+        }
+        var subs: [TrackOptionInfo] = []
+        var subOptions: [AVMediaSelectionOption] = []
+        if let group = try? await asset.loadMediaSelectionGroup(for: .legible) {
+            subOptions = group.options
+            subs = group.options.enumerated().map { i, o in
+                TrackOptionInfo(id: i, language: o.extendedLanguageTag ?? o.locale?.identifier,
+                                forced: o.hasMediaCharacteristic(.containsOnlyForcedSubtitles), text: true)
+            }
+        }
+        // Subtitle files drawn by Siphon count too: they get ids past the file's own options.
+        for (sub, _) in subtitleFiles {
+            subs.append(TrackOptionInfo(id: 100_000 + sub.streamId, language: sub.language, forced: sub.forced, selected: overlayStreamId == sub.streamId, text: true))
+        }
+        let pick = TrackPicker.pick(audio: audio, subtitles: subs, memory: memory)
+        if let a = pick.audio, audioOptions.indices.contains(a), !(audio.first { $0.id == a }?.selected ?? false) { selectNative(.audible, String(a)) }
+        if let s = pick.subtitles {
+            if s >= 100_000 { applySubtitle("f:\(s - 100_000)") } else if subOptions.indices.contains(s) { applySubtitle("e:\(s)") }
+        } else {
+            applySubtitle(nil)
         }
     }
 
@@ -333,11 +465,17 @@ final class PlayerModel {
         if let group = try? await asset.loadMediaSelectionGroup(for: .audible) {
             let current = item.currentMediaSelection.selectedMediaOption(in: group)
             audio = group.options.enumerated().map { TrackOption(id: String($0.offset), title: $0.element.displayName, selected: $0.element == current) }
+            nativeAudioLanguages = Dictionary(uniqueKeysWithValues: group.options.enumerated().compactMap { i, o in
+                (o.extendedLanguageTag ?? o.locale?.identifier).map { (String(i), $0) }
+            })
         }
         var subs: [TrackOption] = []
         if let group = try? await asset.loadMediaSelectionGroup(for: .legible) {
             let current = item.currentMediaSelection.selectedMediaOption(in: group)
             subs = group.options.enumerated().map { TrackOption(id: "e:\($0.offset)", title: $0.element.displayName, selected: $0.element == current && overlayCues == nil) }
+            nativeSubtitleLanguages = Dictionary(uniqueKeysWithValues: group.options.enumerated().compactMap { i, o in
+                (o.extendedLanguageTag ?? o.locale?.identifier).map { ("e:\(i)", $0) }
+            })
         }
         for (sub, _) in subtitleFiles {
             let name = [sub.title, sub.language.map { Locale.current.localizedString(forLanguageCode: $0) ?? $0 }].compactMap { $0 }.first ?? "Subtitles"
@@ -413,13 +551,13 @@ final class PlayerModel {
 
     private func updateNowPlaying() {
         var info: [String: Any] = [
-            MPMediaItemPropertyTitle: record.isEpisode ? (record.episodeLabel.map { "\($0) · \(record.title)" } ?? record.title) : record.title,
+            MPMediaItemPropertyTitle: item.isEpisode ? (item.episodeLabel.map { "\($0) · \(item.title)" } ?? item.title) : item.title,
             MPMediaItemPropertyPlaybackDuration: duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: position,
             MPNowPlayingInfoPropertyPlaybackRate: paused ? 0.0 : speed,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.video.rawValue,
         ]
-        if let show = record.showTitle { info[MPMediaItemPropertyArtist] = show }
+        if let show = item.showTitle { info[MPMediaItemPropertyArtist] = show }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 }

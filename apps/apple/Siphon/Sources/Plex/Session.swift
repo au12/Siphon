@@ -8,10 +8,30 @@ import SiphonCore
 enum TokenStore {
     private static let service = "com.au12.siphon"
     private static let account = "plex-account-token"
+    /// The token of the account that signed in, kept while another Plex Home profile is in use (switching starts from it).
+    private static let homeAccount = "plex-home-token"
     private static var fallback: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent(".token")
+    }
+
+    static func loadHome() -> String? {
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                kSecAttrAccount as String: homeAccount, kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
+        var out: AnyObject?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    static func saveHome(_ token: String?) {
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: homeAccount]
+        SecItemDelete(q as CFDictionary)
+        guard let token else { return }
+        let add: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                  kSecAttrAccount as String: homeAccount, kSecValueData as String: Data(token.utf8),
+                                  kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+        SecItemAdd(add as CFDictionary, nil)
     }
 
     static func load() -> String? {
@@ -57,8 +77,10 @@ final class Session {
     var info: PlexServerInfo?
     var hevcEncoding: Bool?
     var client: PlexServerClient?
-    /// Movie and TV libraries of the connected server.
+    /// Movie, TV and music libraries of the connected server.
     var sections: [PlexDirectory] = []
+    /// The people in the account's Plex Home; empty when there's no Home.
+    var homeUsers: [PlexHomeUser] = []
 
     let http = PlexHTTP(client: Device.clientInfo)
     private(set) var token: String?
@@ -116,6 +138,8 @@ final class Session {
 
     func signOut() {
         TokenStore.clear()
+        TokenStore.saveHome(nil)
+        homeUsers = []
         token = nil; account = nil; servers = []; serverId = nil; client = nil; info = nil; clients = [:]; sections = []
         UserDefaults.standard.removeObject(forKey: "account")
         UserDefaults.standard.removeObject(forKey: "servers")
@@ -149,6 +173,30 @@ final class Session {
         await connect()
     }
 
+    // MARK: Plex Home
+
+    func loadHomeUsers() async {
+        guard let base = TokenStore.loadHome() ?? token else { return }
+        homeUsers = (try? await tv.homeUsers(token: base)) ?? []
+    }
+
+    /// Switches to another person in the Plex Home. Downloads stay; each syncs its watch state as the profile that made it.
+    func switchUser(_ user: PlexHomeUser, pin: String?) async throws {
+        guard let current = token else { return }
+        let base = TokenStore.loadHome() ?? current
+        let newToken = try await tv.switchUser(uuid: user.uuid, pin: pin, token: base)
+        if TokenStore.loadHome() == nil { TokenStore.saveHome(current) }
+        TokenStore.save(newToken)
+        token = newToken
+        clients = [:]
+        client = nil
+        lastRefresh = nil
+        account = try await tv.account(token: newToken)
+        save()
+        Log.info("Switched to the Plex Home profile \(user.title)")
+        await refresh()
+    }
+
     func select(_ id: String) async {
         serverId = id
         client = nil; info = nil; hevcEncoding = nil; sections = []
@@ -161,7 +209,7 @@ final class Session {
         if let c = await client(for: server.id, fresh: true) {
             client = c
             link = .online
-            sections = ((try? await c.sections()) ?? []).filter { $0.type == "movie" || $0.type == "show" }
+            sections = ((try? await c.sections()) ?? []).filter { $0.type == "movie" || $0.type == "show" || $0.type == "artist" }
             do {
                 info = try await c.info()
                 hevcEncoding = server.owned ? await c.hevcEncoding() : nil

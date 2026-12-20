@@ -50,6 +50,12 @@ public struct PlexHub: Decodable, Hashable, Sendable {
 
     enum CodingKeys: String, CodingKey { case key, title, type, hubIdentifier, size, more, metadata = "Metadata" }
 
+    /// A row Siphon makes itself (playlists on Home, for example).
+    public init(title: String, type: String?, metadata: [PlexMetadata], key: String? = nil, hubIdentifier: String? = nil) {
+        self.key = key; self.title = title; self.type = type; self.hubIdentifier = hubIdentifier
+        size = metadata.count; more = false; self.metadata = metadata
+    }
+
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         key = c.flexString(.key)

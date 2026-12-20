@@ -10,6 +10,7 @@ struct SettingsView: View {
     @State private var confirmSignOut = false
     @State private var confirmRemoveWatched = false
     @State private var importing = false
+    @State private var switching = false
 
     var body: some View {
         @Bindable var prefs = prefs
@@ -26,6 +27,12 @@ struct SettingsView: View {
                     }
                 } else {
                     LabeledContent("Server", value: session.server?.name ?? "—")
+                }
+                if !session.homeUsers.isEmpty {
+                    Button { switching = true } label: {
+                        LabeledContent("Profile", value: session.account?.title ?? session.account?.username ?? "—")
+                    }
+                    .foregroundStyle(theme.text)
                 }
                 LabeledContent("Connection", value: connectionText)
                 if session.isOnline {
@@ -72,6 +79,20 @@ struct SettingsView: View {
                 Text("Storage")
             } footer: {
                 Text("When a new download needs room, Siphon can remove watched episodes that it downloaded to keep a show up to date, oldest first. Downloads you made yourself are never removed automatically.")
+            }
+            .listRowBackground(theme.surface)
+
+            Section {
+                Picker("At home", selection: $prefs.streamQualityHome) { streamingChoices }
+                Picker("Away from home", selection: $prefs.streamQualityAway) { streamingChoices }
+                #if os(iOS)
+                Picker("On cellular", selection: $prefs.streamQualityCellular) { streamingChoices }
+                #endif
+                Toggle("Remember audio and subtitles", isOn: $prefs.rememberTracks)
+            } header: {
+                Text("Streaming")
+            } footer: {
+                Text("Original plays the file as it is. A lower quality asks your server to convert it as you watch, which uses its encoder; you can change the quality in the player at any time. Siphon remembers the audio and subtitle languages you pick for each show and movie.")
             }
             .listRowBackground(theme.surface)
 
@@ -158,6 +179,8 @@ struct SettingsView: View {
         .background(theme.bg.ignoresSafeArea())
         .navigationTitle("Settings")
         .sheet(isPresented: $importing) { ThemeImportView() }
+        .sheet(isPresented: $switching) { ProfileSwitcher() }
+        .task { if session.isOnline && session.homeUsers.isEmpty { await session.loadHomeUsers() } }
         .confirmationDialog("Sign out of Plex?", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("Sign out", role: .destructive) { session.signOut() }
         } message: {
@@ -168,6 +191,10 @@ struct SettingsView: View {
                 Task { for r in downloads.ready where r.watched { await downloads.remove(r.id) } }
             }
         }
+    }
+
+    @ViewBuilder private var streamingChoices: some View {
+        ForEach(Spec.streaming, id: \.id) { Text($0.name).tag($0.id) }
     }
 
     /// The built-in themes, then the person's own if they made one.

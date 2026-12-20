@@ -19,6 +19,8 @@ final class AppModel {
     let rules: RuleEngine
     private let reporter: ProgressReporter
     var playing: DownloadRecord?
+    /// A title playing straight from the server.
+    var streaming: StreamRequest?
     var toast: String?
     /// A theme link opened from outside (siphon://theme/…), waiting to be previewed.
     var themeLink: String?

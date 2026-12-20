@@ -92,6 +92,14 @@ final class MPVHandle: @unchecked Sendable {
         var codec: String?
         var selected: Bool
         var external: Bool
+        var forced = false
+        var isDefault = false
+        var channels: Int?
+
+        /// Picture subtitles (Blu-ray PGS, DVD VobSub, DVB) can't be restyled or searched like text ones.
+        var isTextSubtitle: Bool {
+            !["hdmv_pgs_subtitle", "pgs", "dvd_subtitle", "dvdsub", "vobsub", "dvb_subtitle", "xsub"].contains(codec ?? "")
+        }
     }
 
     func tracks() -> [Track] {
@@ -103,7 +111,8 @@ final class MPVHandle: @unchecked Sendable {
             let codec = string("track-list/\(i)/codec")
             let name = [title, lang.map { Locale.current.localizedString(forLanguageCode: $0) ?? $0 }].compactMap { $0 }.first ?? "Track \(id)"
             return Track(id: id, type: type, title: name, lang: lang, codec: codec, selected: flag("track-list/\(i)/selected"),
-                         external: flag("track-list/\(i)/external"))
+                         external: flag("track-list/\(i)/external"), forced: flag("track-list/\(i)/forced"),
+                         isDefault: flag("track-list/\(i)/default"), channels: int("track-list/\(i)/demux-channel-count"))
         }
     }
 }

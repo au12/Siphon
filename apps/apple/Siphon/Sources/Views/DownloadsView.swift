@@ -14,7 +14,8 @@ struct DownloadsView: View {
         let inProgress = downloads.records.filter { [.downloading, .converting, .waitingForServer, .verifying].contains($0.state) }
         let queue = downloads.records.filter { $0.state == .queued || $0.state == .paused }.sorted { $0.order < $1.order }
         let failed = downloads.failed
-        let ready = downloads.ready
+        let ready = downloads.ready.filter { !$0.isTrack }
+        let albums = OfflineAlbum.group(downloads.ready.filter(\.isTrack))
         List {
             Section {
                 StorageSummary(showPreflight: $showPreflight)
@@ -58,6 +59,24 @@ struct DownloadsView: View {
             if !ready.isEmpty {
                 Section("Ready to watch · \(ready.count)") {
                     ForEach(ready) { row($0) }
+                }
+            }
+            if !albums.isEmpty {
+                Section("Music · \(albums.count == 1 ? "1 album" : "\(albums.count) albums")") {
+                    ForEach(albums) { album in
+                        OfflineAlbumRow(album: album)
+                            .listRowBackground(theme.surface)
+                            .listRowSeparatorTint(theme.line)
+                            .contextMenu {
+                                Button { MusicPlayer.shared.play(album.tracks.map { MusicTrack.make($0) }, from: 0) } label: { Label("Play", systemImage: "play") }
+                                Button { MusicPlayer.shared.play(album.tracks.map { MusicTrack.make($0) }, from: 0, shuffle: true) } label: {
+                                    Label("Shuffle", systemImage: "shuffle")
+                                }
+                                Button(role: .destructive) { Task { for t in album.tracks { await downloads.remove(t.id) } } } label: {
+                                    Label("Remove album", systemImage: "trash")
+                                }
+                            }
+                    }
                 }
             }
         }
@@ -115,6 +134,7 @@ struct RecordActions: View {
             Button { downloads.setWatched(record.id, !record.watched) } label: {
                 Label(record.watched ? "Mark unwatched" : "Mark watched", systemImage: record.watched ? "eye.slash" : "eye")
             }
+            OpenElsewhere(url: downloads.fileURL(record))
         }
         if let hold = downloads.holds[record.id], hold != .offline {
             Button { downloads.downloadNow(record.id) } label: { Label("Download now", systemImage: "arrow.down.circle") }
@@ -339,5 +359,62 @@ struct KeepRow: View {
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())
+    }
+}
+
+/// Hands a downloaded file to another app (VLC, Infuse, the Files app; on the Mac, the default player or Finder).
+/// Only downloaded files: a stream's address carries the Plex sign-in, which shouldn't leave Siphon.
+struct OpenElsewhere: View {
+    var url: URL
+    var body: some View {
+        #if os(macOS)
+        Button { NSWorkspace.shared.open(url) } label: { Label("Open in another app", systemImage: "arrow.up.forward.app") }
+        Button { NSWorkspace.shared.activateFileViewerSelecting([url]) } label: { Label("Show in Finder", systemImage: "folder") }
+        #else
+        ShareLink(item: url) { Label("Open in another app", systemImage: "arrow.up.forward.app") }
+        #endif
+    }
+}
+
+/// Downloaded tracks gathered by album, for the Music section of Downloads.
+struct OfflineAlbum: Identifiable {
+    var id: String
+    var title: String
+    var artist: String?
+    var tracks: [DownloadRecord]
+    var cover: DownloadRecord? { tracks.first { $0.posterFile != nil } }
+
+    static func group(_ records: [DownloadRecord]) -> [OfflineAlbum] {
+        Dictionary(grouping: records) { $0.albumRatingKey ?? $0.albumTitle ?? $0.showTitle ?? $0.id }
+            .map { key, recs in
+                let sorted = recs.sorted { ($0.seasonIndex ?? 0, $0.episodeIndex ?? 0, $0.title) < ($1.seasonIndex ?? 0, $1.episodeIndex ?? 0, $1.title) }
+                return OfflineAlbum(id: key, title: sorted.first?.albumTitle ?? "Unknown album", artist: sorted.first?.showTitle, tracks: sorted)
+            }
+            .sorted { ($0.artist ?? "", $0.title) < ($1.artist ?? "", $1.title) }
+    }
+}
+
+struct OfflineAlbumRow: View {
+    var album: OfflineAlbum
+    @Environment(DownloadManager.self) private var downloads
+    @Environment(\.theme) private var theme
+    var body: some View {
+        Button { MusicPlayer.shared.play(album.tracks.map { MusicTrack.make($0) }, from: 0) } label: {
+            HStack(spacing: 12) {
+                PosterView(request: nil, file: album.cover.flatMap { r in r.posterFile.map { downloads.directory(r).appendingPathComponent($0) } },
+                           title: album.title, ratio: 1, corner: 6)
+                    .frame(width: 46)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(album.title).font(.subheadline.weight(.semibold)).foregroundStyle(theme.text).lineLimit(1)
+                    Text([album.artist, album.tracks.count == 1 ? "1 track" : "\(album.tracks.count) tracks",
+                          Format.bytes(album.tracks.reduce(0) { $0 + $1.bytesDone })].compactMap { $0 }.joined(separator: " · "))
+                        .font(.caption).foregroundStyle(theme.text3).lineLimit(1)
+                }
+                Spacer()
+                Image(systemName: "play.circle").font(.title3).foregroundStyle(theme.accent)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }

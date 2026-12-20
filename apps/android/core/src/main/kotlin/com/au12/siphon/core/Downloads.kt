@@ -99,6 +99,9 @@ data class DownloadRecord(
     val watchedAt: Long? = null,
     /** The person chose "Download now": Wi-Fi only and charging only don't hold this one back. */
     val downloadNow: Boolean = false,
+    /** For music: the album a track is on (the artist is [showTitle]). */
+    val albumTitle: String? = null,
+    val albumRatingKey: String? = null,
 ) {
     /** A change of watched state, keeping [watchedAt] in step. */
     fun markWatched(value: Boolean, at: Long = System.currentTimeMillis()): DownloadRecord = when {
@@ -114,8 +117,13 @@ data class DownloadRecord(
     val bytesDone: Long get() = parts.sumOf { it.bytesDone }
     val bytesTotal: Long get() = if (parts.all { it.total != null }) parts.sumOf { it.total ?: 0L } else plan.bytes
     val isEpisode: Boolean get() = type == "episode"
+    val isTrack: Boolean get() = type == "track"
     val episodeLabel: String? get() = if (isEpisode && seasonIndex != null && episodeIndex != null) "S$seasonIndex E$episodeIndex" else null
-    val displayTitle: String get() = if (isEpisode && showTitle != null) "$showTitle · ${episodeLabel ?: title}" else title
+    val displayTitle: String get() = when {
+        isEpisode && showTitle != null -> "$showTitle · ${episodeLabel ?: title}"
+        isTrack && showTitle != null -> "$showTitle · $title"
+        else -> title
+    }
     val resumeFraction: Double get() = if (source.durationMs > 0) minOf(1.0, viewOffsetMs.toDouble() / source.durationMs) else 0.0
     val needsServer: Boolean get() = plan.kind == DownloadPlan.Kind.REMUX || plan.kind == DownloadPlan.Kind.CONVERT
 
@@ -143,6 +151,8 @@ data class DownloadRecord(
                 engine = if (source.partCount > 1) "mpv" else plan.engine ?: "mpv", parts = parts, order = order,
                 viewOffsetMs = item.viewOffset ?: 0, watched = item.isWatched,
                 watchedAt = if (item.isWatched) (item.lastViewedAt?.let { it * 1000 } ?: System.currentTimeMillis()) else null,
+                albumTitle = if (item.type == "track") item.parentTitle else null,
+                albumRatingKey = if (item.type == "track") item.parentRatingKey else null,
             )
         }
     }
@@ -205,12 +215,16 @@ object ContainerSignature {
         fun ascii(from: Int, to: Int) = if (b.size >= to) String(ByteArray(to - from) { b[from + it].toByte() }, Charsets.US_ASCII) else ""
         return when (container.lowercase()) {
             "mkv", "webm", "mka" -> startsWith(0x1A, 0x45, 0xDF, 0xA3)
-            "mp4", "m4v", "mov", "3gp" -> ascii(4, 8) in setOf("ftyp", "free", "wide", "mdat", "moov", "skip")
+            "mp4", "m4v", "mov", "3gp", "m4a", "m4b" -> ascii(4, 8) in setOf("ftyp", "free", "wide", "mdat", "moov", "skip")
             "ts", "m2ts", "mts" -> (b.size > 188 && b[0] == 0x47 && b[188] == 0x47) || (b.size > 196 && b[4] == 0x47 && b[196] == 0x47)
             "avi" -> ascii(0, 4) == "RIFF" && ascii(8, 12) == "AVI "
             "mpeg", "mpg", "vob" -> startsWith(0, 0, 1, 0xBA) || startsWith(0, 0, 1, 0xB3)
             "wmv", "asf" -> startsWith(0x30, 0x26, 0xB2, 0x75)
             "flv" -> ascii(0, 3) == "FLV"
+            "flac" -> ascii(0, 4) == "fLaC" || ascii(0, 3) == "ID3"
+            "mp3" -> ascii(0, 3) == "ID3" || (b.size >= 2 && b[0] == 0xFF && (b[1] and 0xE0) == 0xE0)
+            "ogg", "oga", "opus" -> ascii(0, 4) == "OggS"
+            "wav" -> ascii(0, 4) == "RIFF" && ascii(8, 12) == "WAVE"
             else -> {
                 val text = String(head.copyOf(minOf(head.size, 64)), Charsets.UTF_8).lowercase()
                 !("<html" in text || "<!doctype" in text || text.startsWith("{"))

@@ -46,6 +46,12 @@ final class DownloadTests: XCTestCase {
         XCTAssertTrue(ContainerSignature.matches(Data([0x1A, 0x45, 0xDF, 0xA3, 1, 2]), container: "mkv"))
         XCTAssertFalse(ContainerSignature.matches(Data("<html>nope</html>".utf8), container: "mkv"))
         XCTAssertTrue(ContainerSignature.matches(Data([0, 0, 0, 0x20] + Array("ftypisom".utf8)), container: "mp4"))
+        XCTAssertTrue(ContainerSignature.matches(Data([0, 0, 0, 0x20] + Array("ftypM4A ".utf8)), container: "m4a"))
+        XCTAssertTrue(ContainerSignature.matches(Data(Array("fLaC".utf8) + [0, 0, 0, 0x22]), container: "flac"))
+        XCTAssertTrue(ContainerSignature.matches(Data(Array("ID3".utf8) + [4, 0, 0]), container: "mp3"))
+        XCTAssertTrue(ContainerSignature.matches(Data([0xFF, 0xFB, 0x90, 0x64]), container: "mp3"))
+        XCTAssertFalse(ContainerSignature.matches(Data("<html><body>Not found</body></html>".utf8), container: "flac"))
+        XCTAssertFalse(ContainerSignature.matches(Data("<html><body>Not found</body></html>".utf8), container: "mp3"))
         XCTAssertFalse(ContainerSignature.matches(Data("{\"error\":1}".utf8), container: "mp4"))
         var ts = [UInt8](repeating: 0, count: 400); ts[0] = 0x47; ts[188] = 0x47
         XCTAssertTrue(ContainerSignature.matches(Data(ts), container: "ts"))

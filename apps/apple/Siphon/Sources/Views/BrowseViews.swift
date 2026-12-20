@@ -3,8 +3,17 @@ import SiphonCore
 
 // MARK: - Library grid
 
+/// A library: its own rows (Recommended), everything in it, or its collections. Music libraries have their own view.
 struct LibraryView: View {
     var section: PlexDirectory
+    var body: some View {
+        if section.type == "artist" { MusicLibraryView(section: section) } else { VideoLibraryView(section: section) }
+    }
+}
+
+struct VideoLibraryView: View {
+    var section: PlexDirectory
+    @State private var mode = "library"
     @Environment(Session.self) private var session
     @Environment(Preferences.self) private var prefs
     @Environment(\.theme) private var theme
@@ -17,16 +26,32 @@ struct LibraryView: View {
 
     private let sorts = [("titleSort", "Title"), ("addedAt:desc", "Recently added"), ("year:desc", "Year"), ("rating:desc", "Rating")]
 
+    @State private var hubs: [PlexHub] = []
+
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: prefs.posterWidth), spacing: 16)], alignment: .leading, spacing: 20) {
-                ForEach(items) { item in
-                    NavigationLink(value: item) { PosterCell(item: item) }
-                        .buttonStyle(.plain)
-                        .onAppear { if item.id == items.last?.id { Task { await loadMore() } } }
-                }
+            Picker("Show", selection: $mode) {
+                Text("Recommended").tag("recommended")
+                Text("Library").tag("library")
+                Text("Collections").tag("collections")
             }
-            .padding(20)
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 20).padding(.top, 12)
+            if mode == "recommended" {
+                VStack(alignment: .leading, spacing: 26) {
+                    ForEach(hubs.filter { !$0.metadata.isEmpty }, id: \.title) { HubRow(hub: $0) }
+                }
+                .padding(20)
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: prefs.posterWidth), spacing: 16)], alignment: .leading, spacing: 20) {
+                    ForEach(items) { item in
+                        NavigationLink(value: item) { PosterCell(item: item) }
+                            .buttonStyle(.plain)
+                            .onAppear { if item.id == items.last?.id, mode == "library" { Task { await loadMore() } } }
+                    }
+                }
+                .padding(20)
+            }
             if loading { ProgressView().padding(30) }
             if let error { Banner(kind: .error, icon: "exclamationmark.triangle", text: error).padding(20) }
             if !loading && items.isEmpty && error == nil {
@@ -43,12 +68,30 @@ struct LibraryView: View {
                 } label: { Label("Sort", systemImage: "line.3.horizontal.decrease.circle") }
             }
         }
-        .task(id: "\(section.key)|\(sort)|\(unwatched)|\(session.client?.base.absoluteString ?? "")") { await reload() }
+        .task(id: "\(section.key)|\(sort)|\(unwatched)|\(mode)|\(session.client?.base.absoluteString ?? "")") { await reload() }
     }
 
     private func reload() async {
         items = []; total = 0; error = nil
-        await loadMore()
+        switch mode {
+        case "recommended":
+            guard let client = session.client else { return }
+            loading = true
+            defer { loading = false }
+            do { hubs = try await client.sectionHubs(section.key) } catch { self.error = "Couldn't load \(section.title): \(error.localizedDescription)" }
+        case "collections":
+            guard let client = session.client else { return }
+            loading = true
+            defer { loading = false }
+            do {
+                items = try await client.collections(section: section.key)
+                total = items.count
+            } catch {
+                self.error = "Couldn't load collections: \(error.localizedDescription)"
+            }
+        default:
+            await loadMore()
+        }
     }
 
     private func loadMore() async {
@@ -72,6 +115,10 @@ struct ItemRouter: View {
         switch item.type {
         case "show": ShowView(show: item)
         case "season": ShowView(show: item, initialSeason: item.ratingKey)
+        case "collection": CollectionView(collection: item)
+        case "playlist": PlaylistView(playlist: item)
+        case "artist": ArtistView(artist: item)
+        case "album": AlbumView(album: item)
         default: DetailView(item: item)
         }
     }
@@ -261,13 +308,26 @@ struct DetailView: View {
                      poster: m.type == "episode" ? (m.grandparentThumb ?? m.parentThumb) : m.thumb,
                      title: m.type == "episode" ? m.title : m.title,
                      meta: meta(m), summary: m.summary)
-                if let record {
+                if let record, record.state == .ready {
                     DownloadStatusCard(record: record)
                 } else {
-                    Button { showSheet = true } label: { Label("Download", systemImage: "arrow.down.circle.fill") }
-                        .buttonStyle(PrimaryButtonStyle())
-                        .disabled(full == nil || !session.downloadsAllowed)
-                    if !session.downloadsAllowed {
+                    HStack(spacing: 10) {
+                        if session.isOnline, let server = session.server, m.isPlayable {
+                            Button {
+                                app.streaming = StreamRequest(serverId: server.id, ratingKey: m.ratingKey, title: m.type == "episode" ? "\(m.grandparentTitle ?? "") · \(m.episodeLabel ?? m.title)" : m.title)
+                            } label: {
+                                Label((m.viewOffset ?? 0) > 20_000 ? "Resume" : "Play", systemImage: "play.fill")
+                            }
+                            .buttonStyle(PrimaryButtonStyle())
+                        }
+                        if record == nil {
+                            Button { showSheet = true } label: { Label("Download", systemImage: "arrow.down.circle") }
+                                .buttonStyle(SecondaryButtonStyle())
+                                .disabled(full == nil || !session.downloadsAllowed)
+                        }
+                    }
+                    if let record { DownloadStatusCard(record: record) }
+                    if record == nil && !session.downloadsAllowed {
                         Banner(kind: .error, icon: "lock", text: "The owner of \(session.server?.name ?? "this server") hasn't allowed downloads for your account.")
                     }
                 }
@@ -360,6 +420,13 @@ struct DownloadStatusCard: View {
                     Button { downloads.resume(record.id) } label: { Label("Resume", systemImage: "play.fill") }.buttonStyle(PrimaryButtonStyle())
                 default:
                     Button { downloads.pause(record.id) } label: { Label("Pause", systemImage: "pause.fill") }.buttonStyle(SecondaryButtonStyle())
+                }
+                if record.state == .ready {
+                    Menu { OpenElsewhere(url: downloads.fileURL(record)) } label: { Image(systemName: "ellipsis") }
+                        .menuStyle(.button)
+                        .menuIndicator(.hidden)
+                        .buttonStyle(SecondaryButtonStyle())
+                        .accessibilityLabel("More")
                 }
                 Button(role: .destructive) { confirmDelete = true } label: { Image(systemName: "trash") }
                     .buttonStyle(SecondaryButtonStyle())
