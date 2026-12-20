@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.2 — 2026-12-20
+
+Fixes for the player on iPad: the picture fills the screen in landscape, and the timeline stays where you drop it.
+
+### Fixed
+- **The picture fills the screen after turning an iPad to landscape.** mpv kept drawing at the size the player opened with, so the video sat small in the bottom-left corner. It now follows the screen's size, and a paused picture is redrawn.
+- **The timeline stays where you let go.** While dragging, the timeline's length holds still, and after you let go the thumb stays at the spot until the player gets there, so it no longer jumps elsewhere. Each seek is now written to the debug log (where it was asked to go and where it ended up), in case anything still goes wrong.
+
 ## v0.3.1 — 2026-12-20
 
 A fix for iPad: the Downloads item in the sidebar opens again.
