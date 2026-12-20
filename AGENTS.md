@@ -79,6 +79,11 @@ A release is one commit on `main` that bumps `VERSION` and adds the `## vX.Y.Z` 
 `build.yml` then tests, builds the APK, unsigned IPA and Mac zip, tags and releases. Each app's workflow can
 be started by hand to try a build between releases.
 
+A fix for an earlier version while `main` holds unreleased work goes on a `release-X.Y` branch made from that
+version's commit (as `release-0.3` for v0.3.1): the fix, the VERSION bump and the changelog entry there, then
+start `build.yml` by hand on that branch. Put the same fix on `main`, and its changelog entry into the next
+release commit there (a push to main that touches CHANGELOG.md starts build.yml).
+
 ## Open decisions (Adam's call)
 
 - Whether to ship to the App Store and Play Store (needs store records and review notes about Plex Pass).
