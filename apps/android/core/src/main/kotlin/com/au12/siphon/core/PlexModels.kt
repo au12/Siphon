@@ -43,6 +43,8 @@ data class PlexStream(
     val channels: Int? = null, val languageCode: String? = null, val displayTitle: String? = null,
     val extendedDisplayTitle: String? = null, val isDefault: Boolean? = null, val selected: Boolean? = null,
     val forced: Boolean? = null, val key: String? = null, val format: String? = null,
+    /** Subtitle search results: where it came from, how well it matches, and whether it's for the hard of hearing. */
+    val providerTitle: String? = null, val score: Double? = null, val hearingImpaired: Boolean? = null,
 ) {
     companion object {
         fun from(o: JsonObject) = PlexStream(
@@ -50,6 +52,7 @@ data class PlexStream(
             o.int("height"), o.double("frameRate"), o.str("colorTrc"), o.bool("DOVIPresent"), o.int("DOVIProfile"),
             o.int("DOVIBLCompatID"), o.int("channels"), o.str("languageCode"), o.str("displayTitle"),
             o.str("extendedDisplayTitle"), o.bool("default"), o.bool("selected"), o.bool("forced"), o.str("key"), o.str("format"),
+            o.str("providerTitle"), o.double("score"), o.bool("hearingImpaired"),
         )
     }
 }
@@ -94,11 +97,19 @@ data class PlexMetadata(
     val grandparentArt: String? = null, val contentRating: String? = null, val audienceRating: Double? = null,
     val originallyAvailableAt: String? = null, val addedAt: Long? = null, val lastViewedAt: Long? = null,
     val librarySectionID: Int? = null, val studio: String? = null, val tagline: String? = null,
+    /** "video" or "audio" for playlists; a playlist's mosaic artwork; what a collection holds. */
+    val playlistType: String? = null, val composite: String? = null, val subtype: String? = null, val parentYear: Int? = null,
+    /** The person's own rating and the critics', 0 to 10 (five stars are 10). */
+    val userRating: Double? = null, val rating: Double? = null,
     val media: List<PlexMedia> = emptyList(), val markers: List<Marker> = emptyList(), val chapters: List<Chapter> = emptyList(),
     val genres: List<String> = emptyList(), val directors: List<String> = emptyList(), val roles: List<PlexRole> = emptyList(),
 ) {
     val isWatched: Boolean get() = (viewCount ?: 0) > 0
     val isPlayable: Boolean get() = type == "movie" || type == "episode" || type == "clip"
+    val isTrack: Boolean get() = type == "track"
+
+    /** The lyrics stream Plex has for a track (LRC from LyricFind or a sidecar file), if any. */
+    val lyricsKey: String? get() = media.firstOrNull()?.parts?.firstOrNull()?.streams?.firstOrNull { it.streamType == 4 && it.key != null }?.key
     val episodeLabel: String? get() = if (type == "episode" && parentIndex != null && index != null) "S$parentIndex E$index" else null
 
     /** The version to use by default: the one with the most pixels, then the highest bitrate. */
@@ -159,6 +170,8 @@ data class PlexMetadata(
             contentRating = o.str("contentRating"), audienceRating = o.double("audienceRating"),
             originallyAvailableAt = o.str("originallyAvailableAt"), addedAt = o.long("addedAt"), lastViewedAt = o.long("lastViewedAt"),
             librarySectionID = o.int("librarySectionID"), studio = o.str("studio"), tagline = o.str("tagline"),
+            playlistType = o.str("playlistType"), composite = o.str("composite"), subtype = o.str("subtype"), parentYear = o.int("parentYear"),
+            userRating = o.double("userRating"), rating = o.double("rating"),
             media = o.objects("Media").map(PlexMedia::from),
             markers = o.objects("Marker").mapNotNull { mk ->
                 val t = mk.str("type"); val s = mk.long("startTimeOffset"); val e = mk.long("endTimeOffset")
@@ -184,6 +197,8 @@ class PlexMediaContainer(val root: JsonObject) {
     val allowSync: Boolean? get() = root.bool("allowSync")
     val metadata: List<PlexMetadata> get() = root.objects("Metadata").map(PlexMetadata::from)
     val directories: List<PlexDirectory> get() = root.objects("Directory").map(PlexDirectory::from)
+    /** Subtitle search results come back as bare streams. */
+    val streams: List<PlexStream> get() = root.objects("Stream").map(PlexStream::from)
     val hubs: List<PlexHub>
         get() = root.objects("Hub").map {
             PlexHub(it.str("key"), it.str("title") ?: "", it.str("type"), it.str("hubIdentifier"), it.bool("more") ?: false,

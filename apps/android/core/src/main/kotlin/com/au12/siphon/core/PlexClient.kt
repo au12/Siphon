@@ -45,6 +45,10 @@ sealed class PlexException(message: String) : Exception(message) {
     class Unreachable(why: String) : PlexException("Couldn't reach Plex: $why")
     object BadResponse : PlexException("Plex sent an answer Siphon couldn't read.")
     object PinExpired : PlexException("The sign-in code expired. Try again.")
+    /** A protected Plex Home profile refused the PIN. */
+    object WrongPin : PlexException("That PIN isn't right for this profile.")
+    /** The server won't stream this (for example remote streaming without the owner's Plex Pass or Remote Watch Pass). */
+    class StreamRefused(why: String) : PlexException("The server won't stream this: $why")
 }
 
 suspend fun Call.await(): Response = suspendCancellableCoroutine { cont: CancellableContinuation<Response> ->
@@ -160,11 +164,47 @@ class PlexTv(val http: PlexHttp, val base: String = "https://plex.tv", val clien
             o.str("email"), o.str("thumb"), sub?.bool("active") == true || "plexpass" in roles)
     }
 
+    /** The people in the account's Plex Home (just the account itself when there is no Home). */
+    suspend fun homeUsers(token: String): List<PlexHomeUser> {
+        val o = http.json("GET", PlexHttp.url(base, "/api/v2/home/users"), token) as? JsonObject ?: throw PlexException.BadResponse
+        return o.objects("users").map(PlexHomeUser::from)
+    }
+
+    /** Switches to another Home member and returns their token. A protected profile needs its PIN. */
+    suspend fun switchUser(uuid: String, pin: String?, token: String): String {
+        val q = if (pin.isNullOrEmpty()) emptyList() else listOf("pin" to pin)
+        val o = try {
+            http.json("POST", PlexHttp.url(base, "/api/v2/home/users/$uuid/switch", q), token) as? JsonObject ?: throw PlexException.BadResponse
+        } catch (e: PlexException.Forbidden) {
+            throw PlexException.WrongPin
+        } catch (e: PlexException.Unauthorized) {
+            if (pin != null) throw PlexException.WrongPin else throw e
+        }
+        return o.str("authToken")?.takeIf { it.isNotEmpty() } ?: throw PlexException.BadResponse
+    }
+
     suspend fun servers(token: String): List<PlexServer> {
         val url = PlexHttp.url(clientsBase, "/api/v2/resources", listOf("includeHttps" to "1", "includeRelay" to "1", "includeIPv6" to "1"))
         val arr = http.json("GET", url, token)
         return PlexServer.from(arr.asObjectList().map(PlexResource::from), token)
     }
+}
+
+/** One person in the account's Plex Home. */
+@Serializable
+data class PlexHomeUser(val id: Long, val uuid: String, val title: String, val username: String? = null, val thumb: String? = null,
+                        val admin: Boolean = false, val restricted: Boolean = false, val protected: Boolean = false, val authToken: String? = null) {
+    companion object {
+        fun from(o: JsonObject) = PlexHomeUser(o.long("id") ?: 0, o.str("uuid") ?: "", o.str("title") ?: o.str("username") ?: "Plex user",
+            o.str("username"), o.str("thumb"), o.bool("admin") ?: false, o.bool("restricted") ?: false, o.bool("protected") ?: false,
+            o.str("authToken"))
+    }
+}
+
+/** What the server will do with a stream. Plex's codes: 1000 plays directly, 1001 converts, 2000 and up won't play. */
+data class PlexStreamDecision(val generalDecisionCode: Int?, val generalDecisionText: String?, val transcodeDecisionCode: Int?,
+                              val transcodeDecisionText: String?, val metadata: List<PlexMetadata>) {
+    val allowed: Boolean get() = (generalDecisionCode ?: 1000) < 2000
 }
 
 object ConnectionPicker {
@@ -260,6 +300,94 @@ class PlexServerClient(val base: String, val token: String, val http: PlexHttp) 
 
     suspend fun hubs(): List<PlexHub> = container("/hubs", listOf("count" to "16")).hubs
 
+    /** A library's own rows (recently added, unwatched, and so on). */
+    suspend fun sectionHubs(section: String): List<PlexHub> = container("/hubs/sections/$section", listOf("count" to "16")).hubs
+
+    /** Search across the server: one row per kind (movies, shows, episodes, collections, artists, albums, tracks). */
+    suspend fun searchHubs(query: String, limit: Int = 12): List<PlexHub> =
+        container("/hubs/search", listOf("query" to query, "limit" to "$limit", "includeCollections" to "1")).hubs.filter { it.metadata.isNotEmpty() }
+
+    suspend fun collections(section: String): List<PlexMetadata> = container("/library/sections/$section/collections").metadata
+
+    suspend fun collectionItems(ratingKey: String): List<PlexMetadata> = container("/library/collections/$ratingKey/children").metadata
+
+    /** Playlists: "video", "audio", or null for both. */
+    suspend fun playlists(type: String? = null): List<PlexMetadata> =
+        container("/playlists", if (type == null) emptyList() else listOf("playlistType" to type)).metadata
+
+    suspend fun playlistItems(ratingKey: String): List<PlexMetadata> = container("/playlists/$ratingKey/items").metadata
+
+    /** A music library's albums (type 9) or tracks (type 10); artists are the default listing. */
+    suspend fun music(section: String, type: Int, start: Int, size: Int): Pair<List<PlexMetadata>, Int> {
+        val c = container("/library/sections/$section/all", listOf("type" to "$type", "sort" to "titleSort"),
+            mapOf("X-Plex-Container-Start" to "$start", "X-Plex-Container-Size" to "$size"))
+        val items = c.metadata
+        return items to (c.totalSize ?: items.size)
+    }
+
+    /** A track's lyrics as text (LRC or plain). */
+    suspend fun lyrics(key: String): String = String(http.send("GET", url(key), token, timeoutSeconds = 20).first, Charsets.UTF_8)
+
+    // Subtitle search
+
+    /** Subtitles Plex can fetch for this title (from OpenSubtitles and the like), best match first. */
+    suspend fun searchSubtitles(ratingKey: String, language: String, hearingImpaired: Boolean = false, forced: Boolean = false): List<PlexStream> =
+        container("/library/metadata/$ratingKey/subtitles", listOf("language" to language, "hearingImpaired" to if (hearingImpaired) "1" else "0",
+            "forced" to if (forced) "1" else "0")).streams.sortedByDescending { it.score ?: 0.0 }
+
+    /** Has the server fetch one result and add it to the title's subtitles. */
+    suspend fun addSubtitle(ratingKey: String, key: String) {
+        http.send("PUT", url("/library/metadata/$ratingKey/subtitles", listOf("key" to key)), token, timeoutSeconds = 60)
+    }
+
+    // Streaming
+
+    /** The file itself, for direct play. The token rides in the URL because the player fetches it, not Siphon. */
+    fun directPlayUrl(partKey: String) = url(partKey, listOf("X-Plex-Token" to token))
+
+    private fun transcodeQuery(q: List<Pair<String, String>>, session: String, offsetMs: Long, profile: String): List<Pair<String, String>> {
+        val out = q.toMutableList()
+        out += listOf("offset" to String.format(java.util.Locale.US, "%.3f", offsetMs / 1000.0), "session" to session,
+            "X-Plex-Session-Identifier" to session, "X-Plex-Client-Profile-Name" to "Generic", "X-Plex-Client-Profile-Extra" to profile)
+        for ((k, v) in http.client.headers) if (k.startsWith("X-Plex-") && k != "X-Plex-Session-Identifier") out += k to v
+        out += "X-Plex-Token" to token
+        return out
+    }
+
+    /** Asks the server what it will do with this stream (and whether it's allowed), before playing it. */
+    suspend fun streamDecision(sp: StreamPlan, ratingKey: String, mediaIndex: Int, network: String, session: String, offsetMs: Long): PlexStreamDecision {
+        val q = transcodeQuery(Streaming.query(sp, ratingKey, mediaIndex, network), session, offsetMs, Streaming.profileExtra(sp))
+        val c = try {
+            container("/video/:/transcode/universal/decision", q)
+        } catch (e: PlexException.Forbidden) {
+            throw PlexException.StreamRefused("this account isn't allowed to stream from the server.")
+        } catch (e: PlexException.Http) {
+            if (e.code == 400) throw PlexException.StreamRefused("it turned the request down.") else throw e
+        }
+        val d = PlexStreamDecision(c.root.int("generalDecisionCode"), c.root.str("generalDecisionText"), c.root.int("transcodeDecisionCode"),
+            c.root.str("transcodeDecisionText"), c.metadata)
+        if (!d.allowed) throw PlexException.StreamRefused(d.generalDecisionText ?: d.transcodeDecisionText ?: "no reason given.")
+        return d
+    }
+
+    /** The HLS playlist of a transcoded stream, starting at [offsetMs]. */
+    fun streamUrl(sp: StreamPlan, ratingKey: String, mediaIndex: Int, network: String, session: String, offsetMs: Long): String =
+        url("/video/:/transcode/universal/start.m3u8",
+            transcodeQuery(Streaming.query(sp, ratingKey, mediaIndex, network), session, offsetMs, Streaming.profileExtra(sp)))
+
+    /** Ends a transcode session so the server stops converting. */
+    suspend fun stopStream(session: String) {
+        runCatching { http.send("GET", url("/video/:/transcode/universal/stop", listOf("session" to session)), token, timeoutSeconds = 8, accept = setOf(404)) }
+    }
+
+    // Ratings
+
+    /** The person's rating, 0 to 10 (five stars are 10), or null to clear it. */
+    suspend fun rate(ratingKey: String, rating: Double?) {
+        http.send("PUT", url("/:/rate", listOf("key" to ratingKey, "identifier" to "com.plexapp.plugins.library",
+            "rating" to (rating?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "-1"))), token, timeoutSeconds = 10)
+    }
+
     suspend fun search(query: String): List<PlexMetadata> {
         val seen = HashSet<String>()
         return container("/hubs/search", listOf("query" to query, "limit" to "20")).hubs.flatMap { it.metadata }
@@ -303,9 +431,10 @@ class PlexServerClient(val base: String, val token: String, val http: PlexHttp) 
 
     // Watch state
 
-    suspend fun timeline(ratingKey: String, state: String, timeMs: Long, durationMs: Long) {
+    suspend fun timeline(ratingKey: String, state: String, timeMs: Long, durationMs: Long, session: String? = null) {
         http.send("GET", url("/:/timeline", listOf("ratingKey" to ratingKey, "key" to "/library/metadata/$ratingKey", "state" to state,
-            "time" to "$timeMs", "duration" to "$durationMs")), token, timeoutSeconds = 10)
+            "time" to "$timeMs", "duration" to "$durationMs")), token,
+            if (session != null) mapOf("X-Plex-Session-Identifier" to session) else emptyMap(), timeoutSeconds = 10)
     }
 
     suspend fun setProgress(ratingKey: String, timeMs: Long) {

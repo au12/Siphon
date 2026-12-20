@@ -137,7 +137,7 @@ class MockServerTest {
         val server = PlexServerClient(url, token, http)
         assertEquals(true, server.info().allowSync)
         assertEquals(true, server.hevcEncoding())
-        assertEquals(listOf("Movies", "TV Shows"), server.sections().map { it.title })
+        assertEquals(listOf("Movies", "TV Shows", "Music"), server.sections().map { it.title })
         val (page, total) = server.items("1", 2, 3)
         assertEquals(8, total); assertEquals(3, page.size)
         assertEquals("Continue Watching", server.hubs().first().title)
@@ -177,5 +177,82 @@ class MockServerTest {
             PlexServerClient(base, "wrong", http).sections()
             fail("expected unauthorized")
         } catch (e: PlexException.Unauthorized) { }
+    }
+
+    /** v0.3: music with lyrics, collections, playlists, search, Home profiles, subtitle search, streaming and ratings. */
+    @Test
+    fun fullClient() = runBlocking {
+        if (!ensure()) return@runBlocking
+        val tv = PlexTv(http, base, base)
+        val server = PlexServerClient(base, "mock-token", http)
+
+        val artists = server.items("3", 0, 50).first
+        assertEquals(listOf("artist", "artist"), artists.map { it.type })
+        val albums = server.children(artists[0].ratingKey)
+        assertEquals("album", albums.first().type)
+        val tracks = server.children(albums[0].ratingKey)
+        assertEquals(4, tracks.size)
+        assertTrue(tracks.all { it.isTrack })
+        val lyricsKey = assertNotNull(tracks[0].lyricsKey)
+        assertNull(tracks[1].lyricsKey)
+        val lyrics = LyricsParser.parse(server.lyrics(lyricsKey))
+        assertEquals(LyricLine(1000, "The ferry leaves at six"), lyrics.synced.first())
+        assertEquals(2, LyricsParser.index(lyrics.synced, 9000))
+        assertEquals(4, server.music("3", 9, 0, 50).second)
+
+        val collections = server.collections("1")
+        assertEquals(listOf("Lighthouses & Trains"), collections.map { it.title })
+        assertEquals(3, server.collectionItems(collections[0].ratingKey).size)
+        val audioLists = server.playlists("audio")
+        assertEquals(listOf("audio"), audioLists.map { it.playlistType })
+        val mix = server.playlistItems(audioLists[0].ratingKey)
+        assertEquals(5, mix.size)
+        assertTrue(mix.all { it.isTrack })
+        assertEquals(2, server.playlists().size)
+        assertEquals(listOf("Recently Added", "Recently Added Albums"), server.sectionHubs("3").map { it.title })
+        assertEquals(listOf("movie", "artist", "track"), server.searchHubs("the").map { it.type })
+
+        val users = tv.homeUsers("mock-token")
+        assertEquals(listOf("Siphon Demo", "Robin"), users.map { it.title })
+        assertTrue(users[1].protected)
+        try {
+            tv.switchUser(users[1].uuid, "0000", "mock-token")
+            fail("a wrong PIN switched profiles")
+        } catch (e: PlexException.WrongPin) { }
+        val kidToken = tv.switchUser(users[1].uuid, "1234", "mock-token")
+        assertEquals("mock-token-kid", kidToken)
+        assertEquals("Robin", tv.account(kidToken).title)
+        assertEquals(kidToken, tv.servers(kidToken).first().accessToken)
+
+        val movie = server.items("1", 0, 1).first[0]
+        val subs = server.searchSubtitles(movie.ratingKey, "eng")
+        assertEquals(3, subs.size)
+        assertEquals(subs.map { it.score ?: 0.0 }.sortedDescending(), subs.map { it.score ?: 0.0 })
+        server.addSubtitle(movie.ratingKey, assertNotNull(subs[0].key))
+        val after = server.metadata(movie.ratingKey)
+        assertTrue(after.media[0].parts[0].streams.any { it.displayTitle?.contains("OpenSubtitles") == true })
+
+        val sp = StreamPlan(StreamPlan.Kind.TRANSCODE, "mpv", 2000, 1280, 720, listOf("over-bitrate"))
+        val decision = server.streamDecision(sp, movie.ratingKey, 0, "remote", "test-session-2", 5000)
+        assertTrue(decision.allowed)
+        assertEquals(1001, decision.generalDecisionCode)
+        val playlist = server.streamUrl(sp, movie.ratingKey, 0, "remote", "test-session-2", 5000)
+        assertTrue("offset=5.000" in playlist)
+        assertTrue("X-Plex-Client-Identifier=test-client" in playlist)
+        val master = String(http.send("GET", playlist, null).first)
+        assertTrue("#EXT-X-STREAM-INF:BANDWIDTH=2000000" in master)
+        assertTrue("session/test-session-2/base/index.m3u8" in master)
+        val log = Json.parseToJsonElement(String(http.send("GET", "$base/mock/streams", "mock-token").first))
+        val last = (log as kotlinx.serialization.json.JsonArray).last() as kotlinx.serialization.json.JsonObject
+        assertEquals("2000", last.str("maxVideoBitrate"))
+        assertEquals("1280x720", last.str("videoResolution"))
+        assertEquals(Streaming.profileExtra(sp), last.str("profileExtra") ?: last.str("X-Plex-Client-Profile-Extra"))
+        server.stopStream("test-session-2")
+        assertTrue("X-Plex-Token=mock-token" in server.directPlayUrl(assertNotNull(after.media[0].parts[0].key)))
+
+        server.rate(movie.ratingKey, 8.0)
+        assertEquals(8.0, server.metadata(movie.ratingKey).userRating)
+        server.rate(movie.ratingKey, null)
+        assertNull(server.metadata(movie.ratingKey).userRating)
     }
 }
