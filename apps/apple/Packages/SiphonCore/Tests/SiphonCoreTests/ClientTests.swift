@@ -98,3 +98,41 @@ final class TogetherTests: XCTestCase {
         XCTAssertEqual(Together.adjust(localPosition: 50, localPlaying: false, remotePosition: 5, remotePlaying: false, age: 3), .seek(5, play: false))
     }
 }
+
+final class QueueTests: XCTestCase {
+    private func item(_ k: String) -> QueueItem { QueueItem(serverId: "s", ratingKey: k, type: "movie", title: k) }
+
+    func testAddAndPlayNext() {
+        let q = PlaybackQueue.add([item("a"), item("b")], to: [], next: false)
+        XCTAssertEqual(q.map(\.ratingKey), ["a", "b"])
+        XCTAssertEqual(PlaybackQueue.add([item("c")], to: q, next: true).map(\.ratingKey), ["c", "a", "b"])
+        // Already queued: moves instead of appearing twice; duplicates in what's added count once.
+        XCTAssertEqual(PlaybackQueue.add([item("a"), item("a")], to: q, next: false).map(\.ratingKey), ["b", "a"])
+        XCTAssertEqual(PlaybackQueue.add([item("b")], to: q, next: true).map(\.ratingKey), ["b", "a"])
+    }
+
+    func testShuffleIsTheSameEverywhere() {
+        XCTAssertEqual(PlaybackQueue.shuffled(Array(0..<10), seed: 42), [0, 9, 5, 8, 6, 4, 7, 2, 1, 3])
+        XCTAssertEqual(PlaybackQueue.shuffled(Array(0..<5), seed: 7), [4, 1, 3, 0, 2])
+        XCTAssertEqual(PlaybackQueue.shuffled([Int](), seed: 1), [])
+    }
+
+    func testMove() {
+        let q = ["a", "b", "c", "d"].map(item)
+        XCTAssertEqual(PlaybackQueue.move(q, from: [0], to: 3).map(\.ratingKey), ["b", "c", "a", "d"])
+        XCTAssertEqual(PlaybackQueue.move(q, from: [3], to: 0).map(\.ratingKey), ["d", "a", "b", "c"])
+        XCTAssertEqual(PlaybackQueue.move(q, from: [1], to: 4).map(\.ratingKey), ["a", "c", "d", "b"])
+    }
+
+    func testEpisodeOrder() throws {
+        let json = """
+        [{"ratingKey":"3","type":"episode","title":"S2E1","parentIndex":2,"index":1},
+         {"ratingKey":"1","type":"episode","title":"S1E2","parentIndex":1,"index":2},
+         {"ratingKey":"0","type":"episode","title":"Special","parentIndex":0,"index":1},
+         {"ratingKey":"2","type":"episode","title":"S1E1","parentIndex":1,"index":1}]
+        """
+        let eps = try JSONDecoder().decode([PlexMetadata].self, from: Data(json.utf8))
+        XCTAssertEqual(PlaybackQueue.episodesInOrder(eps, includeSpecials: false).map(\.ratingKey), ["2", "1", "3"])
+        XCTAssertEqual(PlaybackQueue.episodesInOrder(eps, includeSpecials: true).map(\.ratingKey), ["0", "2", "1", "3"])
+    }
+}

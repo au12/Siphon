@@ -176,6 +176,7 @@ struct ShowView: View {
                             .disabled(!session.downloadsAllowed)
                             Button { sheetItems = episodes } label: { Label("Download season", systemImage: "arrow.down.circle") }
                                 .buttonStyle(SecondaryButtonStyle())
+                            SeasonQueueMenu(season: seasons.first { $0.ratingKey == season }, show: show)
                             let unwatched = episodes.filter { !$0.isWatched }
                             if !unwatched.isEmpty {
                                 Button { sheetItems = Array(unwatched.prefix(3)) } label: { Label("Next \(min(3, unwatched.count)) unwatched", systemImage: "forward") }
@@ -187,6 +188,7 @@ struct ShowView: View {
                 LazyVStack(spacing: 10) {
                     ForEach(episodes) { ep in
                         NavigationLink(value: ep) { EpisodeRow(episode: ep) }.buttonStyle(.plain)
+                            .contextMenu { QueueMenuItems(item: ep) }
                     }
                 }
                 if let error { Banner(kind: .error, icon: "exclamationmark.triangle", text: error) }
@@ -331,6 +333,10 @@ struct DetailView: View {
                     if record == nil && !session.downloadsAllowed {
                         Banner(kind: .error, icon: "lock", text: "The owner of \(session.server?.name ?? "this server") hasn't allowed downloads for your account.")
                     }
+                }
+                if m.isPlayable && (session.isOnline || record?.state == .ready) {
+                    Menu { QueueMenuItems(item: m) } label: { Label("Queue", systemImage: "list.bullet") }
+                        .buttonStyle(SecondaryButtonStyle()).fixedSize()
                 }
                 if let full, full.media.count > 1 {
                     Text("\(full.media.count) versions on the server; pick one when downloading.").font(.caption).foregroundStyle(theme.text3)

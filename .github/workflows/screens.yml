@@ -89,6 +89,9 @@ jobs:
               shoot "$dev" play -screen downloads -demoPlay $engine -demoSubs YES; sleep 12
               xcrun simctl io "$dev" screenshot "$out/$prefix-player-$engine.png"
             done
+            # Playback queue: two movies, one played next, and a shuffled season; then the queue plays.
+            shoot "$dev" queue -demoPlayQueue YES; sleep 14
+            xcrun simctl io "$dev" screenshot "$out/$prefix-queue.png"; sleep 12
             # Watch Together: host from the player, join from a second session over loopback, pause from the guest.
             shoot "$dev" together -screen downloads -demoPlay native -demoTogether YES; sleep 14
             xcrun simctl io "$dev" screenshot "$out/$prefix-together.png"; sleep 8

@@ -10,12 +10,19 @@ struct PlayerScreen: View {
     @Environment(Preferences.self) private var prefs
     @Environment(\.scenePhase) private var phase
     @State private var model: PlayerModel?
+    @State private var queue = PlayQueue.shared
+
+    /// The playback queue comes first, then the next downloaded episode.
+    private var upNext: UpNext? {
+        if let q = queue.items.first { return UpNext(queued: q) }
+        return downloads.nextEpisode(after: record).map(UpNext.init(record:))
+    }
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let model {
-                PlayerSurface(model: model, next: downloads.nextEpisode(after: record).map(UpNext.init(record:)), onClose: close, onNext: playNext)
+                PlayerSurface(model: model, next: upNext, onClose: close, onNext: playNext)
                     .id(model.item.id)
             }
         }
@@ -58,6 +65,17 @@ struct PlayerScreen: View {
     }
 
     private func playNext() {
+        if let q = queue.popFirst() {
+            if let r = downloads.record(serverId: q.serverId, ratingKey: q.ratingKey), r.state == .ready {
+                model?.close()
+                model = nil
+                record = r
+                makeModel()
+            } else if !app.play(q) {
+                playNext()
+            }
+            return
+        }
         guard let next = downloads.nextEpisode(after: record) else { return }
         model?.close()
         model = nil
@@ -72,6 +90,7 @@ struct UpNext {
     var label: String?
     init(record: DownloadRecord) { title = record.title; label = record.episodeLabel }
     init(item: PlexMetadata) { title = item.title; label = item.episodeLabel }
+    init(queued: QueueItem) { title = queued.type == "episode" ? (queued.showTitle ?? queued.title) : queued.title; label = queued.episodeLabel }
 }
 
 /// For streams: the quality in use and how to change it.

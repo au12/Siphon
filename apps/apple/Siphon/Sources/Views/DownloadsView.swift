@@ -19,6 +19,7 @@ struct DownloadsView: View {
         List {
             Section {
                 StorageSummary(showPreflight: $showPreflight)
+                QueueCard()
             }
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
@@ -131,6 +132,10 @@ struct RecordActions: View {
     var body: some View {
         if record.state == .ready {
             Button { app.playing = record } label: { Label("Play", systemImage: "play") }
+            if !record.isTrack {
+                Button { PlayQueue.shared.add(record, next: true); app.show("Plays next") } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
+                Button { PlayQueue.shared.add(record); app.show("Added to the queue") } label: { Label("Add to Queue", systemImage: "text.badge.plus") }
+            }
             Button { downloads.setWatched(record.id, !record.watched) } label: {
                 Label(record.watched ? "Mark unwatched" : "Mark watched", systemImage: record.watched ? "eye.slash" : "eye")
             }

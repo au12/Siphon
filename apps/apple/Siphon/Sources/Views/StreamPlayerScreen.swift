@@ -17,6 +17,7 @@ struct StreamPlayerScreen: View {
     @State private var next: PlexMetadata?
     @State private var findingSubtitles = false
     @State private var loading: Task<Void, Never>?
+    @State private var queue = PlayQueue.shared
 
     private var active: StreamRequest { current ?? request }
 
@@ -24,7 +25,7 @@ struct StreamPlayerScreen: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let model {
-                PlayerSurface(model: model, next: next.map(UpNext.init(item:)), onClose: close, onNext: playNext,
+                PlayerSurface(model: model, next: upNext, onClose: close, onNext: playNext,
                               stream: model.item.stream.map { s in
                                   StreamControls(quality: s.quality, detail: detail(s), change: { q in restart(quality: q, at: model.position) })
                               },
@@ -128,7 +129,24 @@ struct StreamPlayerScreen: View {
         app.streaming = nil
     }
 
+    /// The playback queue comes first, unless this stream is playing its own list (a playlist or collection).
+    private var usesQueue: Bool { active.queue.isEmpty && !queue.isEmpty }
+    private var upNext: UpNext? { usesQueue ? queue.items.first.map(UpNext.init(queued:)) : next.map(UpNext.init(item:)) }
+
     private func playNext() {
+        if usesQueue, let q = queue.popFirst() {
+            if let r = app.downloads.record(serverId: q.serverId, ratingKey: q.ratingKey), r.state == .ready {
+                teardown()
+                app.play(q)
+                return
+            }
+            teardown()
+            self.next = nil
+            let req = StreamRequest(serverId: q.serverId, ratingKey: q.ratingKey, title: q.displayTitle)
+            current = req
+            start(req, quality: nil, offsetMs: 0)
+            return
+        }
         guard let next else { return }
         teardown()
         self.next = nil

@@ -125,6 +125,27 @@ struct RootView: View {
             }
         }
         .task {
+            // End-to-end runs: queue two movies and a shuffled season, show the queue, then play it.
+            guard Demo.server != nil, UserDefaults.standard.bool(forKey: "demoPlayQueue") else { return }
+            guard await app.waitForConnection(), let client = app.session.client,
+                  let movies = try? await client.items(section: "1", start: 0, size: 5).items,
+                  let show = try? await client.items(section: "2", start: 0, size: 20).items.first(where: { $0.title == "Kitchen Physics" }),
+                  let season = try? await client.children(show.ratingKey).first(where: { $0.type == "season" }) else {
+                Log.error("Demo: nothing to queue")
+                return
+            }
+            let q = PlayQueue.shared
+            q.clear()
+            for m in movies.prefix(2) { _ = await q.add(m, scope: .items, session: app.session) }
+            let n = await q.add(season, scope: .season, shuffle: true, session: app.session)
+            _ = await q.add(movies[2], scope: .items, next: true, session: app.session)
+            Log.info("Demo: queue has \(q.items.count) (\(n) shuffled episodes): \(q.items.map(\.displayTitle).joined(separator: " | "))")
+            app.openTab = "downloads"
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
+            app.playQueue()
+            Log.info("Demo: playing the queue, \(q.items.count) left")
+        }
+        .task {
             // End-to-end runs: host Watch Together from the player, join it from a second session on this device over
             // the loopback address, pause from the guest and check that the host's player paused.
             guard Demo.server != nil, UserDefaults.standard.bool(forKey: "demoTogether") else { return }
