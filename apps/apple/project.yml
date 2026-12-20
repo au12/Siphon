@@ -41,6 +41,9 @@ targets:
       - package: MPVKit
         product: MPVKit
       - target: SiphonWidgets
+    # The App Group lets the Home Screen widgets read what the app shares with them (a small snapshot and posters).
+    entitlements:
+      path: Siphon/iOS/Siphon.entitlements
     info:
       path: Siphon/iOS/Info.plist
       properties:
@@ -80,13 +83,16 @@ targets:
         PRODUCT_NAME: Siphon
         TARGETED_DEVICE_FAMILY: "1,2"
         SUPPORTS_MACCATALYST: NO
-  # Lock Screen and Dynamic Island download progress (a Live Activity). Later, Home Screen widgets too.
+  # Lock Screen and Dynamic Island download progress (a Live Activity), and the Home Screen widgets.
   SiphonWidgets:
     type: app-extension
     platform: iOS
     sources:
       - path: SiphonWidgets/Sources
       - path: Siphon/Sources/App/DownloadActivity.swift
+      - path: Siphon/Sources/App/WidgetSnapshot.swift
+    entitlements:
+      path: SiphonWidgets/SiphonWidgets.entitlements
     info:
       path: SiphonWidgets/Info.plist
       properties:

@@ -6,6 +6,8 @@ import WidgetKit
 struct SiphonWidgets: WidgetBundle {
     var body: some Widget {
         DownloadLiveActivity()
+        KeepWatchingWidget()
+        DownloadsWidget()
     }
 }
 

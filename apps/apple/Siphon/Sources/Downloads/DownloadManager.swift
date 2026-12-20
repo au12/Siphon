@@ -57,6 +57,7 @@ final class DownloadManager {
             MainActor.assumeIsolated { self?.handle(event) }
         }
         loaded = true
+        WidgetPublisher.schedule(self)
         Log.info("Library: \(recs.count) downloads, \(inFlight.count) transfers in flight\(bad.isEmpty ? "" : ", unreadable: \(bad)")")
         startPolling()
         pump()
@@ -183,6 +184,7 @@ final class DownloadManager {
         await transfer.cancel(record: id)
         await store.remove(id)
         await cleanupServer(r)
+        WidgetPublisher.schedule(self)
         pump()
     }
 
@@ -912,6 +914,7 @@ final class DownloadManager {
             guard let r = record(id) else { continue }
             do { try await store.save(r) } catch { Log.error("Couldn't save \(r.displayTitle): \(error.localizedDescription)") }
         }
+        WidgetPublisher.schedule(self)
     }
 
     func flushNow() {

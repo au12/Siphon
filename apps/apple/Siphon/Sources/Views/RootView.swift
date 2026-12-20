@@ -104,6 +104,14 @@ struct RootView: View {
             if url.absoluteString.hasPrefix(ThemeMath.linkPrefix) { app.themeLink = url.absoluteString }
             // MyAnimeList's sign-in coming back: siphon://mal?code=…
             if url.host == "mal" { Task { await TrackerSync.shared.handleCallback(url) } }
+            // Widgets and shortcuts: siphon://play/<download>, siphon://downloads, siphon://home, siphon://search.
+            switch url.host {
+            case "play":
+                let id = url.path.removingPercentEncoding.map { String($0.drop(while: { $0 == "/" })) } ?? ""
+                if let r = app.downloads.record(id), r.state == .ready { app.streaming = nil; app.playing = r } else { app.openTab = "downloads" }
+            case "downloads", "home", "search": app.openTab = url.host
+            default: break
+            }
         }
         .sheet(isPresented: $app.showTogether) { WatchTogetherView() }
         // A guest opens what the host plays: their download when they have it, otherwise a stream from the server.
@@ -180,6 +188,7 @@ struct MainView: View {
 }
 
 struct PhoneTabs: View {
+    @Environment(AppModel.self) private var app
     @Environment(DownloadManager.self) private var downloads
     @Environment(Session.self) private var session
     @Environment(\.theme) private var theme
@@ -204,10 +213,16 @@ struct PhoneTabs: View {
             if case .offline = session.link, !downloads.ready.isEmpty { tab = 1 }
             switch Demo.screen { case "downloads": tab = 1; case "settings": tab = 2; case "search": tab = 3; default: break }
         }
+        .onChange(of: app.openTab) { _, t in
+            guard let t else { return }
+            switch t { case "downloads": tab = 1; case "search": tab = 3; case "queue": tab = 1; default: tab = 0 }
+            app.openTab = nil
+        }
     }
 }
 
 struct SplitNav: View {
+    @Environment(AppModel.self) private var app
     @Environment(Session.self) private var session
     @Environment(DownloadManager.self) private var downloads
     @Environment(\.theme) private var theme
@@ -251,6 +266,11 @@ struct SplitNav: View {
             }
             .id(selection)
             .safeAreaInset(edge: .bottom) { if Features.music { NowPlayingBar().frame(maxWidth: 640) } }
+        }
+        .onChange(of: app.openTab) { _, t in
+            guard let t else { return }
+            switch t { case "downloads", "queue": selection = .downloads; case "search": selection = .search; default: selection = .home }
+            app.openTab = nil
         }
     }
 }

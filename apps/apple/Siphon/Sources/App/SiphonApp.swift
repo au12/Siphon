@@ -26,6 +26,8 @@ final class AppModel {
     var themeLink: String?
     /// The Watch Together sheet (join someone nearby).
     var showTogether = false
+    /// A tab to switch to, from a widget, a shortcut or a link ("home", "downloads", "search").
+    var openTab: String?
     private var started = false
 
     init() {
