@@ -92,6 +92,9 @@ struct PlayerSurface: View {
     @State private var controls = true
     @State private var lastInteraction = Date()
     @State private var scrubbing: Double?
+    @State private var scrubRange: ClosedRange<Double>?
+    /// Where the timeline was let go, shown until the player reports a position near it (at most 3 s).
+    @State private var landing: Double?
     @State private var flash: String?
     @State private var countdown: Int?
 
@@ -182,14 +185,22 @@ struct PlayerSurface: View {
             .foregroundStyle(.white)
             Spacer()
             VStack(spacing: 6) {
-                Slider(value: Binding(get: { scrubbing ?? model.position }, set: { scrubbing = $0; poke() }),
-                       in: 0...max(1, model.duration)) { editing in
-                    if !editing, let s = scrubbing { model.seek(to: s); scrubbing = nil }
+                // The range is fixed while dragging, and after letting go the thumb stays where it was dropped until the
+                // player gets there, so a late position or length report can't throw it elsewhere.
+                Slider(value: Binding(get: { scrubbing ?? landing ?? model.position }, set: { scrubbing = $0; poke() }),
+                       in: scrubRange ?? 0...max(1, model.duration)) { editing in
+                    if editing {
+                        scrubRange = 0...max(1, model.duration)
+                    } else {
+                        if let s = scrubbing { land(at: s) }
+                        scrubbing = nil
+                        scrubRange = nil
+                    }
                 }
                 .tint(theme.accent)
                 .accessibilityIdentifier("player-timeline")
                 HStack {
-                    Text(Format.clock(seconds: scrubbing ?? model.position))
+                    Text(Format.clock(seconds: scrubbing ?? landing ?? model.position))
                         .accessibilityIdentifier("player-elapsed")
                     Spacer()
                     Menu {
@@ -292,6 +303,19 @@ struct PlayerSurface: View {
     private func toggleControls() {
         controls.toggle()
         if controls { lastInteraction = Date() }
+    }
+
+    private func land(at target: Double) {
+        landing = target
+        model.seek(to: target)
+        Task { @MainActor in
+            for _ in 0..<30 {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+                if landing != target { return }
+                if abs(model.position - target) < 2 { break }
+            }
+            if landing == target { landing = nil }
+        }
     }
 
     private func doubleTap(_ location: CGPoint) {

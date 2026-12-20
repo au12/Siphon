@@ -115,6 +115,12 @@ final class PlayerModel {
 
     func seek(to seconds: Double) {
         let t = max(0, min(seconds, duration > 0 ? duration - 1 : seconds))
+        Log.info(String(format: "Seek: to %.1f s of %.1f (from %.1f, %@)", t, duration, position, engine))
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard let self else { return }
+            Log.info(String(format: "Seek: now at %.1f s of %.1f", self.position, self.duration))
+        }
         position = t
         if item.stream?.isTranscode == true, let onTranscodeSeek {
             // Ahead or behind what the server has converted: restart the stream there.
