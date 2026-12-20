@@ -1,5 +1,39 @@
 # Changelog
 
+## v0.4.0 — 2026-12-20
+
+Siphon is now a full Plex app on every platform. Android catches up with streaming and search, and everywhere you get music, a play queue, Watch Together, tracker sync, and widgets and shortcuts.
+
+### Added
+- **Android catches up with 0.3:** streaming with a quality for home, away and cellular (changeable while watching), search, Recommended, Library and Collections views, collections and playlists, Plex Home profiles, remembered audio and subtitles, Find subtitles…, and Open in another app.
+- **Play queue.** Play Next and Add to Queue on any movie or episode. On a show, Queue adds the season or the whole show, in order or shuffled. The Queue (in Downloads) drags into a new order, shuffles or clears. Each item plays from its download when there is one, otherwise from the server, and the player moves on to the next by itself.
+- **Music** on every platform. Music libraries, gapless playback, lock-screen, headset and car controls, synced lyrics (tap a line to jump there), a queue you drag to reorder, and album and playlist downloads with their lyrics for offline.
+- **Watch Together.** Host from the player, and others nearby join from Home: on the same Wi-Fi, a phone's hotspot, or by address on a Tailscale tailnet. Everyone plays their own copy, so with downloads it works with no internet at all. Peer to peer, across iPhone, iPad, Mac and Android.
+- **Trakt, Simkl, MyAnimeList and AniList.** Connect any of them in Settings › Trackers. What you watch (90 % through, or marked watched) is sent there, offline watches included once you're back online.
+- **Ratings.** Rate movies and episodes with stars, saved on your server, next to the critics' and audience scores.
+- **Widgets and shortcuts.** On iPhone and iPad: Keep watching and Downloads widgets, and Siri shortcuts ("Keep watching in Siphon", "What's downloaded in Siphon"). On the Mac: Shortcuts actions. On Android: launcher shortcuts and a Keep watching widget. `siphon://` links open screens and downloads.
+
+### Changed
+- **Android's music player** uses proper next and previous track buttons. The download line is labelled "Waiting to download" so it isn't confused with the play queue.
+
+### Not in this release
+- **Live TV and DVR** moved to the roadmap. Plex's tuner APIs aren't documented and there was no tuner to test with. See ROADMAP.md.
+
+## v0.3.2 — 2026-12-20
+
+Fixes for the player on iPad: the picture fills the screen in landscape, and the timeline stays where you drop it.
+
+### Fixed
+- **The picture fills the screen after turning an iPad to landscape.** mpv kept drawing at the size the player opened with, so the video sat small in the bottom-left corner. It now follows the screen's size, and a paused picture is redrawn.
+- **The timeline stays where you let go.** While dragging, the timeline's length holds still, and after you let go the thumb stays at the spot until the player gets there, so it no longer jumps elsewhere. Each seek is now written to the debug log (where it was asked to go and where it ended up), in case anything still goes wrong.
+
+## v0.3.1 — 2026-12-20
+
+A fix for iPad: the Downloads item in the sidebar opens again.
+
+### Fixed
+- **Downloads opens from the iPad sidebar.** Tapping Downloads did nothing while every other sidebar item worked. The row's download count now lives in its own small view, and a new UI test taps every sidebar item on an iPad simulator.
+
 ## v0.3.0 — 2026-12-19
 
 Siphon on iPhone, iPad and Mac is now a full Plex app as well as a downloader: stream with a quality for home, away and cellular, search, browse collections and playlists, and switch Plex Home profiles. Android gets these in 0.4.
