@@ -114,7 +114,9 @@ final class PlayerTests: XCTestCase {
         app.tap()
         let timeline = app.sliders["player-timeline"]
         XCTAssertTrue(timeline.waitForExistence(timeout: 5), "\(engine): no timeline")
-        let from = timeline.coordinate(withNormalizedOffset: CGVector(dx: max(0.02, Double(timeline.normalizedSliderPosition)), dy: 0.5))
+        // The thumb's centre is inset from the track's ends by its radius (about 3 % each side on iPad), so aim there:
+        // at the end of the clip, the track's last point is past the thumb and the press would miss it.
+        let from = timeline.coordinate(withNormalizedOffset: CGVector(dx: 0.03 + 0.94 * Double(timeline.normalizedSliderPosition), dy: 0.5))
         let to = timeline.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
         from.press(forDuration: 0.4, thenDragTo: to)
         sleep(1)
