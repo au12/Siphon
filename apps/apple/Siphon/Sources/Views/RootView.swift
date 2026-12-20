@@ -117,11 +117,15 @@ struct RootView: View {
         // A guest opens what the host plays: their download when they have it, otherwise a stream from the server.
         .onChange(of: together.hostItem) { _, item in
             guard let item else { return }
+            // The join sheet closes first: iOS can't present the player while a sheet is still going away.
+            Task { @MainActor in
+            if app.showTogether { app.showTogether = false; try? await Task.sleep(nanoseconds: 700_000_000) }
             if let r = app.downloads.ready.first(where: { $0.serverId == item.serverId && $0.ratingKey == item.ratingKey }) {
                 if app.playing?.id != r.id { app.streaming = nil; app.playing = r }
             } else if app.streaming?.ratingKey != item.ratingKey {
                 app.playing = nil
                 app.streaming = StreamRequest(serverId: item.serverId, ratingKey: item.ratingKey, title: item.title)
+            }
             }
         }
         .task {

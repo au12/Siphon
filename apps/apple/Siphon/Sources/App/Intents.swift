@@ -11,6 +11,7 @@ struct KeepWatchingIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let app = AppModel.shared
+        for _ in 0..<30 where !app.downloads.loaded { try? await Task.sleep(nanoseconds: 100_000_000) }
         let videos = app.downloads.ready.filter { !$0.isTrack && !$0.watched }
         let pick = videos.filter { $0.viewOffsetMs > 0 }.max { ($0.lastPlayedAt ?? .distantPast) < ($1.lastPlayedAt ?? .distantPast) }
             ?? videos.max { ($0.completedAt ?? $0.addedAt) < ($1.completedAt ?? $1.addedAt) }

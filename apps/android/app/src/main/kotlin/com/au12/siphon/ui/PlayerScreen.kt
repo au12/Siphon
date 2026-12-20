@@ -102,7 +102,10 @@ fun StreamLoading(stage: String?, failure: String?, onClose: () -> Unit, onRetry
 fun PlayerScreen(model: PlayerModel, next: UpNext?, stream: StreamControls? = null, onClose: () -> Unit, onNext: () -> Unit, onPip: () -> Unit) {
     val t = LocalSiphon.current
     val prefs = SiphonApp.instance.prefs
-    val autoplay by prefs.autoplayNext.collectAsState()
+    val autoplaySetting by prefs.autoplayNext.collectAsState()
+    val queued by com.au12.siphon.player.PlayQueue.items.collectAsState()
+    // The play queue always moves on; otherwise Settings decides whether the next episode plays by itself.
+    val autoplay = autoplaySetting || queued.isNotEmpty()
     val skipButtons by prefs.showSkipButtons.collectAsState()
     var controls by remember { mutableStateOf(true) }
     var poked by remember { mutableLongStateOf(System.currentTimeMillis()) }

@@ -115,6 +115,8 @@ struct PlayerSurface: View {
     @State private var flash: String?
     @State private var countdown: Int?
     @State private var together = WatchTogether.shared
+    /// The play queue always moves on; otherwise Settings decides whether the next episode plays by itself.
+    private var autoNext: Bool { prefs.autoplayNext || !PlayQueue.shared.isEmpty }
 
     var body: some View {
         ZStack {
@@ -328,9 +330,9 @@ struct PlayerSurface: View {
                     .padding(16).frame(width: 300).background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 16))
                 } else if prefs.showSkipButtons, let marker = model.currentMarker {
                     Button {
-                        if marker.type == "credits", next != nil, prefs.autoplayNext { onNext() } else { model.seek(to: Double(marker.endMs) / 1000) }
+                        if marker.type == "credits", next != nil, autoNext { onNext() } else { model.seek(to: Double(marker.endMs) / 1000) }
                     } label: {
-                        Text(marker.type == "intro" ? "Skip intro" : (next != nil && prefs.autoplayNext ? "Next episode" : "Skip credits"))
+                        Text(marker.type == "intro" ? "Skip intro" : (next != nil && autoNext ? "Next episode" : "Skip credits"))
                             .font(.subheadline.weight(.semibold)).foregroundStyle(theme.onAccent)
                             .padding(.horizontal, 18).padding(.vertical, 11).background(theme.brassGradient, in: Capsule())
                     }
@@ -367,7 +369,7 @@ struct PlayerSurface: View {
     }
 
     private func startCountdown() {
-        guard prefs.autoplayNext, next != nil else { return }
+        guard autoNext, next != nil else { return }
         countdown = 5
         Task {
             while let c = countdown, c > 0 {

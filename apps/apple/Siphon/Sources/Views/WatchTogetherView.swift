@@ -63,7 +63,6 @@ struct WatchTogetherView: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
             .onAppear { together.browse() }
             .onDisappear { together.stopBrowsing() }
-            .onChange(of: together.hostItem) { _, item in if item != nil { dismiss() } }
         }
     }
 }
