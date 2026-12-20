@@ -111,9 +111,11 @@ final class PlayerTests: XCTestCase {
         XCTAssertGreaterThan(lit, 0.8, "\(engine): the picture doesn't fill the screen in landscape (\(Int(lit * 100)) % of the middle band lit)")
 
         // Scrub: show the controls, drag the timeline to 30 %, read where it ended up.
-        app.tap()
+        // A paused player (one whose clip already ended) is already showing its controls, and a tap would hide them.
         let timeline = app.sliders["player-timeline"]
+        if !timeline.exists { app.tap() }
         XCTAssertTrue(timeline.waitForExistence(timeout: 5), "\(engine): no timeline")
+        sleep(1)
         // Aim at the thumb's centre, which sits its radius (about 14 pt) in from the track's ends. At the end of a clip
         // the track's last point is past the thumb and a press there misses it.
         let w = Double(timeline.frame.width), r = 14.0
