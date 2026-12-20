@@ -219,60 +219,97 @@ final class MPVMetalLayer: CAMetalLayer {
 }
 
 #if os(iOS)
+/// Hosts mpv's layer. The layer keeps the picture's own shape at a fixed size (`canvas`), because MPVKit's mpv reads
+/// its size only when a video starts: resizing it mid-play (turning an iPad from portrait to landscape) left mpv
+/// drawing the old size into the new one. Instead the layer is scaled and centred to fit, fill or stretch the view,
+/// which follows rotation and window changes by itself.
 final class MPVHostView: UIView {
     let metalLayer = MPVMetalLayer()
+    /// The picture's shape at the screen's size, in points. Set before mpv starts.
+    var canvas = VideoScaling.canvas(aspect: 16.0 / 9.0) { didSet { applyCanvas(); setNeedsLayout() } }
+    var scaling: VideoScaling = .fit { didSet { setNeedsLayout() } }
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .black
+        clipsToBounds = true
         metalLayer.framebufferOnly = true
         metalLayer.backgroundColor = UIColor.black.cgColor
-        metalLayer.contentsScale = UIScreen.main.nativeScale
         layer.addSublayer(metalLayer)
+        applyCanvas()
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    private func applyCanvas() {
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        let scale = UIScreen.main.nativeScale
+        metalLayer.contentsScale = scale
+        metalLayer.bounds = CGRect(origin: .zero, size: canvas)
+        metalLayer.drawableSize = CGSize(width: canvas.width * scale, height: canvas.height * scale)
+        CATransaction.commit()
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        metalLayer.frame = bounds
-        // mpv draws at the layer's drawable size, which nothing else updates when the view changes size (turning an
-        // iPad to landscape): without this the old-sized picture sat in the bottom-left corner.
-        let scale = window?.screen.nativeScale ?? UIScreen.main.nativeScale
-        metalLayer.contentsScale = scale
-        metalLayer.drawableSize = CGSize(width: bounds.width * scale, height: bounds.height * scale)
+        let (sx, sy) = scaling.scale(canvas: canvas, into: bounds.size)
+        metalLayer.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        metalLayer.transform = CATransform3DMakeScale(sx, sy, 1)
         CATransaction.commit()
-        if bounds.size != lastSize { lastSize = bounds.size; onResize?() }
+        if bounds.size != loggedSize || scaling != loggedScaling, bounds.width > 0 {
+            loggedSize = bounds.size; loggedScaling = scaling
+            let f = metalLayer.frame
+            Log.info(String(format: "Player: view %.0f×%.0f, picture %.0f×%.0f at %.0f,%.0f (%@)",
+                            bounds.width, bounds.height, f.width, f.height, f.minX, f.minY, scaling.label))
+        }
     }
-    private var lastSize = CGSize.zero
-    /// Called after the size changes, so a paused picture can be drawn again at the new size.
-    var onResize: (() -> Void)?
+    private var loggedSize = CGSize.zero
+    private var loggedScaling = VideoScaling.fit
+
 }
 #else
 final class MPVHostView: NSView {
     let metalLayer = MPVMetalLayer()
+    var canvas = VideoScaling.canvas(aspect: 16.0 / 9.0) { didSet { applyCanvas(); needsLayout = true } }
+    var scaling: VideoScaling = .fit { didSet { needsLayout = true } }
+
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         layer?.backgroundColor = NSColor.black.cgColor
+        layer?.masksToBounds = true
         metalLayer.framebufferOnly = true
         metalLayer.backgroundColor = NSColor.black.cgColor
-        metalLayer.contentsScale = NSScreen.main?.backingScaleFactor ?? 2
         layer?.addSublayer(metalLayer)
+        applyCanvas()
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    private func applyCanvas() {
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        let scale = NSScreen.main?.backingScaleFactor ?? 2
+        metalLayer.contentsScale = scale
+        metalLayer.bounds = CGRect(origin: .zero, size: canvas)
+        metalLayer.drawableSize = CGSize(width: canvas.width * scale, height: canvas.height * scale)
+        CATransaction.commit()
+    }
+
     override func layout() {
         super.layout()
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        metalLayer.frame = bounds
-        let scale = window?.backingScaleFactor ?? metalLayer.contentsScale
-        metalLayer.drawableSize = CGSize(width: bounds.width * scale, height: bounds.height * scale)
+        let (sx, sy) = scaling.scale(canvas: canvas, into: bounds.size)
+        metalLayer.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        metalLayer.transform = CATransform3DMakeScale(sx, sy, 1)
         CATransaction.commit()
-        if bounds.size != lastSize { lastSize = bounds.size; onResize?() }
+        if bounds.size != loggedSize || scaling != loggedScaling, bounds.width > 0 {
+            loggedSize = bounds.size; loggedScaling = scaling
+            let f = metalLayer.frame
+            Log.info(String(format: "Player: view %.0f×%.0f, picture %.0f×%.0f at %.0f,%.0f (%@)",
+                            bounds.width, bounds.height, f.width, f.height, f.minX, f.minY, scaling.label))
+        }
     }
-    private var lastSize = CGSize.zero
-    var onResize: (() -> Void)?
-    override func viewDidChangeBackingProperties() {
-        super.viewDidChangeBackingProperties()
-        metalLayer.contentsScale = window?.backingScaleFactor ?? 2
-    }
+    private var loggedSize = CGSize.zero
+    private var loggedScaling = VideoScaling.fit
+
 }
 #endif

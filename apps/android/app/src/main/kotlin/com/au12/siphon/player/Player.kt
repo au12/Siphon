@@ -76,6 +76,8 @@ class PlayerModel(private val context: Context, val item: PlaybackItem, val engi
     var ended by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
     var speed by mutableStateOf(1.0)
+    /** "fit" (the whole picture), "fill" (fills the screen, trimming the edges) or "stretch". */
+    var scaling by mutableStateOf(SiphonApp.instance.prefs.videoScaling.value)
     var audio by mutableStateOf<List<TrackOption>>(emptyList())
     var subs by mutableStateOf<List<TrackOption>>(emptyList())
     var cues by mutableStateOf<List<String>>(emptyList())
@@ -160,6 +162,19 @@ class PlayerModel(private val context: Context, val item: PlaybackItem, val engi
     /** Tells Watch Together about a change the person made, when this is the player it keeps in step. */
     private fun together(op: String, pos: Double? = null) {
         if (WatchTogether.player === this) WatchTogether.localChange(op, pos)
+    }
+
+    /** Changes how the picture sits on screen and remembers it for the next video. */
+    fun changeScaling(mode: String) {
+        scaling = mode
+        SiphonApp.instance.prefs.set("videoScaling", mode)
+        applyMpvScaling()
+    }
+
+    /** mpv fills by zooming to the screen's shape (panscan) and stretches by dropping the picture's shape. */
+    private fun applyMpvScaling() {
+        mpv?.setPropertyString("panscan", if (scaling == "fill") "1.0" else "0.0")
+        mpv?.setPropertyString("keepaspect", if (scaling == "stretch") "no" else "yes")
     }
 
     fun changeSpeed(s: Double) {
@@ -433,7 +448,8 @@ class PlayerModel(private val context: Context, val item: PlaybackItem, val engi
         val options = mutableListOf("vo" to "null", "gpu-context" to "android", "opengl-es" to "yes", "hwdec" to "mediacodec,mediacodec-copy",
             "hwdec-codecs" to "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1", "ao" to "audiotrack,opensles", "keep-open" to "yes", "idle" to "yes",
             "config" to "yes", "config-dir" to configDir.path, "terminal" to "no", "input-default-bindings" to "no", "load-scripts" to "no",
-            "sub-auto" to "no", "subs-fallback" to "yes", "force-window" to "no", "demuxer-max-bytes" to "150MiB", "save-position-on-quit" to "no")
+            "sub-auto" to "no", "subs-fallback" to "yes", "force-window" to "no", "demuxer-max-bytes" to "150MiB", "save-position-on-quit" to "no",
+            "panscan" to (if (scaling == "fill") "1.0" else "0.0"), "keepaspect" to (if (scaling == "stretch") "no" else "yes"))
         options += style.mpvOptions
         when (style.font) {
             "serif" -> options += "sub-font" to "serif"

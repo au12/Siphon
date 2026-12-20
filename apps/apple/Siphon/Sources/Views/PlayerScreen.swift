@@ -125,6 +125,11 @@ struct PlayerSurface: View {
         ZStack {
             video.ignoresSafeArea()
                 .contentShape(Rectangle())
+                // Pinch out to fill the screen, pinch in to see the whole picture (as in Plex).
+                .simultaneousGesture(MagnifyGesture().onEnded { v in
+                    if v.magnification > 1.12, model.scaling == .fit { setScaling(.fill) }
+                    else if v.magnification < 0.9, model.scaling != .fit { setScaling(.fit) }
+                })
                 .onTapGesture(count: 2, coordinateSpace: .local) { location in doubleTap(location) }
                 .onTapGesture { toggleControls() }
             if model.engine == "native" && model.overlayCues != nil { SubtitleOverlay(model: model).ignoresSafeArea() }
@@ -164,7 +169,7 @@ struct PlayerSurface: View {
 
     @ViewBuilder private var video: some View {
         if model.engine == "native", let layer = model.avLayer {
-            PlayerLayerView(layer: layer, fill: model.fill)
+            PlayerLayerView(layer: layer, scaling: model.scaling)
         } else {
             MPVSurface(host: model.host)
         }
@@ -237,10 +242,15 @@ struct PlayerSurface: View {
                             Button { model.setSpeed(s) } label: { if model.speed == s { Label("\(s.formatted())×", systemImage: "checkmark") } else { Text("\(s.formatted())×") } }
                         }
                     } label: { Text("\(model.speed.formatted())×").font(.ui(.caption).weight(.semibold)) }
-                    if model.engine == "native" {
-                        Button { model.fill.toggle() } label: { Image(systemName: model.fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") }
-                            .accessibilityLabel(model.fill ? "Fit" : "Fill")
-                    }
+                    Menu {
+                        Picker("Picture", selection: Binding(get: { model.scaling }, set: { setScaling($0) })) {
+                            ForEach(VideoScaling.allCases) { m in
+                                Label { Text(m.label); Text(m.detail) } icon: { Image(systemName: m.icon) }.tag(m)
+                            }
+                        }
+                    } label: { Image(systemName: model.scaling.icon) }
+                        .accessibilityLabel("Picture: \(model.scaling.label)")
+                        .accessibilityIdentifier("player-scaling")
                     Spacer()
                     Text("-" + Format.clock(seconds: max(0, model.duration - (scrubbing ?? model.position))))
                 }
@@ -378,6 +388,14 @@ struct PlayerSurface: View {
         }
     }
 
+    /// Changes how the picture sits on screen and remembers it for the next video.
+    private func setScaling(_ m: VideoScaling) {
+        model.scaling = m
+        prefs.videoScaling = m.rawValue
+        showFlash(m.icon)
+        poke()
+    }
+
     private func doubleTap(_ location: CGPoint) {
         #if os(iOS)
         let width = UIScreen.main.bounds.width
@@ -441,7 +459,7 @@ final class PlayerLayerHost: UIView {
 
 struct PlayerLayerView: UIViewRepresentable {
     var layer: AVPlayerLayer
-    var fill: Bool
+    var scaling: VideoScaling
     func makeUIView(context: Context) -> PlayerLayerHost {
         let v = PlayerLayerHost()
         v.backgroundColor = .black
@@ -449,7 +467,7 @@ struct PlayerLayerView: UIViewRepresentable {
         return v
     }
     func updateUIView(_ view: PlayerLayerHost, context: Context) {
-        layer.videoGravity = fill ? .resizeAspectFill : .resizeAspect
+        layer.videoGravity = scaling.videoGravity
     }
 }
 
@@ -488,7 +506,7 @@ final class PlayerLayerHost: NSView {
 
 struct PlayerLayerView: NSViewRepresentable {
     var layer: AVPlayerLayer
-    var fill: Bool
+    var scaling: VideoScaling
     func makeNSView(context: Context) -> PlayerLayerHost {
         let v = PlayerLayerHost()
         v.wantsLayer = true
@@ -497,7 +515,7 @@ struct PlayerLayerView: NSViewRepresentable {
         return v
     }
     func updateNSView(_ view: PlayerLayerHost, context: Context) {
-        layer.videoGravity = fill ? .resizeAspectFill : .resizeAspect
+        layer.videoGravity = scaling.videoGravity
     }
 }
 #endif

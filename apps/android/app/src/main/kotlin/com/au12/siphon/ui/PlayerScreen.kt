@@ -59,6 +59,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.requiredSize
 import com.au12.siphon.SiphonApp
 import com.au12.siphon.core.DownloadRecord
 import com.au12.siphon.core.Format
@@ -127,7 +129,7 @@ fun PlayerScreen(model: PlayerModel, next: UpNext?, stream: StreamControls? = nu
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        BoxWithConstraints(Modifier.fillMaxSize()
+        BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { if (controls) controls = false else poke() },
@@ -141,10 +143,13 @@ fun PlayerScreen(model: PlayerModel, next: UpNext?, stream: StreamControls? = nu
             }, contentAlignment = Alignment.Center) {
             // The built-in player stretches the picture to the surface, so the surface takes the picture's shape;
             // mpv keeps the picture's shape inside a full-screen surface by itself.
+            // Fill makes the surface cover the screen (the edges are trimmed); stretch takes the whole screen.
             val ratio = model.videoAspect?.takeIf { model.engine == "native" && it > 0f }
+            val wider = ratio != null && maxWidth / maxHeight > ratio
             val surface = when {
-                ratio == null -> Modifier.fillMaxSize()
-                maxWidth / maxHeight > ratio -> Modifier.fillMaxHeight().aspectRatio(ratio)
+                ratio == null || model.scaling == "stretch" -> Modifier.fillMaxSize()
+                model.scaling == "fill" -> if (wider) Modifier.requiredSize(maxWidth, maxWidth / ratio) else Modifier.requiredSize(maxHeight * ratio, maxHeight)
+                wider -> Modifier.fillMaxHeight().aspectRatio(ratio)
                 else -> Modifier.fillMaxWidth().aspectRatio(ratio)
             }
             AndroidView(factory = { ctx -> SurfaceView(ctx).also { model.attach(it) } }, modifier = surface)
@@ -219,6 +224,22 @@ fun PlayerScreen(model: PlayerModel, next: UpNext?, stream: StreamControls? = nu
                                 }
                             }
                         }
+                        var scaleOpen by remember { mutableStateOf(false) }
+                        Box {
+                            Text(scalingLabel(model.scaling), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clickable { scaleOpen = true }.padding(8.dp))
+                            DropdownMenu(scaleOpen, { scaleOpen = false }) {
+                                listOf("fit" to "The whole picture, with black bars", "fill" to "Fills the screen, trimming the edges",
+                                    "stretch" to "Fills the screen, changing the shape").forEach { (k, detail) ->
+                                    DropdownMenuItem(text = {
+                                        Column {
+                                            Text((if (k == model.scaling) "✓ " else "") + scalingLabel(k))
+                                            Text(detail, fontSize = 12.sp, color = t.text3)
+                                        }
+                                    }, onClick = { scaleOpen = false; model.changeScaling(k) })
+                                }
+                            }
+                        }
                         Spacer(Modifier.weight(1f))
                         Text("-" + Format.clock(maxOf(0.0, model.duration - (scrub?.toDouble() ?: model.position))), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
                     }
@@ -262,6 +283,8 @@ fun PlayerScreen(model: PlayerModel, next: UpNext?, stream: StreamControls? = nu
 private fun PlayerDialogs(model: PlayerModel, findingSubs: Boolean, onDone: () -> Unit) {
     if (findingSubs) SubtitleSearchDialog(model, onDone)
 }
+
+private fun scalingLabel(mode: String) = when (mode) { "fill" -> "Fill"; "stretch" -> "Stretch"; else -> "Fit" }
 
 private fun formatSpeed(s: Double) = if (s % 1.0 == 0.0) "${s.toInt()}" else "$s"
 

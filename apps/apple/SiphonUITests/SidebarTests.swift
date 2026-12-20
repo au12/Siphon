@@ -98,11 +98,12 @@ final class PlayerTests: XCTestCase {
     }
 
     private func check(engine: String) {
+        // Start playing in portrait, then turn to landscape mid-play: the case that used to leave the picture at
+        // its portrait size. The app log shows the picture's frame after each change ("Player: view …").
+        XCUIDevice.shared.orientation = .portrait
         app.launchArguments = ["-demoPlay", engine]
         app.launch()
         sleep(14)
-        XCUIDevice.shared.orientation = .portrait
-        sleep(3)
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(4)
         attach("\(engine) in landscape")

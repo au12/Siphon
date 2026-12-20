@@ -261,6 +261,8 @@ class Prefs(context: Context) {
     val preferNativeContainer = flow(sp.getBoolean("preferNativeContainer", false))
     val avoidSoftwareDecode = flow(sp.getBoolean("avoidSoftwareDecode", false))
     val autoplayNext = flow(sp.getBoolean("autoplayNext", true))
+    /** How the picture sits on screen: "fit", "fill" or "stretch". */
+    val videoScaling = flow(sp.getString("videoScaling", "fit")!!)
     val showSkipButtons = flow(sp.getBoolean("showSkipButtons", true))
     val themeId = flow(sp.getString("themeId", "forest")!!)
     val accentHex = flow(sp.getString("accentHex", "")!!)
@@ -308,6 +310,7 @@ class Prefs(context: Context) {
             "preferNativeContainer" -> preferNativeContainer.value = value as Boolean
             "avoidSoftwareDecode" -> avoidSoftwareDecode.value = value as Boolean
             "autoplayNext" -> autoplayNext.value = value as Boolean
+            "videoScaling" -> videoScaling.value = value as String
             "showSkipButtons" -> showSkipButtons.value = value as Boolean
             "themeId" -> themeId.value = value as String
             "accentHex" -> accentHex.value = value as String

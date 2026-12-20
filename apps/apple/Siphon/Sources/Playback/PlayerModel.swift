@@ -29,7 +29,13 @@ final class PlayerModel {
     var ended = false
     var error: String?
     var speed: Double = 1
-    var fill = false
+    /// Fit, fill or stretch, for both players.
+    var scaling = VideoScaling.saved {
+        didSet {
+            host.scaling = scaling
+            avLayer?.videoGravity = scaling.videoGravity
+        }
+    }
     var audio: [TrackOption] = []
     var subtitles: [TrackOption] = []
     /// How subtitles look (set before start).
@@ -43,6 +49,8 @@ final class PlayerModel {
     var preferSubtitles = false
 
     let host = MPVHostView()
+    /// The shape of mpv's canvas (width / height).
+    private var canvasAspect = 16.0 / 9.0
     private(set) var avPlayer: AVPlayer?
     var avLayer: AVPlayerLayer?
     private var pip: AVPictureInPictureController?
@@ -69,6 +77,7 @@ final class PlayerModel {
         self.duration = Double(item.source.durationMs) / 1000
         self.onProgress = onProgress
         self.position = item.stream?.timeBase ?? 0
+        host.scaling = scaling
     }
 
     convenience init(record: DownloadRecord, files: [URL], subtitles: [(LocalSubtitle, URL)], engine: String, onProgress: @escaping (Int64, Int64) -> Void) {
@@ -333,19 +342,19 @@ final class PlayerModel {
         if startAt > 0 { opts.append(("start", String(format: "%.1f", startAt))) }
         // A conversion starts at the resume point, but subtitle files are timed from the start of the title.
         if timeBase > 0 { opts.append(("sub-delay", String(format: "%.3f", -timeBase))) }
+        // mpv draws on a canvas of the picture's own shape; the view scales it (see MPVHostView).
+        if let v = item.source.video, v.width > 0, v.height > 0 {
+            canvasAspect = Double(v.width) / Double(v.height)
+        }
+        host.canvas = VideoScaling.canvas(aspect: canvasAspect)
         guard let h = MPVHandle(options: opts, wid: host.metalLayer) else {
             error = "The player couldn't start."
             return
         }
         mpv = h
-        // A paused picture isn't drawn again by itself after the screen turns: step to the same frame to redraw it.
-        host.onResize = { [weak self] in
-            guard let self, self.paused, let m = self.mpv else { return }
-            _ = m.command(["seek", "0", "relative+exact"])
-        }
         for (name, format) in [("time-pos", MPV_FORMAT_DOUBLE), ("duration", MPV_FORMAT_DOUBLE), ("pause", MPV_FORMAT_FLAG),
                                ("paused-for-cache", MPV_FORMAT_FLAG), ("eof-reached", MPV_FORMAT_FLAG), ("track-list/count", MPV_FORMAT_INT64),
-                               ("aid", MPV_FORMAT_INT64), ("sid", MPV_FORMAT_INT64)] {
+                               ("aid", MPV_FORMAT_INT64), ("sid", MPV_FORMAT_INT64), ("video-params/aspect", MPV_FORMAT_DOUBLE)] {
             h.observe(name, format)
         }
         let pump = MPVEventPump(handle: h) { [weak self] change in
@@ -372,6 +381,16 @@ final class PlayerModel {
             buffering = v
         case .flag("eof-reached", let v):
             if v { ended = true; paused = true; saveProgress(force: true) }
+        case .double("video-params/aspect", let a) where a > 0:
+            // The picture's real shape (an anamorphic DVD isn't the shape its pixel size says). If the canvas was
+            // made for another shape, remake it and have mpv set up its picture again, once, as the video starts.
+            if abs(a - canvasAspect) / canvasAspect > 0.015 {
+                Log.info(String(format: "Player: picture is %.3f:1, canvas was %.3f:1; reshaping", a, canvasAspect))
+                canvasAspect = a
+                host.canvas = VideoScaling.canvas(aspect: a)
+                mpv?.set("vid", "no")
+                mpv?.set("vid", "auto")
+            }
         case .int("track-list/count", _), .int("aid", _), .int("sid", _):
             refreshMPVTracks()
         case .fileLoaded:
@@ -410,7 +429,7 @@ final class PlayerModel {
         player.appliesMediaSelectionCriteriaAutomatically = true
         avPlayer = player
         let layer = AVPlayerLayer(player: player)
-        layer.videoGravity = .resizeAspect
+        layer.videoGravity = scaling.videoGravity
         avLayer = layer
         if AVPictureInPictureController.isPictureInPictureSupported() {
             let controller = AVPictureInPictureController(playerLayer: layer)

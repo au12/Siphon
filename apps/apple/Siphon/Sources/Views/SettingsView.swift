@@ -107,6 +107,9 @@ struct SettingsView: View {
                 }
                 Toggle("Prefer the built-in player", isOn: $prefs.preferNativeContainer)
                 Toggle("Avoid software decoding", isOn: $prefs.avoidSoftwareDecode)
+                Picker("Picture", selection: $prefs.videoScaling) {
+                    ForEach(VideoScaling.allCases) { Text($0.label).tag($0.rawValue) }
+                }
                 Toggle("Play the next episode", isOn: $prefs.autoplayNext)
                 Toggle("Skip intro and credits buttons", isOn: $prefs.showSkipButtons)
                 NavigationLink { SubtitleStyleView() } label: {

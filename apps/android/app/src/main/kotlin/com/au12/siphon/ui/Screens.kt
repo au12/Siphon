@@ -1107,6 +1107,8 @@ fun SettingsScreen(nav: Nav) {
                 choice("Player", engineChoice, listOf("auto" to "Automatic", "mpv" to "mpv", "native" to "Built-in")) { prefs.set("engine", it) }
                 toggle("Prefer the built-in player", preferNative, "preferNativeContainer")
                 toggle("Avoid software decoding", avoidSoftware, "avoidSoftwareDecode")
+                val scalingPref by prefs.videoScaling.collectAsState()
+                choice("Picture", scalingPref, listOf("fit" to "Fit", "fill" to "Fill", "stretch" to "Stretch")) { prefs.set("videoScaling", it) }
                 toggle("Play the next episode", autoplay, "autoplayNext")
                 toggle("Skip intro and credits buttons", skipButtons, "showSkipButtons")
                 row("Subtitles", "${subStyle.clampedSize} % ›") { nav.push(Screen.SubtitleStyle) }

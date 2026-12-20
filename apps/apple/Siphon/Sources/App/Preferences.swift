@@ -15,6 +15,8 @@ final class Preferences {
     var preferNativeContainer: Bool { didSet { d.set(preferNativeContainer, forKey: "preferNativeContainer") } }
     var avoidSoftwareDecode: Bool { didSet { d.set(avoidSoftwareDecode, forKey: "avoidSoftwareDecode") } }
     var autoplayNext: Bool { didSet { d.set(autoplayNext, forKey: "autoplayNext") } }
+    /// How the picture sits on screen: fit, fill or stretch (`VideoScaling`).
+    var videoScaling: String { didSet { d.set(videoScaling, forKey: "videoScaling") } }
     var showSkipButtons: Bool { didSet { d.set(showSkipButtons, forKey: "showSkipButtons") } }
     /// How subtitles look on every player (size, colour, edge, position).
     var subtitleStyle: SubtitleStyle { didSet { save(subtitleStyle, "subtitleStyle") } }
@@ -50,7 +52,7 @@ final class Preferences {
                               "showSkipButtons": true, "subtitleScale": 1.0, "themeId": "forest", "accentHex": "", "debugLog": false,
                               "chargingOnly": false, "storageLimitGB": 0, "keepFreeGB": 2, "makeRoom": true, "notify": true,
                               "posterSize": "medium", "showContinueWatching": true, "streamQualityHome": "original",
-                              "streamQualityAway": "12m", "streamQualityCellular": "4m", "rememberTracks": true])
+                              "streamQualityAway": "12m", "streamQualityCellular": "4m", "rememberTracks": true, "videoScaling": "fit"])
         defaultPreset = d.string(forKey: "defaultPreset") ?? "original"
         allowCellular = d.bool(forKey: "allowCellular")
         simultaneousDownloads = min(4, max(1, d.integer(forKey: "simultaneousDownloads")))
@@ -58,6 +60,7 @@ final class Preferences {
         preferNativeContainer = d.bool(forKey: "preferNativeContainer")
         avoidSoftwareDecode = d.bool(forKey: "avoidSoftwareDecode")
         autoplayNext = d.bool(forKey: "autoplayNext")
+        videoScaling = d.string(forKey: "videoScaling") ?? "fit"
         showSkipButtons = d.bool(forKey: "showSkipButtons")
         subtitleStyle = Preferences.load(SubtitleStyle.self, "subtitleStyle", from: d)
             ?? SubtitleStyle(size: Int((d.double(forKey: "subtitleScale") * 100).rounded()))
