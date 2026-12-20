@@ -31,6 +31,15 @@ final class PlayerModel {
     var fill = false
     var audio: [TrackOption] = []
     var subtitles: [TrackOption] = []
+    /// How subtitles look (set before start).
+    var subtitleStyle = SubtitleStyle()
+    /// Subtitle timing offset; positive shows them later.
+    private(set) var subtitleDelayMs = 0
+    /// A sidecar subtitle file drawn by Siphon over the built-in player (AVPlayer can't load sidecar files).
+    private(set) var overlayCues: [SubtitleCue]?
+    private var overlayStreamId: Int?
+    /// Turn on the first subtitle file even if it isn't the default (screenshot runs).
+    var preferSubtitles = false
 
     let host = MPVHostView()
     private(set) var avPlayer: AVPlayer?
@@ -59,14 +68,15 @@ final class PlayerModel {
         return offset > 20 && (duration <= 0 || offset < duration * 0.95) ? offset : 0
     }
 
-    func start(subtitleScale: Double) {
+    func start(style: SubtitleStyle) {
         guard !started else { return }
         started = true
+        subtitleStyle = style
         #if os(iOS)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
         #endif
-        if engine == "native" { startNative() } else { startMPV(subtitleScale: subtitleScale) }
+        if engine == "native" { startNative() } else { startMPV() }
         setupRemoteCommands()
     }
 
@@ -112,7 +122,38 @@ final class PlayerModel {
     }
 
     func selectSubtitle(_ id: String?) {
-        if engine == "native" { selectNative(.legible, id) } else { mpv?.set("sid", id ?? "no"); refreshMPVTracks() }
+        guard engine == "native" else { mpv?.set("sid", id ?? "no"); refreshMPVTracks(); return }
+        if let id, id.hasPrefix("f:"), let streamId = Int(id.dropFirst(2)) {
+            selectNative(.legible, nil)
+            loadOverlay(streamId)
+        } else {
+            overlayCues = nil
+            overlayStreamId = nil
+            selectNative(.legible, id.map { String($0.dropFirst(2)) })
+        }
+    }
+
+    /// Moves subtitles earlier (negative) or later (positive), on either player.
+    func setSubtitleDelay(_ ms: Int) {
+        subtitleDelayMs = max(-60_000, min(60_000, ms))
+        mpv?.set("sub-delay", String(format: "%.3f", Double(subtitleDelayMs) / 1000))
+    }
+
+    /// The overlay text at the playhead, or "".
+    func overlayText() -> String {
+        guard let cues = overlayCues else { return "" }
+        let t = avPlayer?.currentTime().seconds ?? position
+        return SubtitleCues.activeText(cues, timeMs: Int64((t.isFinite ? t : position) * 1000), delayMs: Int64(subtitleDelayMs))
+    }
+
+    private func loadOverlay(_ streamId: Int) {
+        guard let file = subtitleFiles.first(where: { $0.0.streamId == streamId }),
+              let data = try? Data(contentsOf: file.1) else { return }
+        let sub = file.0
+        let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? ""
+        overlayCues = SubtitleCues.parse(text, format: sub.codec)
+        overlayStreamId = streamId
+        Task { await loadNativeTracks() }
     }
 
     func togglePictureInPicture() {
@@ -163,16 +204,22 @@ final class PlayerModel {
 
     // MARK: mpv
 
-    private func startMPV(subtitleScale: Double) {
+    private func startMPV() {
         let hdr = Device.hasHDRDisplay
         var opts: [(String, String)] = [
             ("vo", "gpu-next"), ("gpu-api", "vulkan"), ("gpu-context", "moltenvk"), ("hwdec", "videotoolbox"),
             ("video-rotate", "no"), ("keep-open", "yes"), ("idle", "yes"), ("config", "no"), ("terminal", "no"),
             ("input-default-bindings", "no"), ("input-vo-keyboard", "no"), ("osc", "no"), ("load-scripts", "no"),
             ("sub-auto", "no"), ("subs-fallback", "yes"), ("subs-match-os-language", "yes"),
-            ("sub-scale", String(format: "%.2f", subtitleScale)), ("target-colorspace-hint", hdr ? "yes" : "no"),
-            ("demuxer-max-bytes", "150MiB"), ("cache", "yes"),
+            ("target-colorspace-hint", hdr ? "yes" : "no"), ("demuxer-max-bytes", "150MiB"), ("cache", "yes"),
         ]
+        opts += subtitleStyle.mpvOptions
+        switch subtitleStyle.font {
+        case "serif": opts.append(("sub-font", "Georgia"))
+        case "rounded": opts.append(("sub-font", "Arial Rounded MT Bold"))
+        case "mono": opts.append(("sub-font", "Menlo"))
+        default: break
+        }
         if startAt > 0 { opts.append(("start", String(format: "%.1f", startAt))) }
         guard let h = MPVHandle(options: opts, wid: host.metalLayer) else {
             error = "The player couldn't start."
@@ -209,9 +256,10 @@ final class PlayerModel {
         case .int("track-list/count", _), .int("aid", _), .int("sid", _):
             refreshMPVTracks()
         case .fileLoaded:
-            for (sub, url) in subtitleFiles {
-                mpv?.command(["sub-add", url.path, sub.forced || sub.streamId == record.source.subtitles.first(where: \.isDefault)?.id ? "select" : "auto",
-                              sub.title ?? "Subtitles", sub.language ?? ""])
+            let defaultSub = record.source.subtitles.first(where: \.isDefault)?.id
+            for (i, (sub, url)) in subtitleFiles.enumerated() {
+                let select = sub.forced || sub.streamId == defaultSub || (preferSubtitles && i == 0)
+                mpv?.command(["sub-add", url.path, select ? "select" : "auto", sub.title ?? "Subtitles", sub.language ?? ""])
             }
             refreshMPVTracks()
             updateNowPlaying()
@@ -236,6 +284,7 @@ final class PlayerModel {
     private func startNative() {
         let item = AVPlayerItem(url: files[0])
         item.preferredForwardBufferDuration = 30
+        item.textStyleRules = nativeTextStyle()
         let player = AVPlayer(playerItem: item)
         player.allowsExternalPlayback = true
         player.appliesMediaSelectionCriteriaAutomatically = true
@@ -267,6 +316,9 @@ final class PlayerModel {
             }
         }
         let resume = startAt
+        // A forced or default sidecar file shows from the start, as mpv would choose it.
+        let defaultSub = record.source.subtitles.first(where: \.isDefault)?.id
+        if let first = subtitleFiles.first(where: { $0.0.forced || $0.0.streamId == defaultSub || preferSubtitles }) { loadOverlay(first.0.streamId) }
         Task {
             if resume > 0 { _ = await player.seek(to: CMTime(seconds: resume, preferredTimescale: 600)) }
             await loadNativeTracks()
@@ -282,10 +334,44 @@ final class PlayerModel {
             let current = item.currentMediaSelection.selectedMediaOption(in: group)
             audio = group.options.enumerated().map { TrackOption(id: String($0.offset), title: $0.element.displayName, selected: $0.element == current) }
         }
+        var subs: [TrackOption] = []
         if let group = try? await asset.loadMediaSelectionGroup(for: .legible) {
             let current = item.currentMediaSelection.selectedMediaOption(in: group)
-            subtitles = group.options.enumerated().map { TrackOption(id: String($0.offset), title: $0.element.displayName, selected: $0.element == current) }
+            subs = group.options.enumerated().map { TrackOption(id: "e:\($0.offset)", title: $0.element.displayName, selected: $0.element == current && overlayCues == nil) }
         }
+        for (sub, _) in subtitleFiles {
+            let name = [sub.title, sub.language.map { Locale.current.localizedString(forLanguageCode: $0) ?? $0 }].compactMap { $0 }.first ?? "Subtitles"
+            subs.append(TrackOption(id: "f:\(sub.streamId)", title: name + (sub.forced ? " (forced)" : "") + " (file)", selected: overlayStreamId == sub.streamId))
+        }
+        subtitles = subs
+    }
+
+    /// The subtitle style for subtitles inside the file, as AVPlayer understands it (best effort: AVPlayer has no outline width).
+    private func nativeTextStyle() -> [AVTextStyleRule] {
+        let s = subtitleStyle
+        func argb(_ hex: String, _ alpha: Double) -> [Double] {
+            let c = ThemeMath.parseHex(hex) ?? RGB(255, 255, 255)
+            return [alpha, Double(c.r) / 255, Double(c.g) / 255, Double(c.b) / 255]
+        }
+        var attrs: [String: Any] = [
+            kCMTextMarkupAttribute_RelativeFontSize as String: s.clampedSize,
+            kCMTextMarkupAttribute_ForegroundColorARGB as String: argb(s.color, 1),
+        ]
+        if s.bold { attrs[kCMTextMarkupAttribute_BoldStyle as String] = true }
+        switch s.edge {
+        case "box": attrs[kCMTextMarkupAttribute_BackgroundColorARGB as String] = argb(s.edgeColor, Double(s.clampedOpacity) / 100)
+        case "shadow": attrs[kCMTextMarkupAttribute_CharacterEdgeStyle as String] = kCMTextMarkupCharacterEdgeStyle_DropShadow
+        case "none": attrs[kCMTextMarkupAttribute_CharacterEdgeStyle as String] = kCMTextMarkupCharacterEdgeStyle_None
+        default: attrs[kCMTextMarkupAttribute_CharacterEdgeStyle as String] = kCMTextMarkupCharacterEdgeStyle_Uniform
+        }
+        if s.edge == "outline" || s.edge == "shadow" { attrs[kCMTextMarkupAttribute_CharacterBackgroundColorARGB as String] = [0.0, 0.0, 0.0, 0.0] }
+        switch s.font {
+        case "serif": attrs[kCMTextMarkupAttribute_GenericFontFamilyName as String] = kCMTextMarkupGenericFontName_ProportionalSerif
+        case "mono": attrs[kCMTextMarkupAttribute_GenericFontFamilyName as String] = kCMTextMarkupGenericFontName_MonospaceSansSerif
+        case "rounded": attrs[kCMTextMarkupAttribute_GenericFontFamilyName as String] = kCMTextMarkupGenericFontName_Casual
+        default: attrs[kCMTextMarkupAttribute_GenericFontFamilyName as String] = kCMTextMarkupGenericFontName_ProportionalSansSerif
+        }
+        return AVTextStyleRule(textMarkupAttributes: attrs).map { [$0] } ?? []
     }
 
     private func selectNative(_ characteristic: AVMediaCharacteristic, _ id: String?) {

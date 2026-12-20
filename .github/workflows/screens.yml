@@ -76,8 +76,17 @@ jobs:
             xcrun simctl io "$dev" screenshot "$out/$prefix-downloads-later.png"
             shoot "$dev" settings -screen settings; sleep 8
             xcrun simctl io "$dev" screenshot "$out/$prefix-settings.png"
+            # Keep downloaded: a rule adds the next three episodes, then the first is marked watched and replaced.
+            shoot "$dev" kept -screen downloads -demoRule YES -demoWatch YES; sleep 40
+            xcrun simctl io "$dev" screenshot "$out/$prefix-kept.png"
+            sleep 45
+            xcrun simctl io "$dev" screenshot "$out/$prefix-kept-later.png"
+            for screen in keep theme subtitles; do
+              shoot "$dev" $screen -screen $screen; sleep 10
+              xcrun simctl io "$dev" screenshot "$out/$prefix-$screen.png"
+            done
             for engine in native mpv; do
-              shoot "$dev" play -screen downloads -demoPlay $engine; sleep 12
+              shoot "$dev" play -screen downloads -demoPlay $engine -demoSubs YES; sleep 12
               xcrun simctl io "$dev" screenshot "$out/$prefix-player-$engine.png"
             done
             data=$(xcrun simctl get_app_container "$dev" com.au12.siphon data)

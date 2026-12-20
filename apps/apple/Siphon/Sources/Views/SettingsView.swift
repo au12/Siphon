@@ -9,6 +9,7 @@ struct SettingsView: View {
     @Environment(\.theme) private var theme
     @State private var confirmSignOut = false
     @State private var confirmRemoveWatched = false
+    @State private var importing = false
 
     var body: some View {
         @Bindable var prefs = prefs
@@ -44,16 +45,34 @@ struct SettingsView: View {
                 #if os(iOS)
                 Toggle("Download over cellular", isOn: $prefs.allowCellular)
                 #endif
+                Toggle("Only while charging", isOn: $prefs.chargingOnly)
+                Toggle("Tell me when downloads are ready", isOn: $prefs.notify)
+                    .onChange(of: prefs.notify) { _, on in if on { Notifier.requestIfNeeded() } }
                 Stepper("At once: \(prefs.simultaneousDownloads)", value: $prefs.simultaneousDownloads, in: 1...4)
+            } header: {
+                Text("Downloads")
+            } footer: {
+                Text("Without cellular, downloads wait for Wi-Fi (Low Data Mode and personal hotspots count as cellular). \"Download now\" on a waiting download skips these conditions for it. Converting needs Plex Pass on your Plex account; Plex converts one download at a time, on the server's hardware encoder when it has one.")
+            }
+            .listRowBackground(theme.surface)
+
+            Section {
+                Picker("Storage limit", selection: $prefs.storageLimitGB) {
+                    Text("No limit").tag(0)
+                    ForEach([8, 16, 32, 64, 128, 256], id: \.self) { Text("\($0) GB").tag($0) }
+                }
+                Picker("Keep free on this device", selection: $prefs.keepFreeGB) {
+                    ForEach([1, 2, 5, 10, 20], id: \.self) { Text("\($0) GB").tag($0) }
+                }
+                Toggle("Remove watched to make room", isOn: $prefs.makeRoom)
                 LabeledContent("Used", value: Format.bytes(downloads.usedBytes))
                 Button("Remove watched downloads", role: .destructive) { confirmRemoveWatched = true }
                     .disabled(!downloads.ready.contains(where: \.watched))
             } header: {
-                Text("Downloads")
+                Text("Storage")
             } footer: {
-                Text("Converting needs Plex Pass on your Plex account. Plex converts one download at a time, using the server's hardware encoder when it has one.")
+                Text("When a new download needs room, Siphon can remove watched episodes that it downloaded to keep a show up to date, oldest first. Downloads you made yourself are never removed automatically.")
             }
-
             .listRowBackground(theme.surface)
 
             Section {
@@ -66,10 +85,8 @@ struct SettingsView: View {
                 Toggle("Avoid software decoding", isOn: $prefs.avoidSoftwareDecode)
                 Toggle("Play the next episode", isOn: $prefs.autoplayNext)
                 Toggle("Skip intro and credits buttons", isOn: $prefs.showSkipButtons)
-                HStack {
-                    Text("Subtitle size")
-                    Slider(value: $prefs.subtitleScale, in: 0.6...1.8, step: 0.1)
-                    Text(String(format: "%.0f%%", prefs.subtitleScale * 100)).monospacedDigit().foregroundStyle(theme.text2).frame(width: 48)
+                NavigationLink { SubtitleStyleView() } label: {
+                    LabeledContent("Subtitles", value: "\(prefs.subtitleStyle.clampedSize) %")
                 }
             } header: {
                 Text("Playback")
@@ -82,7 +99,7 @@ struct SettingsView: View {
             Section("Appearance") {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 12) {
-                        ForEach(Theme.all) { t in
+                        ForEach(Theme.all + (prefs.customTheme.map { [Theme(palette: $0)] } ?? [])) { t in
                             Button { prefs.themeId = t.id } label: {
                                 VStack(spacing: 6) {
                                     ZStack {
@@ -99,8 +116,18 @@ struct SettingsView: View {
                     }
                     .padding(.vertical, 4)
                 }
-                ColorPicker("Accent colour", selection: Binding(get: { prefs.theme.accent }, set: { prefs.accentHex = $0.hexString }), supportsOpacity: false)
-                if !prefs.accentHex.isEmpty { Button("Use the theme's accent") { prefs.accentHex = "" } }
+                if prefs.themeId != "custom" {
+                    ColorPicker("Accent colour", selection: Binding(get: { prefs.theme.accent }, set: { prefs.accentHex = $0.hexString }), supportsOpacity: false)
+                    if !prefs.accentHex.isEmpty { Button("Use the theme's accent") { prefs.accentHex = "" } }
+                }
+                NavigationLink { ThemeEditor() } label: { Label(prefs.customTheme == nil ? "Make your own theme" : "Edit your theme", systemImage: "paintpalette") }
+                Button { importing = true } label: { Label("Add a shared theme", systemImage: "square.and.arrow.down") }
+                Picker("Poster size", selection: $prefs.posterSize) {
+                    Text("Small").tag("small")
+                    Text("Medium").tag("medium")
+                    Text("Large").tag("large")
+                }
+                Toggle("Show Continue Watching", isOn: $prefs.showContinueWatching)
             }
 
             .listRowBackground(theme.surface)
@@ -130,6 +157,7 @@ struct SettingsView: View {
         .scrollContentBackground(.hidden)
         .background(theme.bg.ignoresSafeArea())
         .navigationTitle("Settings")
+        .sheet(isPresented: $importing) { ThemeImportView() }
         .confirmationDialog("Sign out of Plex?", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("Sign out", role: .destructive) { session.signOut() }
         } message: {

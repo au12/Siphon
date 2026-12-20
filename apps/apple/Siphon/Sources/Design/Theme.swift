@@ -119,3 +119,22 @@ extension Font {
         .system(size: size, weight: weight, design: .serif)
     }
 }
+
+extension Theme {
+    /// A theme made in the theme editor or shared from another device.
+    init(palette p: ThemePalette) {
+        func c(_ key: String) -> Color { Color(hex: p.color(key)) ?? .gray }
+        self.init(id: "custom", name: p.name, bg: c("bg"), surface: c("surface"), surface2: c("surface2"), surface3: c("surface3"),
+                  line: c("line"), text: c("text"), text2: c("text2"), text3: c("text3"), accent: c("accent"),
+                  accentLight: c("accentLight"), accentDeep: c("accentDeep"), onAccent: c("onAccent"), danger: c("danger"),
+                  success: c("success"), isLight: p.light)
+    }
+
+    /// This theme as a shareable palette.
+    var palette: ThemePalette {
+        let pairs: [(String, Color)] = [("bg", bg), ("surface", surface), ("surface2", surface2), ("surface3", surface3), ("line", line),
+                                        ("text", text), ("text2", text2), ("text3", text3), ("accent", accent), ("accentLight", accentLight),
+                                        ("accentDeep", accentDeep), ("onAccent", onAccent), ("danger", danger), ("success", success)]
+        return ThemePalette(name: name, light: isLight, colors: Dictionary(uniqueKeysWithValues: pairs.map { ($0.0, $0.1.hexString) }))
+    }
+}

@@ -40,6 +40,7 @@ targets:
       - package: SiphonCore
       - package: MPVKit
         product: MPVKit
+      - target: SiphonWidgets
     info:
       path: Siphon/iOS/Info.plist
       properties:
@@ -50,6 +51,7 @@ targets:
         UILaunchScreen:
           UIColorName: LaunchBackground
         UIBackgroundModes: [audio, fetch, processing]
+        NSSupportsLiveActivities: true
         BGTaskSchedulerPermittedIdentifiers: [com.au12.siphon.refresh, com.au12.siphon.verify]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
@@ -58,6 +60,9 @@ targets:
         UIDesignRequiresCompatibility: true
         UIUserInterfaceStyle: Dark
         ITSAppUsesNonExemptEncryption: false
+        CFBundleURLTypes:
+          - CFBundleURLName: com.au12.siphon
+            CFBundleURLSchemes: [siphon]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: Siphon connects to your Plex server on your home network to download and convert your movies and shows.
@@ -67,6 +72,27 @@ targets:
         PRODUCT_NAME: Siphon
         TARGETED_DEVICE_FAMILY: "1,2"
         SUPPORTS_MACCATALYST: NO
+  # Lock Screen and Dynamic Island download progress (a Live Activity). Later, Home Screen widgets too.
+  SiphonWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: SiphonWidgets/Sources
+      - path: Siphon/Sources/App/DownloadActivity.swift
+    info:
+      path: SiphonWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Siphon
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.au12.siphon.widgets
+        PRODUCT_NAME: SiphonWidgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
   SiphonMac:
     type: application
     platform: macOS
@@ -88,6 +114,9 @@ targets:
         LSApplicationCategoryType: public.app-category.entertainment
         LSMinimumSystemVersion: "15.0"
         NSHumanReadableCopyright: "MIT licence. Not affiliated with Plex, Inc."
+        CFBundleURLTypes:
+          - CFBundleURLName: com.au12.siphon
+            CFBundleURLSchemes: [siphon]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
     settings:

@@ -14,13 +14,20 @@ final class AppModel {
 
     let prefs = Preferences()
     let session = Session()
+    let conditions = ConditionsMonitor()
     let downloads: DownloadManager
+    let rules: RuleEngine
+    private let reporter: ProgressReporter
     var playing: DownloadRecord?
     var toast: String?
+    /// A theme link opened from outside (siphon://theme/…), waiting to be previewed.
+    var themeLink: String?
     private var started = false
 
     init() {
-        downloads = DownloadManager(session: session, prefs: prefs)
+        downloads = DownloadManager(session: session, prefs: prefs, conditions: conditions)
+        rules = RuleEngine(session: session, downloads: downloads, prefs: prefs)
+        reporter = ProgressReporter(downloads: downloads)
     }
 
     func start() async {
@@ -28,10 +35,42 @@ final class AppModel {
         started = true
         URLCache.shared = URLCache(memoryCapacity: 16 << 20, diskCapacity: 100 << 20)
         if Demo.server != nil { Log.shared.enabled = true }
+        conditions.onChange = { [weak self] in self?.downloads.pump() }
+        conditions.start()
+        downloads.events = { [weak self] event in self?.handle(event) }
+        rules.playingId = { [weak self] in self?.playing?.id }
         await session.start()
         await downloads.start()
+        await rules.start()
+        reporter.start()
         Log.info("Siphon \(Device.appVersion) started on \(Device.platform) \(Device.osVersion)")
         if Demo.queue { await Demo.queueSamples(self) }
+        if Demo.rule { await Demo.keepShow(self) }
+        if await waitForConnection() { await rules.refresh(force: true, reason: "launch") } else { await rules.tidyOffline() }
+    }
+
+    /// True once a server answers, waiting up to `seconds`.
+    func waitForConnection(seconds: Int = 20) async -> Bool {
+        for _ in 0..<(seconds * 2) where session.client == nil { try? await Task.sleep(nanoseconds: 500_000_000) }
+        return session.client != nil
+    }
+
+    private func handle(_ event: DownloadEvent) {
+        Notifier.post(event, appActive: downloads.appActive, enabled: prefs.notify)
+        if case .watched(let r) = event, r.ruleId != nil || rules.rule(serverId: r.serverId, showKey: r.showRatingKey ?? "") != nil {
+            Task { await rules.refresh(force: true, reason: "\(r.displayTitle) \(r.watched ? "watched" : "unwatched")") }
+        }
+    }
+
+    /// Background refresh and processing: sync watch state, check keep-downloaded rules, let downloads move.
+    func backgroundWork() async {
+        await start()
+        downloads.pump()
+        if await waitForConnection(seconds: 10) {
+            await downloads.syncWatchState()
+            await rules.refresh(force: true, reason: "background")
+        }
+        try? await Task.sleep(nanoseconds: 8_000_000_000)
     }
 
     func show(_ message: String) {
@@ -48,6 +87,32 @@ enum Demo {
     static var server: URL? { ProcessInfo.processInfo.environment["SIPHON_DEMO"].flatMap(URL.init(string:)) }
     static var screen: String? { UserDefaults.standard.string(forKey: "screen") }
     static var queue: Bool { server != nil && UserDefaults.standard.bool(forKey: "demoQueue") }
+    static var rule: Bool { server != nil && UserDefaults.standard.bool(forKey: "demoRule") }
+
+    /// Keeps the next three unwatched episodes of a mock show downloaded, then marks the first one watched once it's
+    /// ready, so the run shows a rule adding, removing and adding the next episode.
+    @MainActor static func keepShow(_ app: AppModel) async {
+        guard await app.waitForConnection(), let client = app.session.client, let server = app.session.server,
+              let shows = try? await client.items(section: "2", start: 0, size: 20).items,
+              let show = shows.first(where: { $0.title == "Kitchen Physics" }) else {
+            Log.error("Demo: no show to keep")
+            return
+        }
+        if app.rules.rule(serverId: server.id, showKey: show.ratingKey) == nil {
+            await app.rules.save(KeepRule(serverId: server.id, serverName: server.name, ratingKey: show.ratingKey, title: show.title,
+                                          thumb: show.thumb, limit: 3, presetId: "original", removeWatched: .now))
+        }
+        guard UserDefaults.standard.bool(forKey: "demoWatch") else { return }
+        for _ in 0..<120 {
+            if let first = app.downloads.records.filter({ $0.ruleId != nil && $0.state == .ready && !$0.watched })
+                .min(by: { ($0.seasonIndex ?? 0, $0.episodeIndex ?? 0) < ($1.seasonIndex ?? 0, $1.episodeIndex ?? 0) }) {
+                Log.info("Demo: marking \(first.displayTitle) watched")
+                app.downloads.setWatched(first.id, true)
+                return
+            }
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+        }
+    }
 
     /// Queues a few downloads with different qualities so the Downloads screen has something in every state.
     @MainActor static func queueSamples(_ app: AppModel) async {
@@ -72,11 +137,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         _ = TransferService.shared.session
         Task { await AppModel.shared.start() }
-        BGTaskScheduler.shared.register(forTaskWithIdentifier: "com.au12.siphon.refresh", using: nil) { task in
-            // Waking the app is enough: the download manager polls conversions and queues transfers when it runs.
-            task.expirationHandler = { task.setTaskCompleted(success: false) }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 20) { task.setTaskCompleted(success: true) }
-            AppDelegate.scheduleRefresh()
+        for id in ["com.au12.siphon.refresh", "com.au12.siphon.verify"] {
+            BGTaskScheduler.shared.register(forTaskWithIdentifier: id, using: nil) { task in
+                // Sync watch state, check keep-downloaded rules and let downloads move (charging-only ones too).
+                let work = Task { @MainActor in
+                    await AppModel.shared.backgroundWork()
+                    if !Task.isCancelled { task.setTaskCompleted(success: true) }
+                }
+                task.expirationHandler = { work.cancel(); task.setTaskCompleted(success: false) }
+                if id == "com.au12.siphon.refresh" { AppDelegate.scheduleRefresh() }
+            }
         }
         return true
     }
@@ -90,6 +160,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     static func scheduleRefresh() {
         let request = BGAppRefreshTaskRequest(identifier: "com.au12.siphon.refresh")
         request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+        try? BGTaskScheduler.shared.submit(request)
+    }
+
+    /// Wakes Siphon once the device is charging and online: charging-only downloads start then.
+    static func scheduleChargingWork() {
+        let request = BGProcessingTaskRequest(identifier: "com.au12.siphon.verify")
+        request.requiresExternalPower = true
+        request.requiresNetworkConnectivity = true
         try? BGTaskScheduler.shared.submit(request)
     }
 }
@@ -118,12 +196,18 @@ struct SiphonApp: App {
                     switch newPhase {
                     case .active:
                         model.downloads.appDidBecomeActive()
-                        Task { await model.session.refresh() }
+                        Task {
+                            await model.session.refresh()
+                            await model.rules.refresh(reason: "app opened")
+                        }
                     case .background:
                         model.downloads.appDidEnterBackground()
                         #if os(iOS)
-                        if model.downloads.active.contains(where: { $0.state == .converting || $0.state == .waitingForServer }) {
+                        if !model.rules.rules.isEmpty || model.downloads.active.contains(where: { $0.state == .converting || $0.state == .waitingForServer }) {
                             AppDelegate.scheduleRefresh()
+                        }
+                        if model.downloads.holds.values.contains(.charging) || model.downloads.records.contains(where: { $0.state == .verifying }) {
+                            AppDelegate.scheduleChargingWork()
                         }
                         #endif
                     default:

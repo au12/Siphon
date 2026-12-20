@@ -17,11 +17,16 @@ final class DownloadManager {
     private(set) var loaded = false
     /// Set while the app is in the foreground. Decoders are restricted in the background on iOS.
     var appActive = true
+    /// Why a download is waiting instead of moving bytes (Wi-Fi only, charging only, offline).
+    private(set) var holds: [String: TransferGate.Reason] = [:]
+    /// Things the rest of the app reacts to: notifications, keep-downloaded rules, the Live Activity.
+    var events: ((DownloadEvent) -> Void)?
 
     let store = LibraryStore(root: TransferService.downloadsRoot)
     private let transfer = TransferService.shared
     private let session: Session
     private let prefs: Preferences
+    let conditions: ConditionsMonitor
 
     private var inFlight = Set<String>()
     private var taskBytes: [String: Int64] = [:]
@@ -35,9 +40,10 @@ final class DownloadManager {
     private var scheduling = false
     private var scheduleAgain = false
 
-    init(session: Session, prefs: Preferences) {
+    init(session: Session, prefs: Preferences, conditions: ConditionsMonitor) {
         self.session = session
         self.prefs = prefs
+        self.conditions = conditions
     }
 
     var root: URL { store.root }
@@ -72,6 +78,66 @@ final class DownloadManager {
     var failed: [DownloadRecord] { records.filter { $0.state == .failed } }
     var usedBytes: Int64 { records.reduce(0) { $0 + $1.bytesDone } }
 
+    // MARK: Storage
+
+    /// Free space, what downloads take, and what queued downloads still have to bring.
+    func diskState() -> DiskState {
+        let pending = records.filter { $0.state != .ready && $0.state != .failed }.reduce(Int64(0)) { $0 + max(0, $1.bytesTotal - $1.bytesDone) }
+        return DiskState(freeBytes: DiskSpace.available(at: root) ?? 0, usedBytes: usedBytes, pendingBytes: pending)
+    }
+
+    /// Watched downloads that a keep-downloaded rule added: the only ones removed automatically to make room.
+    func evictable(except playing: String?) -> [Evictable] {
+        records.filter { $0.state == .ready && $0.watched && $0.ruleId != nil && $0.id != playing }
+            .map { Evictable(id: $0.id, bytes: $0.bytesTotal, watchedAt: $0.watchedAt.map { Int64($0.timeIntervalSince1970) }) }
+    }
+
+    /// Which of `adds` fit under the storage settings, and what to remove to make room for them.
+    func storagePlan(_ adds: [StorageAdd], playing: String?) -> StoragePlan {
+        StoragePlanner.plan(prefs.storage, disk: diskState(), adds: adds, evictable: evictable(except: playing))
+    }
+
+    // MARK: Conditions
+
+    /// Why this download may not move bytes right now, or nil.
+    func gate(_ r: DownloadRecord) -> TransferGate.Reason? {
+        TransferGate.check(prefs.conditions, conditions.current, override: r.downloadNow ?? false)
+    }
+
+    /// The line under a download: why it waits, or where it stands.
+    func status(_ r: DownloadRecord) -> String {
+        if let reason = holds[r.id], r.state == .downloading || r.state == .queued {
+            let pct = r.bytesDone > 0 ? " · \(Int(fraction(r) * 100)) %" : ""
+            return TransferGate.message(reason) + pct
+        }
+        return r.statusLine(fraction: fraction(r), bytesDone: bytesDone(r))
+    }
+
+    /// "Download now": this one ignores Wi-Fi only and charging only from here on.
+    func downloadNow(_ id: String) {
+        update(id) { r in
+            r.downloadNow = true
+            if r.state == .paused { r.state = .queued; r.error = nil }
+        }
+        holds[id] = nil
+        pump()
+    }
+
+    private func hold(_ id: String, _ reason: TransferGate.Reason) {
+        guard holds[id] != reason else { return }
+        holds[id] = reason
+        // Stop what is moving: it starts again from the missing chunks when the condition clears.
+        Task { await transfer.cancel(record: id) }
+        inFlight = inFlight.filter { !$0.hasPrefix(id + "|") }
+        taskBytes = taskBytes.filter { !$0.key.hasPrefix(id + "|") }
+        live[id] = nil
+        Log.info("\(record(id)?.displayTitle ?? id): \(TransferGate.message(reason))")
+    }
+
+    private func release(_ id: String) {
+        if holds[id] != nil { holds[id] = nil }
+    }
+
     /// The next episode after this one that is downloaded and ready.
     func nextEpisode(after r: DownloadRecord) -> DownloadRecord? {
         guard r.isEpisode, let show = r.showRatingKey, let s = r.seasonIndex, let e = r.episodeIndex else { return nil }
@@ -83,14 +149,16 @@ final class DownloadManager {
     // MARK: Adding and managing
 
     @discardableResult
-    func add(item: PlexMetadata, presetId: String, plan: DownloadPlan, source: SourceMedia, mediaIndex: Int, server: PlexServer) async -> DownloadRecord? {
+    func add(item: PlexMetadata, presetId: String, plan: DownloadPlan, source: SourceMedia, mediaIndex: Int, server: PlexServer,
+             ruleId: String? = nil) async -> DownloadRecord? {
         if let existing = record(serverId: server.id, ratingKey: item.ratingKey) {
             guard existing.state == .failed || existing.state == .paused else { return existing }
             await remove(existing.id)
         }
         let order = (records.map(\.order).max() ?? 0) + 1
-        let r = DownloadRecord(serverId: server.id, serverName: server.name, item: item, presetId: presetId, plan: plan,
+        var r = DownloadRecord(serverId: server.id, serverName: server.name, item: item, presetId: presetId, plan: plan,
                                source: source, mediaIndex: mediaIndex, order: order)
+        r.ruleId = ruleId
         do {
             try await store.save(r)
         } catch {
@@ -98,7 +166,7 @@ final class DownloadManager {
             return nil
         }
         records.append(r)
-        Log.info("Queued \(r.displayTitle) [\(presetId), \(plan.kind.rawValue), engine \(r.engine), \(Format.size(plan))]")
+        Log.info("Queued \(r.displayTitle) [\(presetId), \(plan.kind.rawValue), engine \(r.engine), \(Format.size(plan))\(ruleId == nil ? "" : ", kept by a rule")]")
         Task { await fetchExtras(r, item: item) }
         pump()
         return r
@@ -108,12 +176,18 @@ final class DownloadManager {
         guard let r = record(id) else { return }
         records.removeAll { $0.id == id }
         live[id] = nil
+        holds[id] = nil
         inFlight = inFlight.filter { !$0.hasPrefix(id + "|") }
         dirty.remove(id)
         await transfer.cancel(record: id)
         await store.remove(id)
         await cleanupServer(r)
         pump()
+    }
+
+    /// A rule stopped keeping this download: it becomes an ordinary one the person manages.
+    func adopt(_ id: String) {
+        update(id) { $0.ruleId = nil }
     }
 
     func pause(_ id: String) {
@@ -159,10 +233,11 @@ final class DownloadManager {
     // MARK: Watch state
 
     func saveProgress(_ id: String, ms: Int64, durationMs: Int64) {
-        update(id) { r in
+        let was = record(id)?.watched
+        let changed = update(id) { r in
             r.lastPlayedAt = Date()
             if durationMs > 0 && Double(ms) >= Double(durationMs) * 0.9 {
-                r.watched = true
+                r.markWatched(true)
                 r.viewOffsetMs = 0
             } else {
                 r.viewOffsetMs = max(0, ms)
@@ -170,15 +245,17 @@ final class DownloadManager {
             r.watchDirty = true
             r.watchChangedAt = Date()
         }
+        if let changed, was == false, changed.watched { events?(.watched(changed)) }
     }
 
     func setWatched(_ id: String, _ watched: Bool) {
-        update(id) { r in
-            r.watched = watched
+        let changed = update(id) { r in
+            r.markWatched(watched)
             r.viewOffsetMs = 0
             r.watchDirty = true
             r.watchChangedAt = Date()
         }
+        if let changed { events?(.watched(changed)) }
         Task { await syncWatchState() }
     }
 
@@ -208,7 +285,9 @@ final class DownloadManager {
                 guard let r = record(id), !r.watchDirty else { continue }
                 let offset = item.viewOffset ?? 0
                 if r.watched != item.isWatched || r.viewOffsetMs != offset {
-                    update(id) { $0.watched = item.isWatched; $0.viewOffsetMs = offset }
+                    let seen = item.lastViewedAt.map { Date(timeIntervalSince1970: TimeInterval($0)) } ?? Date()
+                    let changed = update(id) { $0.markWatched(item.isWatched, at: seen); $0.viewOffsetMs = offset }
+                    if let changed, changed.watched != r.watched { events?(.watched(changed)) }
                 }
             }
         }
@@ -262,13 +341,19 @@ final class DownloadManager {
             if scheduleAgain { scheduleAgain = false; pump() }
         }
         let slots = prefs.simultaneousDownloads
-        var transferring = records.filter { $0.state == .downloading }.count
+        // Downloads held back by Wi-Fi only or charging only don't take a slot from one the person said to download now.
+        var transferring = records.filter { $0.state == .downloading && gate($0) == nil }.count
         var atServer = records.filter { $0.state == .waitingForServer || $0.state == .converting }.count
         for r in records.sorted(by: { $0.order < $1.order }) {
             guard let current = record(r.id) else { continue }
             switch current.state {
             case .downloading:
-                await ensureChunks(current)
+                if let reason = gate(current) {
+                    hold(current.id, reason)
+                } else {
+                    release(current.id)
+                    await ensureChunks(current)
+                }
             case .verifying:
                 verify(current.id)
             case .queued:
@@ -280,9 +365,14 @@ final class DownloadManager {
                         await beginConversion(current)
                     }
                 } else if current.plan.kind == .original && transferring < slots {
-                    transferring += 1
-                    update(current.id) { $0.state = .downloading; $0.error = nil }
-                    if let updated = record(current.id) { await ensureChunks(updated) }
+                    if let reason = gate(current) {
+                        hold(current.id, reason)
+                    } else {
+                        release(current.id)
+                        transferring += 1
+                        update(current.id) { $0.state = .downloading; $0.error = nil }
+                        if let updated = record(current.id) { await ensureChunks(updated) }
+                    }
                 } else if current.plan.kind == .unavailable {
                     update(current.id) { $0.state = .failed; $0.error = "Converting downloads needs Plex Pass." }
                 }
@@ -324,19 +414,22 @@ final class DownloadManager {
                 let tag = TransferTag(kind: .chunk, record: r.id, part: part.index, chunk: i, start: ranges[i].start, end: ranges[i].end,
                                       total: total, file: "\(r.id)/\(part.fileName)", nonce: nonce(r))
                 guard !inFlight.contains(tag.key) else { continue }
-                transfer.start(request(client, url, range: ranges[i]), tag: tag, background: !appActive,
+                transfer.start(request(client, url, range: ranges[i], for: r), tag: tag, background: !appActive,
                                priority: i < 4 ? URLSessionTask.highPriority : URLSessionTask.defaultPriority)
                 inFlight.insert(tag.key)
             }
         }
     }
 
-    private func request(_ client: PlexServerClient, _ url: URL, range: ByteRange) -> URLRequest {
+    /// A ranged request. Chunks follow Wi-Fi only (the system holds them on cellular, even in the background);
+    /// one-byte probes may use any network.
+    private func request(_ client: PlexServerClient, _ url: URL, range: ByteRange, for r: DownloadRecord?) -> URLRequest {
         var req = client.authorized(url, timeout: 90)
         req.setValue(range.header, forHTTPHeaderField: "Range")
-        req.allowsCellularAccess = prefs.allowCellular
-        req.allowsExpensiveNetworkAccess = prefs.allowCellular
-        req.allowsConstrainedNetworkAccess = prefs.allowCellular
+        let any = r == nil || !prefs.conditions.wifiOnly || r?.downloadNow == true
+        req.allowsCellularAccess = any
+        req.allowsExpensiveNetworkAccess = any
+        req.allowsConstrainedNetworkAccess = any
         return req
     }
 
@@ -476,7 +569,7 @@ final class DownloadManager {
                 try? await Task.sleep(nanoseconds: UInt64(after * 1_000_000_000))
                 guard record(r.id)?.nonce == tag.nonce else { inFlight.remove(tag.key); return }
             }
-            transfer.start(request(client, client.queueMediaURL(queue: queue, item: item), range: ByteRange(start: 0, end: 0)), tag: tag,
+            transfer.start(request(client, client.queueMediaURL(queue: queue, item: item), range: ByteRange(start: 0, end: 0), for: nil), tag: tag,
                            background: !appActive, begin: !appActive && after > 0 ? Date().addingTimeInterval(after) : nil)
         }
     }
@@ -577,6 +670,8 @@ final class DownloadManager {
         case .disk(let message):
             fail(r.id, "Couldn't save the download: \(message)")
         case .network(let why):
+            // Wi-Fi went away (or the charger) and the person asked to wait for it: not a failure, just a pause.
+            if let reason = gate(r) { hold(r.id, reason); return }
             // The connection may have changed (left home): pick a fresh one for the retry.
             session.forget(serverId: r.serverId)
             retryChunk(tag, r, why)
@@ -609,7 +704,7 @@ final class DownloadManager {
             if let path = part.remotePath { url = client.partURL(path) }
             else if let item = part.queueItem, let q = queueId(r.serverId) { url = client.queueMediaURL(queue: q, item: item) }
             else { inFlight.remove(tag.key); return }
-            transfer.start(request(client, url, range: ByteRange(start: tag.start, end: tag.end)), tag: tag, background: !appActive,
+            transfer.start(request(client, url, range: ByteRange(start: tag.start, end: tag.end), for: current), tag: tag, background: !appActive,
                            begin: appActive ? nil : Date().addingTimeInterval(delay))
         }
     }
@@ -618,8 +713,9 @@ final class DownloadManager {
         Task { await transfer.cancel(record: id) }
         inFlight = inFlight.filter { !$0.hasPrefix(id + "|") }
         live[id] = nil
-        update(id) { $0.state = .failed; $0.error = message }
+        let failed = update(id) { $0.state = .failed; $0.error = message }
         Log.error("\(record(id)?.displayTitle ?? id): \(message)")
+        if let failed { events?(.failed(failed)) }
     }
 
     // MARK: Verification
@@ -636,6 +732,7 @@ final class DownloadManager {
                     rec.state = .ready; rec.verify = result; rec.completedAt = rec.completedAt ?? Date(); rec.error = nil; rec.serverProgress = nil
                 }
                 Log.info("\(r.displayTitle) is ready: \(result.detail)")
+                if let done = record(id) { events?(.ready(done)) }
                 await cleanupServer(r)
             } else if !appActive {
                 update(id) { $0.state = .verifying }
@@ -678,11 +775,12 @@ final class DownloadManager {
             }
             return
         }
-        update(r.id) { rec in
+        let failed = update(r.id) { rec in
             rec.state = .failed
             rec.verify = result
             rec.error = "Downloaded, but it won't play: \(result.detail)" + (rec.plan.kind == .original ? " Try a converted quality." : "")
         }
+        if let failed { events?(.failed(failed)) }
     }
 
     private func cleanupServer(_ r: DownloadRecord) async {
@@ -764,3 +862,11 @@ final class BackgroundTaskBox: @unchecked Sendable {
     var id = UIBackgroundTaskIdentifier.invalid
 }
 #endif
+
+/// What the download manager tells the rest of the app.
+enum DownloadEvent {
+    case ready(DownloadRecord)
+    case failed(DownloadRecord)
+    /// The watched state changed (here, on another device, or on the server).
+    case watched(DownloadRecord)
+}

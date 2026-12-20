@@ -2,6 +2,7 @@ import Foundation
 import QuartzCore
 import Metal
 import Libmpv
+import SiphonCore
 #if os(iOS)
 import UIKit
 #else
@@ -16,7 +17,10 @@ final class MPVHandle: @unchecked Sendable {
     init?(options: [(String, String)], wid: CAMetalLayer? = nil) {
         guard let m = mpv_create() else { return nil }
         mpv = m
-        for (k, v) in options { mpv_set_option_string(m, k, v) }
+        for (k, v) in options {
+            // mpv 0.39 renamed a few subtitle options; an older libmpv refuses the new name, so try the old one.
+            if mpv_set_option_string(m, k, v) < 0, let legacy = SubtitleStyle.legacyNames[k] { mpv_set_option_string(m, legacy, v) }
+        }
         if let wid {
             var layer = wid
             mpv_set_option(m, "wid", MPV_FORMAT_INT64, &layer)

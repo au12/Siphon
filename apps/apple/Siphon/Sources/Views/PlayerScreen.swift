@@ -41,7 +41,8 @@ struct PlayerScreen: View {
             Task { @MainActor in AppModel.shared.downloads.saveProgress(id, ms: ms, durationMs: duration) }
         }
         model = m
-        m.start(subtitleScale: prefs.subtitleScale)
+        m.preferSubtitles = Demo.server != nil && UserDefaults.standard.bool(forKey: "demoSubs")
+        m.start(style: prefs.subtitleStyle)
         Log.info("Playing \(record.displayTitle) in \(engine)")
     }
 
@@ -49,7 +50,10 @@ struct PlayerScreen: View {
         model?.close()
         model = nil
         app.playing = nil
-        Task { await downloads.syncWatchState() }
+        Task {
+            await downloads.syncWatchState()
+            await app.rules.refresh(force: true, reason: "player closed")
+        }
     }
 
     private func playNext() {
@@ -80,6 +84,7 @@ struct PlayerSurface: View {
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2, coordinateSpace: .local) { location in doubleTap(location) }
                 .onTapGesture { toggleControls() }
+            if model.engine == "native" && model.overlayCues != nil { SubtitleOverlay(model: model).ignoresSafeArea() }
             if model.buffering && !model.paused { ProgressView().controlSize(.large).tint(.white) }
             if let flash {
                 Image(systemName: flash).font(.system(size: 44, weight: .semibold)).foregroundStyle(.white.opacity(0.9))
@@ -167,7 +172,7 @@ struct PlayerSurface: View {
                     Text(Format.clock(seconds: scrubbing ?? model.position))
                     Spacer()
                     Menu {
-                        ForEach([0.5, 0.75, 1, 1.25, 1.5, 2], id: \.self) { s in
+                        ForEach(model.engine == "native" ? [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] : [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4], id: \.self) { s in
                             Button { model.setSpeed(s) } label: { if model.speed == s { Label("\(s.formatted())×", systemImage: "checkmark") } else { Text("\(s.formatted())×") } }
                         }
                     } label: { Text("\(model.speed.formatted())×").font(.caption.weight(.semibold)) }
@@ -202,6 +207,13 @@ struct PlayerSurface: View {
                 ForEach(model.subtitles) { t in
                     Button { model.selectSubtitle(t.id) } label: { if t.selected { Label(t.title, systemImage: "checkmark") } else { Text(t.title) } }
                 }
+            }
+            Section("Subtitle timing · \(String(format: "%+.1f", Double(model.subtitleDelayMs) / 1000)) s") {
+                Button { model.setSubtitleDelay(model.subtitleDelayMs - 500) } label: { Label("Earlier by 0.5 s", systemImage: "backward") }
+                Button { model.setSubtitleDelay(model.subtitleDelayMs - 100) } label: { Label("Earlier by 0.1 s", systemImage: "backward.frame") }
+                Button { model.setSubtitleDelay(model.subtitleDelayMs + 100) } label: { Label("Later by 0.1 s", systemImage: "forward.frame") }
+                Button { model.setSubtitleDelay(model.subtitleDelayMs + 500) } label: { Label("Later by 0.5 s", systemImage: "forward") }
+                if model.subtitleDelayMs != 0 { Button("Reset timing") { model.setSubtitleDelay(0) } }
             }
         } label: {
             Image(systemName: "captions.bubble").font(.headline).foregroundStyle(.white)

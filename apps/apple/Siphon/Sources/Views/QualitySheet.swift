@@ -17,6 +17,8 @@ struct QualitySheet: View {
     @State private var loading = true
     @State private var error: String?
     @State private var adding = false
+    /// The person chose to go past their storage limit for this download.
+    @State private var pastLimit = false
 
     private struct Option: Identifiable {
         var preset: Preset
@@ -63,7 +65,8 @@ struct QualitySheet: View {
                     if adding { ProgressView().tint(theme.onAccent) } else { Text(buttonTitle) }
                 }
                 .buttonStyle(PrimaryButtonStyle())
-                .disabled(loading || error != nil || adding || selectedOption?.unavailable ?? true || !session.downloadsAllowed)
+                .disabled(loading || error != nil || adding || selectedOption?.unavailable ?? true || !session.downloadsAllowed
+                          || selectedOption.map { storagePlan($0).blocked != nil } ?? true)
                 .padding(20)
                 .background(theme.bg.opacity(0.95))
             }
@@ -135,13 +138,31 @@ struct QualitySheet: View {
         .buttonStyle(.plain)
     }
 
-    private func spaceNote(_ option: Option) -> some View {
+    private func storagePlan(_ option: Option) -> StoragePlan {
+        downloads.storagePlan(option.plans.map { StorageAdd(id: $0.0.ratingKey, bytes: $0.3.bytes, ignoreLimit: pastLimit) }, playing: app.playing?.id)
+    }
+
+    @ViewBuilder private func spaceNote(_ option: Option) -> some View {
         let free = DiskSpace.available(at: downloads.root) ?? 0
-        let tooBig = option.bytes + DiskSpace.reserve > free
-        return Label(tooBig ? "Needs \(Format.bytes(option.bytes)); only \(Format.bytes(free)) is free on this device."
-                            : "\(Format.bytes(free)) free on this device.",
-                     systemImage: tooBig ? "exclamationmark.triangle" : "internaldrive")
-            .font(.caption).foregroundStyle(tooBig ? theme.danger : theme.text3)
+        let plan = storagePlan(option)
+        if let blocked = plan.blocked, blocked.reason == "limit" {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("This goes past your storage limit by \(Format.bytes(blocked.shortBytes)).", systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(theme.danger)
+                Button("Download anyway") { pastLimit = true }.buttonStyle(SecondaryButtonStyle())
+            }
+        } else if let blocked = plan.blocked {
+            Label("Needs \(Format.bytes(blocked.shortBytes)) more free space on this device (\(Format.bytes(free)) free, \(prefs.keepFreeGB) GB kept free).",
+                  systemImage: "exclamationmark.triangle")
+                .font(.caption).foregroundStyle(theme.danger)
+        } else if !plan.evict.isEmpty {
+            Label("Makes room by removing \(plan.evict.count) watched episode\(plan.evict.count == 1 ? "" : "s") that Siphon kept downloaded.",
+                  systemImage: "arrow.3.trianglepath")
+                .font(.caption).foregroundStyle(theme.text2)
+        } else {
+            Label("\(Format.bytes(free)) free on this device.", systemImage: "internaldrive")
+                .font(.caption).foregroundStyle(theme.text3)
+        }
     }
 
     private var options: [Option] {
@@ -191,7 +212,14 @@ struct QualitySheet: View {
 
     private func add() async {
         guard let option = selectedOption, let server = session.server else { return }
+        let plan = storagePlan(option)
+        guard plan.blocked == nil else { return }
         adding = true
+        Notifier.requestIfNeeded()
+        for id in plan.evict {
+            if let r = downloads.record(id) { Log.info("Making room: removing watched \(r.displayTitle)") }
+            await downloads.remove(id)
+        }
         var added = 0
         for (m, index, source, plan) in option.plans {
             if await downloads.add(item: m, presetId: option.id, plan: plan, source: source, mediaIndex: index, server: server) != nil { added += 1 }

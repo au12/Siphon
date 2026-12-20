@@ -8,6 +8,7 @@ struct DownloadsView: View {
     @Environment(\.theme) private var theme
     @State private var showPreflight = false
     @State private var confirmDelete: DownloadRecord?
+    @State private var editing: KeepRule?
 
     var body: some View {
         let inProgress = downloads.records.filter { [.downloading, .converting, .waitingForServer, .verifying].contains($0.state) }
@@ -21,6 +22,16 @@ struct DownloadsView: View {
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
 
+            if !app.rules.rules.isEmpty {
+                Section("Kept downloaded") {
+                    ForEach(app.rules.rules) { rule in
+                        Button { editing = rule } label: { KeepRow(rule: rule) }
+                            .buttonStyle(.plain)
+                            .listRowBackground(theme.surface)
+                            .listRowSeparatorTint(theme.line)
+                    }
+                }
+            }
             if downloads.records.isEmpty {
                 EmptyState(icon: "arrow.down.circle", title: "No downloads yet",
                            message: "Pick a movie or episode and choose Download. Siphon checks every file plays before calling it ready.")
@@ -56,13 +67,17 @@ struct DownloadsView: View {
         .navigationTitle("Downloads")
         .animation(.snappy, value: downloads.records.map(\.state))
         .sheet(isPresented: $showPreflight) { PreflightView() }
+        .sheet(item: $editing) { rule in KeepSheet(showKey: rule.ratingKey, title: rule.title, thumb: rule.thumb) }
         .confirmationDialog("Remove this download?", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }),
                             titleVisibility: .visible, presenting: confirmDelete) { r in
             Button("Remove \(r.title)", role: .destructive) { Task { await downloads.remove(r.id) } }
         } message: { r in
             Text("\(Format.bytes(r.bytesDone)) will be freed. It stays on \(r.serverName).")
         }
-        .refreshable { await downloads.syncWatchState() }
+        .refreshable {
+            await downloads.syncWatchState()
+            await app.rules.refresh(force: true, reason: "pulled to refresh")
+        }
     }
 
     private func row(_ r: DownloadRecord) -> some View {
@@ -76,6 +91,9 @@ struct DownloadsView: View {
                 }
             }
             .swipeActions(edge: .leading) {
+                if let hold = downloads.holds[r.id], hold != .offline {
+                    Button { downloads.downloadNow(r.id) } label: { Label("Download now", systemImage: "arrow.down.circle") }.tint(theme.accent)
+                }
                 if r.state == .ready {
                     Button { downloads.setWatched(r.id, !r.watched) } label: {
                         Label(r.watched ? "Unwatched" : "Watched", systemImage: r.watched ? "eye.slash" : "eye")
@@ -97,6 +115,9 @@ struct RecordActions: View {
             Button { downloads.setWatched(record.id, !record.watched) } label: {
                 Label(record.watched ? "Mark unwatched" : "Mark watched", systemImage: record.watched ? "eye.slash" : "eye")
             }
+        }
+        if let hold = downloads.holds[record.id], hold != .offline {
+            Button { downloads.downloadNow(record.id) } label: { Label("Download now", systemImage: "arrow.down.circle") }
         }
         if record.state == .failed { Button { downloads.retry(record.id) } label: { Label("Retry", systemImage: "arrow.clockwise") } }
         if record.state == .paused { Button { downloads.resume(record.id) } label: { Label("Resume", systemImage: "play") } }
@@ -136,11 +157,18 @@ struct DownloadRow: View {
                 case .downloading, .paused, .queued: LiquidBar(fraction: fraction, height: 5)
                 default: EmptyView()
                 }
-                Text(record.statusLine(fraction: fraction, bytesDone: downloads.bytesDone(record)))
+                Text(downloads.status(record))
                     .font(.caption2).foregroundStyle(record.state == .failed ? theme.danger : theme.text3).lineLimit(2)
             }
             Spacer(minLength: 4)
-            if record.state == .ready {
+            if let hold = downloads.holds[record.id], hold != .offline {
+                Button { downloads.downloadNow(record.id) } label: {
+                    Text("Now").font(.caption.weight(.semibold)).foregroundStyle(theme.accent)
+                        .padding(.horizontal, 10).padding(.vertical, 6).background(theme.surface3, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Download now")
+            } else if record.state == .ready {
                 Button { app.playing = record } label: {
                     Image(systemName: "play.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(theme.onAccent)
                         .frame(width: 34, height: 34).background(theme.brassGradient, in: Circle())
@@ -167,14 +195,20 @@ struct DownloadRow: View {
 struct StorageSummary: View {
     @Binding var showPreflight: Bool
     @Environment(DownloadManager.self) private var downloads
+    @Environment(Preferences.self) private var prefs
     @Environment(\.theme) private var theme
     var body: some View {
         let free = DiskSpace.available(at: downloads.root) ?? 0
         let used = downloads.usedBytes
+        let limit = prefs.storage.limitBytes
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(Format.bytes(used)).font(.display(22)).foregroundStyle(theme.text)
-                Text("used · \(Format.bytes(free)) free").font(.caption).foregroundStyle(theme.text3)
+                Text(limit.map { "used of \(Format.bytes($0)) · \(Format.bytes(free)) free" } ?? "used · \(Format.bytes(free)) free")
+                    .font(.caption).foregroundStyle(theme.text3)
+                if let limit, limit > 0 {
+                    LiquidBar(fraction: min(1, Double(used) / Double(limit)), height: 4).frame(maxWidth: 180)
+                }
             }
             Spacer()
             Button { showPreflight = true } label: { Label("Preflight", systemImage: "airplane.departure") }
@@ -270,5 +304,40 @@ struct DownloadDetailView: View {
         } else {
             EmptyState(icon: "trash", title: "Removed", message: "This download is gone.")
         }
+    }
+}
+
+
+/// One keep-downloaded show in the Downloads list.
+struct KeepRow: View {
+    var rule: KeepRule
+    @Environment(AppModel.self) private var app
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let mine = app.rules.downloads(of: rule)
+        let ready = mine.filter { $0.state == .ready && !$0.watched }.count
+        let coming = mine.filter { $0.state.isActive }.count
+        HStack(spacing: 12) {
+            DropFill(fraction: rule.limit > 0 ? min(1, Double(ready) / Double(rule.limit)) : (ready > 0 ? 1 : 0))
+                .frame(width: 30, height: 38)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(rule.title).font(.subheadline.weight(.semibold)).foregroundStyle(theme.text).lineLimit(1)
+                Text([rule.limit == 0 ? "All unwatched" : "Next \(rule.limit)", "\(ready) ready", coming > 0 ? "\(coming) on the way" : nil]
+                        .compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(theme.text2)
+                if let note = rule.note {
+                    Text(note).font(.caption2).foregroundStyle(theme.danger).lineLimit(2)
+                }
+            }
+            Spacer()
+            if app.rules.checking.contains(rule.id) {
+                ProgressView().controlSize(.small)
+            } else {
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(theme.text3)
+            }
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
     }
 }

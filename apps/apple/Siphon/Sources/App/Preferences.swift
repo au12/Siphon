@@ -16,8 +16,24 @@ final class Preferences {
     var avoidSoftwareDecode: Bool { didSet { d.set(avoidSoftwareDecode, forKey: "avoidSoftwareDecode") } }
     var autoplayNext: Bool { didSet { d.set(autoplayNext, forKey: "autoplayNext") } }
     var showSkipButtons: Bool { didSet { d.set(showSkipButtons, forKey: "showSkipButtons") } }
-    var subtitleScale: Double { didSet { d.set(subtitleScale, forKey: "subtitleScale") } }
+    /// How subtitles look on every player (size, colour, edge, position).
+    var subtitleStyle: SubtitleStyle { didSet { save(subtitleStyle, "subtitleStyle") } }
     var themeId: String { didSet { d.set(themeId, forKey: "themeId") } }
+    /// The theme made in the theme editor; used when `themeId` is "custom".
+    var customTheme: ThemePalette? { didSet { save(customTheme, "customTheme") } }
+    /// Only download while the device is charging.
+    var chargingOnly: Bool { didSet { d.set(chargingOnly, forKey: "chargingOnly") } }
+    /// Most Siphon's downloads may take, in GB; 0 is no limit.
+    var storageLimitGB: Int { didSet { d.set(storageLimitGB, forKey: "storageLimitGB") } }
+    /// Space always left free on the device, in GB.
+    var keepFreeGB: Int { didSet { d.set(keepFreeGB, forKey: "keepFreeGB") } }
+    /// Remove watched episodes that a keep-downloaded rule added when a new download needs the room.
+    var makeRoom: Bool { didSet { d.set(makeRoom, forKey: "makeRoom") } }
+    /// Tell me when a download is ready or needs attention.
+    var notify: Bool { didSet { d.set(notify, forKey: "notify") } }
+    /// "small", "medium" or "large" posters in library grids.
+    var posterSize: String { didSet { d.set(posterSize, forKey: "posterSize") } }
+    var showContinueWatching: Bool { didSet { d.set(showContinueWatching, forKey: "showContinueWatching") } }
     /// A custom accent colour as hex, or empty for the theme's own.
     var accentHex: String { didSet { d.set(accentHex, forKey: "accentHex") } }
     var debugLog: Bool { didSet { d.set(debugLog, forKey: "debugLog"); Log.shared.enabled = debugLog } }
@@ -25,7 +41,9 @@ final class Preferences {
     init() {
         d.register(defaults: ["defaultPreset": "original", "allowCellular": false, "simultaneousDownloads": 2, "engine": "auto",
                               "preferNativeContainer": false, "avoidSoftwareDecode": false, "autoplayNext": true,
-                              "showSkipButtons": true, "subtitleScale": 1.0, "themeId": "forest", "accentHex": "", "debugLog": false])
+                              "showSkipButtons": true, "subtitleScale": 1.0, "themeId": "forest", "accentHex": "", "debugLog": false,
+                              "chargingOnly": false, "storageLimitGB": 0, "keepFreeGB": 2, "makeRoom": true, "notify": true,
+                              "posterSize": "medium", "showContinueWatching": true])
         defaultPreset = d.string(forKey: "defaultPreset") ?? "original"
         allowCellular = d.bool(forKey: "allowCellular")
         simultaneousDownloads = min(4, max(1, d.integer(forKey: "simultaneousDownloads")))
@@ -34,8 +52,17 @@ final class Preferences {
         avoidSoftwareDecode = d.bool(forKey: "avoidSoftwareDecode")
         autoplayNext = d.bool(forKey: "autoplayNext")
         showSkipButtons = d.bool(forKey: "showSkipButtons")
-        subtitleScale = d.double(forKey: "subtitleScale")
+        subtitleStyle = Preferences.load(SubtitleStyle.self, "subtitleStyle", from: d)
+            ?? SubtitleStyle(size: Int((d.double(forKey: "subtitleScale") * 100).rounded()))
         themeId = d.string(forKey: "themeId") ?? "forest"
+        customTheme = Preferences.load(ThemePalette.self, "customTheme", from: d)
+        chargingOnly = d.bool(forKey: "chargingOnly")
+        storageLimitGB = max(0, d.integer(forKey: "storageLimitGB"))
+        keepFreeGB = max(1, d.integer(forKey: "keepFreeGB"))
+        makeRoom = d.bool(forKey: "makeRoom")
+        notify = d.bool(forKey: "notify")
+        posterSize = d.string(forKey: "posterSize") ?? "medium"
+        showContinueWatching = d.bool(forKey: "showContinueWatching")
         accentHex = d.string(forKey: "accentHex") ?? ""
         debugLog = d.bool(forKey: "debugLog")
         Log.shared.enabled = debugLog
@@ -46,9 +73,34 @@ final class Preferences {
     }
 
     var theme: Theme {
-        var t = Theme.named(themeId)
-        if let c = Color(hex: accentHex) { t = t.withAccent(c) }
+        var t = themeId == "custom" ? (customTheme.map(Theme.init(palette:)) ?? .forest) : Theme.named(themeId)
+        if let c = Color(hex: accentHex), themeId != "custom" { t = t.withAccent(c) }
         return t
+    }
+
+    var conditions: DownloadConditions { DownloadConditions(wifiOnly: !allowCellular, chargingOnly: chargingOnly) }
+
+    var storage: StorageSettings {
+        StorageSettings(limitBytes: storageLimitGB > 0 ? Int64(storageLimitGB) * 1_000_000_000 : nil,
+                        keepFreeBytes: Int64(keepFreeGB) * 1_000_000_000, makeRoom: makeRoom)
+    }
+
+    /// The smallest poster width in library grids.
+    var posterWidth: CGFloat {
+        let phone = Device.isPhone
+        switch posterSize {
+        case "small": return phone ? 86 : 112
+        case "large": return phone ? 132 : 180
+        default: return phone ? 104 : 140
+        }
+    }
+
+    private func save<T: Encodable>(_ value: T?, _ key: String) {
+        if let value, let data = try? JSONEncoder().encode(value) { d.set(data, forKey: key) } else { d.removeObject(forKey: key) }
+    }
+
+    private static func load<T: Decodable>(_ type: T.Type, _ key: String, from d: UserDefaults) -> T? {
+        d.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
     }
 }
 

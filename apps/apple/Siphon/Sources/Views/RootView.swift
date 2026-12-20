@@ -5,6 +5,8 @@ struct RootView: View {
     @Environment(AppModel.self) private var app
     @Environment(Session.self) private var session
     @Environment(\.theme) private var theme
+    /// Screenshot runs open one of the v0.2 screens over the app ("theme", "subtitles", "keep").
+    @State private var demoSheet: String?
 
     var body: some View {
         @Bindable var app = app
@@ -44,6 +46,27 @@ struct RootView: View {
             }
         }
         .animation(.spring(duration: 0.35), value: app.toast)
+        .task(id: session.phase) {
+            guard session.phase == .signedIn, let screen = Demo.screen, ["theme", "subtitles", "keep"].contains(screen) else { return }
+            if screen == "keep" { for _ in 0..<40 where app.rules.rules.isEmpty { try? await Task.sleep(nanoseconds: 500_000_000) } }
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            demoSheet = screen
+        }
+        .sheet(item: Binding(get: { demoSheet.map(DemoSheet.init) }, set: { demoSheet = $0?.id })) { sheet in
+            switch sheet.id {
+            case "theme": NavigationStack { ThemeEditor() }
+            case "subtitles": NavigationStack { SubtitleStyleView() }
+            default:
+                if let rule = app.rules.rules.first { KeepSheet(showKey: rule.ratingKey, title: rule.title, thumb: rule.thumb) }
+            }
+        }
+        .onOpenURL { url in
+            // A shared theme: siphon://theme/…
+            if url.absoluteString.hasPrefix(ThemeMath.linkPrefix) { app.themeLink = url.absoluteString }
+        }
+        .sheet(isPresented: Binding(get: { app.themeLink != nil }, set: { if !$0 { app.themeLink = nil } })) {
+            ThemeImportView(initialText: app.themeLink ?? "")
+        }
         #if os(iOS)
         .fullScreenCover(item: $app.playing) { r in
             PlayerScreen(record: r)
@@ -156,6 +179,7 @@ extension View {
 
 struct HomeView: View {
     @Environment(Session.self) private var session
+    @Environment(Preferences.self) private var prefs
     @Environment(DownloadManager.self) private var downloads
     @Environment(\.theme) private var theme
     @State private var hubs: [PlexHub] = []
@@ -183,7 +207,7 @@ struct HomeView: View {
                     }
                 }
                 if session.isOnline {
-                    ForEach(hubs.filter { !$0.metadata.isEmpty }, id: \.title) { hub in
+                    ForEach(hubs.filter { !$0.metadata.isEmpty && (prefs.showContinueWatching || !Self.isContinue($0)) }, id: \.title) { hub in
                         HubRow(hub: hub)
                     }
                     if hubs.isEmpty && loadError == nil {
@@ -219,6 +243,11 @@ struct HomeView: View {
         .inlineTitle()
         .refreshable { await session.refresh(); await load() }
         .task(id: session.client?.base) { await load() }
+    }
+
+    static func isContinue(_ hub: PlexHub) -> Bool {
+        let id = hub.hubIdentifier ?? ""
+        return id.contains("continue") || id.contains("onDeck") || id.contains("ondeck")
     }
 
     private var header: some View {
@@ -344,3 +373,5 @@ struct OfflineCard: View {
         .buttonStyle(.plain)
     }
 }
+
+struct DemoSheet: Identifiable { var id: String }

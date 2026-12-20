@@ -6,6 +6,7 @@ import SiphonCore
 struct LibraryView: View {
     var section: PlexDirectory
     @Environment(Session.self) private var session
+    @Environment(Preferences.self) private var prefs
     @Environment(\.theme) private var theme
     @State private var items: [PlexMetadata] = []
     @State private var total = 0
@@ -18,7 +19,7 @@ struct LibraryView: View {
 
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: Device.isPhone ? 104 : 140), spacing: 16)], alignment: .leading, spacing: 20) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: prefs.posterWidth), spacing: 16)], alignment: .leading, spacing: 20) {
                 ForEach(items) { item in
                     NavigationLink(value: item) { PosterCell(item: item) }
                         .buttonStyle(.plain)
@@ -88,9 +89,13 @@ struct ShowView: View {
     @State private var season: String?
     @State private var episodes: [PlexMetadata] = []
     @State private var sheetItems: [PlexMetadata]?
+    @State private var keeping = false
     @State private var error: String?
+    @Environment(AppModel.self) private var app
 
     var showKey: String { show.type == "season" ? (show.parentRatingKey ?? show.ratingKey) : show.ratingKey }
+    var showTitle: String { show.type == "season" ? (show.parentTitle ?? show.title) : show.title }
+    private var rule: KeepRule? { session.server.flatMap { app.rules.rule(serverId: $0.id, showKey: showKey) } }
 
     var body: some View {
         ScrollView {
@@ -114,13 +119,21 @@ struct ShowView: View {
                     }
                 }
                 if !episodes.isEmpty {
-                    HStack(spacing: 10) {
-                        Button { sheetItems = episodes } label: { Label("Download season", systemImage: "arrow.down.circle") }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            Button { keeping = true } label: {
+                                Label(rule.map { $0.limit == 0 ? "Keeping all unwatched" : "Keeping next \($0.limit)" } ?? "Keep downloaded",
+                                      systemImage: rule == nil ? "drop" : "drop.fill")
+                            }
                             .buttonStyle(SecondaryButtonStyle())
-                        let unwatched = episodes.filter { !$0.isWatched }
-                        if !unwatched.isEmpty {
-                            Button { sheetItems = Array(unwatched.prefix(3)) } label: { Label("Next \(min(3, unwatched.count)) unwatched", systemImage: "forward") }
+                            .disabled(!session.downloadsAllowed)
+                            Button { sheetItems = episodes } label: { Label("Download season", systemImage: "arrow.down.circle") }
                                 .buttonStyle(SecondaryButtonStyle())
+                            let unwatched = episodes.filter { !$0.isWatched }
+                            if !unwatched.isEmpty {
+                                Button { sheetItems = Array(unwatched.prefix(3)) } label: { Label("Next \(min(3, unwatched.count)) unwatched", systemImage: "forward") }
+                                    .buttonStyle(SecondaryButtonStyle())
+                            }
                         }
                     }
                 }
@@ -138,6 +151,9 @@ struct ShowView: View {
         .inlineTitle()
         .sheet(item: Binding(get: { sheetItems.map(ItemBatch.init) }, set: { sheetItems = $0?.items })) { batch in
             QualitySheet(items: batch.items)
+        }
+        .sheet(isPresented: $keeping) {
+            KeepSheet(showKey: showKey, title: showTitle, thumb: show.type == "season" ? (show.parentThumb ?? show.thumb) : show.thumb)
         }
         .task { await loadSeasons() }
         .task(id: season) { await loadEpisodes() }
@@ -326,9 +342,13 @@ struct DownloadStatusCard: View {
                 Text(Spec.preset(record.presetId)?.name ?? record.presetId).font(.caption).foregroundStyle(theme.text3)
             }
             progress(fraction)
-            Text(record.statusLine(fraction: fraction, bytesDone: downloads.bytesDone(record)))
+            Text(downloads.status(record))
                 .font(.footnote).foregroundStyle(record.state == .failed ? theme.danger : theme.text2)
                 .fixedSize(horizontal: false, vertical: true)
+            if let hold = downloads.holds[record.id], hold != .offline {
+                Button { downloads.downloadNow(record.id) } label: { Label("Download now", systemImage: "arrow.down.circle") }
+                    .buttonStyle(SecondaryButtonStyle())
+            }
             HStack(spacing: 10) {
                 switch record.state {
                 case .ready:
