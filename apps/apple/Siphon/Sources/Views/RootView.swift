@@ -114,6 +114,9 @@ struct RootView: View {
             }
         }
         .sheet(isPresented: $app.showTogether) { WatchTogetherView() }
+        .sheet(item: Binding(get: { app.downloadSheet.map(ItemBatch.init) }, set: { app.downloadSheet = $0?.items })) { batch in
+            QualitySheet(items: batch.items)
+        }
         // A guest opens what the host plays: their download when they have it, otherwise a stream from the server.
         .onChange(of: together.hostItem) { _, item in
             guard let item else { return }
@@ -220,13 +223,13 @@ struct PhoneTabs: View {
     @State private var tab = 0
     var body: some View {
         TabView(selection: $tab) {
-            NavigationStack { HomeView().withBrowseDestinations() }
+            RoutedStack { HomeView() }
                 .safeAreaInset(edge: .bottom) { if Features.music { NowPlayingBar() } }
                 .tabItem { Label("Browse", systemImage: "rectangle.stack") }.tag(0)
-            NavigationStack { SearchView().withBrowseDestinations() }
+            RoutedStack { SearchView() }
                 .safeAreaInset(edge: .bottom) { if Features.music { NowPlayingBar() } }
                 .tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(3)
-            NavigationStack { DownloadsView().withBrowseDestinations() }
+            RoutedStack { DownloadsView() }
                 .safeAreaInset(edge: .bottom) { if Features.music { NowPlayingBar() } }
                 .tabItem { Label("Downloads", systemImage: "arrow.down.circle") }.tag(1)
                 .badge(downloads.records.filter { $0.state.isActive }.count)
@@ -276,7 +279,7 @@ struct SplitNav: View {
             .scrollContentBackground(.hidden)
             .background(theme.surface)
         } detail: {
-            NavigationStack {
+            RoutedStack {
                 Group {
                     switch selection ?? .home {
                     case .home: HomeView()
@@ -286,7 +289,6 @@ struct SplitNav: View {
                     case .settings: SettingsView()
                     }
                 }
-                .withBrowseDestinations()
             }
             .id(selection)
             .safeAreaInset(edge: .bottom) { if Features.music { NowPlayingBar().frame(maxWidth: 640) } }
@@ -316,6 +318,8 @@ extension View {
         self.navigationDestination(for: PlexMetadata.self) { ItemRouter(item: $0) }
             .navigationDestination(for: PlexDirectory.self) { LibraryView(section: $0) }
             .navigationDestination(for: DownloadRecord.self) { DownloadDetailView(id: $0.id) }
+            .navigationDestination(for: ShowRoute.self) { ShowRouteView(route: $0) }
+            .navigationDestination(for: ItemRoute.self) { ItemRouteView(route: $0) }
     }
 
     func screenBackground(_ theme: Theme) -> some View {
@@ -395,7 +399,7 @@ struct HomeView: View {
         .navigationTitle("Home")
         .inlineTitle()
         .refreshable { await session.refresh(); await load() }
-        .task(id: session.client?.base) { await load() }
+        .task(id: "\(session.client?.base.absoluteString ?? "")|\(app.libraryVersion)") { await load() }
     }
 
     static func isContinue(_ hub: PlexHub) -> Bool {
@@ -447,13 +451,10 @@ struct HomeView: View {
 
     private func load() async {
         guard let client = session.client else { return }
-        do {
-            hubs = try await client.hubs()
-            loadError = nil
-        } catch {
-            loadError = "Couldn't load your server's home screen: \(error.localizedDescription)"
+        if let failed = await CacheFirst.load({ try await client.hubs() }, apply: { hubs = $0; loadError = nil }) {
+            loadError = "Couldn't load your server's home screen: \(failed.localizedDescription)"
         }
-        playlists = (try? await client.playlists(type: "video")) ?? []
+        await CacheFirst.load({ try await client.playlists(type: "video") }) { playlists = $0 }
     }
 }
 
@@ -503,6 +504,7 @@ struct PosterCell: View {
                 .font(.caption2).foregroundStyle(theme.text3).lineLimit(1)
         }
         .contentShape(Rectangle())
+        .contextMenu { ItemMenu(item: item) }
     }
 }
 

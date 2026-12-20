@@ -129,6 +129,8 @@ struct RecordActions: View {
     @Binding var confirmDelete: DownloadRecord?
     @Environment(AppModel.self) private var app
     @Environment(DownloadManager.self) private var downloads
+    @Environment(Session.self) private var session
+    @Environment(Router.self) private var router: Router?
     var body: some View {
         if record.state == .ready {
             Button { app.playing = record } label: { Label("Play", systemImage: "play") }
@@ -147,6 +149,19 @@ struct RecordActions: View {
         if record.state == .failed { Button { downloads.retry(record.id) } label: { Label("Retry", systemImage: "arrow.clockwise") } }
         if record.state == .paused { Button { downloads.resume(record.id) } label: { Label("Resume", systemImage: "play") } }
         if record.state.isActive && record.state != .verifying { Button { downloads.pause(record.id) } label: { Label("Pause", systemImage: "pause") } }
+        // To the title in the library, when the server it came from is the one connected.
+        if session.isOnline, session.server?.id == record.serverId, !record.isTrack {
+            Section {
+                if record.isEpisode, let show = record.showRatingKey {
+                    Button { router?.push(ShowRoute(showKey: show, seasonIndex: record.seasonIndex)) } label: {
+                        Label(record.seasonIndex.map { "Go to season \($0)" } ?? "Go to season", systemImage: "rectangle.stack")
+                    }
+                    Button { router?.push(ShowRoute(showKey: show)) } label: { Label("Go to \(record.showTitle ?? "show")", systemImage: "tv") }
+                } else {
+                    Button { router?.push(ItemRoute(ratingKey: record.ratingKey)) } label: { Label("Open in library", systemImage: "film") }
+                }
+            }
+        }
         Button(role: .destructive) { confirmDelete = record } label: { Label("Remove download", systemImage: "trash") }
     }
 }
@@ -296,12 +311,16 @@ struct DownloadDetailView: View {
     var id: String
     @Environment(AppModel.self) private var app
     @Environment(DownloadManager.self) private var downloads
+    @Environment(Session.self) private var session
     @Environment(\.theme) private var theme
 
     var body: some View {
         if let r = downloads.record(id) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    if r.isEpisode, session.isOnline, session.server?.id == r.serverId {
+                        ShowBreadcrumb(showTitle: r.showTitle, showKey: r.showRatingKey, seasonIndex: r.seasonIndex)
+                    }
                     Hero(art: nil, poster: nil, title: r.isEpisode ? r.title : r.title,
                          meta: [r.showTitle, r.episodeLabel, r.year.map(String.init), r.contentRating, Format.duration(ms: r.source.durationMs)].compactMap { $0 },
                          summary: r.summary,

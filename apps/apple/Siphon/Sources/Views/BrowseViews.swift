@@ -13,31 +13,47 @@ struct LibraryView: View {
 
 struct VideoLibraryView: View {
     var section: PlexDirectory
-    @State private var mode = "library"
+    @Environment(AppModel.self) private var app
     @Environment(Session.self) private var session
     @Environment(Preferences.self) private var prefs
     @Environment(\.theme) private var theme
+    // Remembered per library across launches: the tab, the sort and the filter.
+    @State private var mode: String
+    @State private var sort: String
+    @State private var unwatched: Bool
     @State private var items: [PlexMetadata] = []
     @State private var total = 0
     @State private var loading = false
-    @State private var sort = "titleSort"
-    @State private var unwatched = false
     @State private var error: String?
+    @State private var hubs: [PlexHub] = []
+    @State private var query = ""
+    /// What's on screen now, so coming back from a title doesn't reload (and jump to the top).
+    @State private var loadedKey = ""
 
     private let sorts = [("titleSort", "Title"), ("addedAt:desc", "Recently added"), ("year:desc", "Year"), ("rating:desc", "Rating")]
 
-    @State private var hubs: [PlexHub] = []
+    init(section: PlexDirectory) {
+        self.section = section
+        _mode = State(initialValue: LibraryMemory.string(section, "mode", default: "library"))
+        _sort = State(initialValue: LibraryMemory.string(section, "sort", default: "titleSort"))
+        _unwatched = State(initialValue: LibraryMemory.string(section, "unwatched", default: "0") == "1")
+    }
+
+    private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var listKey: String { "\(section.key)|\(sort)|\(unwatched)|\(searching ? "library" : mode)|\(query)|\(session.client?.cacheScope ?? "")" }
 
     var body: some View {
         ScrollView {
-            Picker("Show", selection: $mode) {
-                Text("Recommended").tag("recommended")
-                Text("Library").tag("library")
-                Text("Collections").tag("collections")
+            if !searching {
+                Picker("Show", selection: $mode) {
+                    Text("Recommended").tag("recommended")
+                    Text("Library").tag("library")
+                    Text("Collections").tag("collections")
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 20).padding(.top, 12)
             }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 20).padding(.top, 12)
-            if mode == "recommended" {
+            if mode == "recommended" && !searching {
                 VStack(alignment: .leading, spacing: 26) {
                     ForEach(hubs.filter { !$0.metadata.isEmpty }, id: \.title) { HubRow(hub: $0) }
                 }
@@ -47,19 +63,24 @@ struct VideoLibraryView: View {
                     ForEach(items) { item in
                         NavigationLink(value: item) { PosterCell(item: item) }
                             .buttonStyle(.plain)
-                            .onAppear { if item.id == items.last?.id, mode == "library" { Task { await loadMore() } } }
+                            .onAppear { if item.id == items.last?.id, mode == "library" || searching { Task { await loadMore() } } }
                     }
                 }
                 .padding(20)
             }
-            if loading { ProgressView().padding(30) }
+            if loading && items.isEmpty && hubs.isEmpty { ProgressView().padding(30) }
             if let error { Banner(kind: .error, icon: "exclamationmark.triangle", text: error).padding(20) }
-            if !loading && items.isEmpty && error == nil {
-                EmptyState(icon: "film.stack", title: "Nothing here", message: unwatched ? "Everything in \(section.title) is watched." : "This library is empty.")
+            if !loading && items.isEmpty && error == nil && (mode != "recommended" || searching) {
+                if searching {
+                    EmptyState(icon: "magnifyingglass", title: "Nothing called \u{201C}\(query)\u{201D}", message: "Nothing in \(section.title) matches. Search on the Search tab looks across every library.")
+                } else {
+                    EmptyState(icon: "film.stack", title: "Nothing here", message: unwatched ? "Everything in \(section.title) is watched." : "This library is empty.")
+                }
             }
         }
         .screenBackground(theme)
         .navigationTitle(section.title)
+        .searchable(text: $query, prompt: "Search \(section.title)")
         .toolbar {
             ToolbarItem {
                 Menu {
@@ -68,38 +89,73 @@ struct VideoLibraryView: View {
                 } label: { Label("Sort", systemImage: "line.3.horizontal.decrease.circle") }
             }
         }
-        .task(id: "\(section.key)|\(sort)|\(unwatched)|\(mode)|\(session.client?.base.absoluteString ?? "")") { await reload() }
+        .onChange(of: mode) { _, v in LibraryMemory.set(section, "mode", v) }
+        .onChange(of: sort) { _, v in LibraryMemory.set(section, "sort", v) }
+        .onChange(of: unwatched) { _, v in LibraryMemory.set(section, "unwatched", v ? "1" : "0") }
+        .task(id: listKey) {
+            // Typing: wait for a pause before asking the server.
+            if searching { try? await Task.sleep(nanoseconds: 300_000_000); if Task.isCancelled { return } }
+            if loadedKey == listKey { await refresh(); return }
+            await reload()
+            loadedKey = listKey
+        }
+        .onChange(of: app.libraryVersion) { _, _ in Task { await refresh() } }
     }
 
+    /// A different list: show its saved copy at once (or a spinner), then the server's.
     private func reload() async {
-        items = []; total = 0; error = nil
-        switch mode {
+        error = nil
+        guard let client = session.client else { return }
+        loading = true
+        defer { loading = false }
+        let key = section.key, sort = sort, unwatched = unwatched, title = searching ? query : nil
+        switch searching ? "library" : mode {
         case "recommended":
-            guard let client = session.client else { return }
-            loading = true
-            defer { loading = false }
-            do { hubs = try await client.sectionHubs(section.key) } catch { self.error = "Couldn't load \(section.title): \(error.localizedDescription)" }
+            items = []; total = 0
+            if let failed = await CacheFirst.load({ try await client.sectionHubs(key) }, apply: { hubs = $0 }) {
+                error = "Couldn't load \(section.title): \(failed.localizedDescription)"
+            }
         case "collections":
-            guard let client = session.client else { return }
-            loading = true
-            defer { loading = false }
-            do {
-                items = try await client.collections(section: section.key)
-                total = items.count
-            } catch {
-                self.error = "Couldn't load collections: \(error.localizedDescription)"
+            hubs = []
+            if let failed = await CacheFirst.load({ try await client.collections(section: key) }, apply: { items = $0; total = $0.count }) {
+                error = "Couldn't load collections: \(failed.localizedDescription)"
             }
         default:
-            await loadMore()
+            hubs = []
+            let saved = await CacheFirst.saved { try await client.items(section: key, start: 0, size: 60, sort: sort, unwatched: unwatched, title: title) }
+            if let saved { items = saved.items; total = saved.total } else { items = []; total = 0 }
+            do {
+                let page = try await client.items(section: key, start: 0, size: max(60, min(items.count, 300)), sort: sort, unwatched: unwatched, title: title)
+                if !Task.isCancelled { items = page.items; total = page.total }
+            } catch is CancellationError {
+            } catch {
+                if saved == nil { self.error = "Couldn't load \(section.title): \(error.localizedDescription)" }
+            }
+        }
+    }
+
+    /// The same list again (back from a title, or watch state changed): update in place, keeping the scroll position.
+    private func refresh() async {
+        guard let client = session.client else { return }
+        let key = section.key, sort = sort, unwatched = unwatched, title = searching ? query : nil
+        switch searching ? "library" : mode {
+        case "recommended": if let h = try? await client.sectionHubs(key) { hubs = h }
+        case "collections": if let c = try? await client.collections(section: key) { items = c; total = c.count }
+        default:
+            let count = max(60, items.count)
+            if let page = try? await client.items(section: key, start: 0, size: count, sort: sort, unwatched: unwatched, title: title) {
+                items = page.items; total = page.total
+            }
         }
     }
 
     private func loadMore() async {
-        guard let client = session.client, !loading, items.isEmpty || items.count < total else { return }
+        guard let client = session.client, !loading, !items.isEmpty, items.count < total else { return }
         loading = true
         defer { loading = false }
         do {
-            let page = try await client.items(section: section.key, start: items.count, size: 60, sort: sort, unwatched: unwatched)
+            let page = try await client.items(section: section.key, start: items.count, size: 60, sort: sort, unwatched: unwatched,
+                                              title: searching ? query : nil)
             let seen = Set(items.map(\.id))
             items += page.items.filter { !seen.contains($0.id) }
             total = page.total
@@ -129,6 +185,7 @@ struct ItemRouter: View {
 struct ShowView: View {
     var show: PlexMetadata
     var initialSeason: String? = nil
+    var initialSeasonIndex: Int? = nil
     @Environment(Session.self) private var session
     @Environment(DownloadManager.self) private var downloads
     @Environment(\.theme) private var theme
@@ -138,6 +195,8 @@ struct ShowView: View {
     @State private var sheetItems: [PlexMetadata]?
     @State private var keeping = false
     @State private var error: String?
+    /// Every episode, for the Resume / Play next button.
+    @State private var allEpisodes: [PlexMetadata] = []
     @Environment(AppModel.self) private var app
 
     var showKey: String { show.type == "season" ? (show.parentRatingKey ?? show.ratingKey) : show.ratingKey }
@@ -151,6 +210,23 @@ struct ShowView: View {
                      title: show.type == "season" ? (show.parentTitle ?? show.title) : show.title,
                      meta: [show.year.map(String.init), show.contentRating, show.childCount.map { "\($0) seasons" }].compactMap { $0 },
                      summary: show.summary)
+                if let next = nextUp {
+                    HStack(spacing: 10) {
+                        Button { play(next) } label: {
+                            Label(playLabel(next), systemImage: "play.fill").lineLimit(1)
+                        }
+                        .buttonStyle(PrimaryButtonStyle())
+                        .fixedSize(horizontal: false, vertical: true)
+                        Menu {
+                            Button { queueShow(shuffle: true) } label: { Label("Shuffle show", systemImage: "shuffle") }
+                            Button { queueShow(shuffle: false) } label: { Label("Add show to queue", systemImage: "text.badge.plus") }
+                        } label: {
+                            Image(systemName: "shuffle").font(.headline).frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(SecondaryButtonStyle()).fixedSize()
+                        .accessibilityLabel("Shuffle or queue the show")
+                    }
+                }
                 if seasons.count > 1 {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
@@ -188,7 +264,7 @@ struct ShowView: View {
                 LazyVStack(spacing: 10) {
                     ForEach(episodes) { ep in
                         NavigationLink(value: ep) { EpisodeRow(episode: ep) }.buttonStyle(.plain)
-                            .contextMenu { QueueMenuItems(item: ep) }
+                            .contextMenu { ItemMenu(item: ep, showNavigation: false) }
                     }
                 }
                 if let error { Banner(kind: .error, icon: "exclamationmark.triangle", text: error) }
@@ -204,23 +280,64 @@ struct ShowView: View {
         .sheet(isPresented: $keeping) {
             KeepSheet(showKey: showKey, title: showTitle, thumb: show.type == "season" ? (show.parentThumb ?? show.thumb) : show.thumb)
         }
-        .task { await loadSeasons() }
-        .task(id: season) { await loadEpisodes() }
+        .task(id: app.libraryVersion) { await loadSeasons() }
+        .task(id: "\(season ?? "")|\(app.libraryVersion)") { await loadEpisodes() }
+    }
+
+    /// The episode to carry on with: one started, else the first unwatched, else the first.
+    private var nextUp: PlexMetadata? {
+        let eps = allEpisodes.isEmpty ? episodes : allEpisodes
+        guard !eps.isEmpty, session.isOnline || eps.contains(where: { localReady($0) }) else { return nil }
+        return eps.first { ($0.viewOffset ?? 0) > 20_000 && !$0.isWatched } ?? eps.first { !$0.isWatched } ?? eps.first
+    }
+
+    private func localReady(_ ep: PlexMetadata) -> Bool {
+        guard let server = session.server, let r = downloads.record(serverId: server.id, ratingKey: ep.ratingKey) else { return false }
+        return r.state == .ready
+    }
+
+    private func playLabel(_ ep: PlexMetadata) -> String {
+        let label = ep.episodeLabel ?? ep.title
+        if (ep.viewOffset ?? 0) > 20_000 && !ep.isWatched { return "Resume \(label)" }
+        if allEpisodes.allSatisfy(\.isWatched) && !allEpisodes.isEmpty { return "Play again \(label)" }
+        return "Play \(label)"
+    }
+
+    private func play(_ ep: PlexMetadata) {
+        if let server = session.server, let r = downloads.record(serverId: server.id, ratingKey: ep.ratingKey), r.state == .ready {
+            app.playing = r
+        } else if let server = session.server {
+            app.streaming = StreamRequest(serverId: server.id, ratingKey: ep.ratingKey, title: ItemMenu.title(ep))
+        }
+    }
+
+    private func queueShow(shuffle: Bool) {
+        Task {
+            let n = await PlayQueue.shared.add(show, scope: .show, shuffle: shuffle, session: session)
+            app.show(n == 0 ? "Couldn't load the episodes" : "\(shuffle ? "Shuffled" : "Added") \(n) episodes")
+        }
     }
 
     private func loadSeasons() async {
         guard let client = session.client else { return }
-        do {
-            seasons = try await client.children(showKey).filter { $0.type == "season" }
-            if season == nil { season = initialSeason ?? seasons.first(where: { ($0.viewedLeafCount ?? 0) < ($0.leafCount ?? 0) })?.ratingKey ?? seasons.first?.ratingKey }
-        } catch {
-            self.error = "Couldn't load seasons: \(error.localizedDescription)"
+        let key = showKey
+        let failed = await CacheFirst.load({ try await client.children(key) }) { all in
+            seasons = all.filter { $0.type == "season" }
+            if season == nil {
+                season = initialSeason
+                    ?? initialSeasonIndex.flatMap { i in seasons.first { $0.index == i }?.ratingKey }
+                    ?? seasons.first(where: { ($0.viewedLeafCount ?? 0) < ($0.leafCount ?? 0) })?.ratingKey ?? seasons.first?.ratingKey
+            }
         }
+        if let failed { self.error = "Couldn't load seasons: \(failed.localizedDescription)" }
+        await CacheFirst.load({ try await client.allLeaves(key) }) { allEpisodes = $0 }
     }
 
     private func loadEpisodes() async {
         guard let client = session.client, let season else { return }
-        do { episodes = try await client.children(season) } catch { self.error = "Couldn't load episodes: \(error.localizedDescription)" }
+        if let failed = await CacheFirst.load({ try await client.children(season) }, apply: { episodes = $0 }) {
+            self.error = "Couldn't load episodes: \(failed.localizedDescription)"
+        }
     }
 }
 
@@ -231,6 +348,7 @@ struct ItemBatch: Identifiable {
 
 struct EpisodeRow: View {
     var episode: PlexMetadata
+    @Environment(AppModel.self) private var app
     @Environment(Session.self) private var session
     @Environment(DownloadManager.self) private var downloads
     @Environment(\.theme) private var theme
@@ -240,6 +358,12 @@ struct EpisodeRow: View {
             PosterView(request: session.imageRequest(episode.thumb, width: 320, height: 180), title: episode.title, ratio: 16 / 9, corner: 8)
                 .frame(width: Device.isPhone ? 128 : 170)
                 .overlay(alignment: .topTrailing) { DownloadBadge(record: record, fraction: record.map { downloads.fraction($0) } ?? 0).padding(5) }
+                .overlay(alignment: .bottom) {
+                    if let offset = episode.viewOffset, let d = episode.duration, d > 0, offset > 0, !episode.isWatched {
+                        GeometryReader { g in Capsule().fill(theme.accent).frame(width: g.size.width * Double(offset) / Double(d), height: 3) }
+                            .frame(height: 3).padding(.horizontal, 6).padding(.bottom, 5)
+                    }
+                }
             VStack(alignment: .leading, spacing: 4) {
                 Text("\(episode.index.map { "\($0). " } ?? "")\(episode.title)").font(.subheadline.weight(.semibold)).foregroundStyle(theme.text).lineLimit(2)
                 Text([episode.duration.map { Format.duration(ms: $0) }, episode.isWatched ? "Watched" : nil].compactMap { $0 }.joined(separator: " · "))
@@ -249,6 +373,18 @@ struct EpisodeRow: View {
                 }
             }
             Spacer(minLength: 0)
+            // Play straight from the list: the download when it's ready, otherwise a stream.
+            if record?.state == .ready || session.isOnline {
+                Button {
+                    if let record, record.state == .ready { app.playing = record }
+                    else if let server = session.server { app.streaming = StreamRequest(serverId: server.id, ratingKey: episode.ratingKey, title: ItemMenu.title(episode)) }
+                } label: {
+                    Image(systemName: "play.fill").font(.subheadline).foregroundStyle(theme.onAccent)
+                        .frame(width: 36, height: 36).background(theme.brassGradient, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel((episode.viewOffset ?? 0) > 20_000 ? "Resume \(episode.title)" : "Play \(episode.title)")
+            }
         }
         .padding(10)
         .background(theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -306,6 +442,10 @@ struct DetailView: View {
         let record = session.server.flatMap { downloads.record(serverId: $0.id, ratingKey: item.ratingKey) }
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                if m.type == "episode" {
+                    ShowBreadcrumb(showTitle: m.grandparentTitle, showKey: m.grandparentRatingKey,
+                                   seasonTitle: m.parentTitle ?? m.parentIndex.map { "Season \($0)" }, seasonKey: m.parentRatingKey, seasonIndex: m.parentIndex)
+                }
                 Hero(art: m.type == "episode" ? (m.thumb ?? m.grandparentArt) : m.art,
                      poster: m.type == "episode" ? (m.grandparentThumb ?? m.parentThumb) : m.thumb,
                      title: m.type == "episode" ? m.title : m.title,
@@ -353,9 +493,12 @@ struct DetailView: View {
         .navigationTitle(m.type == "episode" ? (m.grandparentTitle ?? m.title) : m.title)
         .inlineTitle()
         .sheet(isPresented: $showSheet) { QualitySheet(items: [full ?? item]) }
-        .task {
+        .task(id: app.libraryVersion) {
             guard let client = session.client else { return }
-            do { full = try await client.metadata(item.ratingKey) } catch { self.error = "Couldn't load details: \(error.localizedDescription)" }
+            let key = item.ratingKey
+            if let failed = await CacheFirst.load({ try await client.metadata(key) }, apply: { full = $0 }) {
+                self.error = "Couldn't load details: \(failed.localizedDescription)"
+            }
         }
     }
 

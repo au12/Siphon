@@ -28,9 +28,16 @@ final class AppModel {
     var showTogether = false
     /// A tab to switch to, from a widget, a shortcut or a link ("home", "downloads", "search").
     var openTab: String?
+    /// Titles to download, from a context menu: the quality sheet opens for them.
+    var downloadSheet: [PlexMetadata]?
+    /// Goes up when watch state changes from a menu, so screens showing it read it again.
+    var libraryVersion = 0
     private var started = false
 
     init() {
+        // Library answers kept on the device, so screens open instantly and refresh behind.
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        PlexCache.store = FileResponseStore(directory: caches.appendingPathComponent("plex-responses", isDirectory: true))
         downloads = DownloadManager(session: session, prefs: prefs, conditions: conditions)
         rules = RuleEngine(session: session, downloads: downloads, prefs: prefs)
         reporter = ProgressReporter(downloads: downloads)
@@ -40,6 +47,7 @@ final class AppModel {
         guard !started else { return }
         started = true
         URLCache.shared = URLCache(memoryCapacity: 16 << 20, diskCapacity: 100 << 20)
+        Task.detached(priority: .background) { ImageCache.shared.prune() }
         if Demo.server != nil { Log.shared.enabled = true }
         conditions.onChange = { [weak self] in self?.downloads.pump() }
         conditions.start()

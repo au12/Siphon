@@ -231,7 +231,7 @@ final class Session {
         let http = self.http
         let task = Task<PlexServerClient?, Never> {
             guard let url = await ConnectionPicker.pick(server, http: http) else { return nil }
-            return PlexServerClient(base: url, token: server.accessToken, http: http)
+            return PlexServerClient(base: url, token: server.accessToken, http: http, cacheScope: server.id)
         }
         connecting[serverId] = task
         let c = await task.value

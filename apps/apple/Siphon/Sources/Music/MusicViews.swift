@@ -135,7 +135,8 @@ struct ArtistView: View {
         .inlineTitle()
         .task {
             guard let client = session.client else { return }
-            do { albums = try await client.children(artist.ratingKey) } catch { self.error = "Couldn't load albums: \(error.localizedDescription)" }
+            let key = artist.ratingKey
+            if let failed = await CacheFirst.load({ try await client.children(key) }, apply: { albums = $0 }) { self.error = "Couldn't load albums: \(failed.localizedDescription)" }
         }
     }
 }
@@ -189,7 +190,8 @@ struct AlbumView: View {
         .inlineTitle()
         .task {
             guard let client = session.client else { return }
-            do { tracks = try await client.children(album.ratingKey) } catch { self.error = "Couldn't load tracks: \(error.localizedDescription)" }
+            let key = album.ratingKey
+            if let failed = await CacheFirst.load({ try await client.children(key) }, apply: { tracks = $0 }) { self.error = "Couldn't load tracks: \(failed.localizedDescription)" }
         }
     }
 
@@ -292,7 +294,8 @@ struct CollectionView: View {
         .sheet(item: Binding(get: { sheetItems.map(ItemBatch.init) }, set: { sheetItems = $0?.items })) { QualitySheet(items: $0.items) }
         .task {
             guard let client = session.client else { return }
-            do { items = try await client.collectionItems(collection.ratingKey) } catch { self.error = "Couldn't load the collection: \(error.localizedDescription)" }
+            let key = collection.ratingKey
+            if let failed = await CacheFirst.load({ try await client.collectionItems(key) }, apply: { items = $0 }) { self.error = "Couldn't load the collection: \(failed.localizedDescription)" }
         }
     }
 }
@@ -357,7 +360,8 @@ struct PlaylistView: View {
         .sheet(item: Binding(get: { sheetItems.map(ItemBatch.init) }, set: { sheetItems = $0?.items })) { QualitySheet(items: $0.items) }
         .task {
             guard let client = session.client else { return }
-            do { items = try await client.playlistItems(playlist.ratingKey) } catch { self.error = "Couldn't load the playlist: \(error.localizedDescription)" }
+            let key = playlist.ratingKey
+            if let failed = await CacheFirst.load({ try await client.playlistItems(key) }, apply: { items = $0 }) { self.error = "Couldn't load the playlist: \(failed.localizedDescription)" }
         }
     }
 
