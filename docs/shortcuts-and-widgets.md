@@ -36,3 +36,8 @@ Shortcuts, widgets and automations can open Siphon with these links:
 | `siphon://play/<download id>` | That download in the player |
 | `siphon://downloads`, `siphon://search`, `siphon://home` | That screen |
 | `siphon://queue` | The play queue (Android) |
+
+## Limits
+
+- The iPhone and iPad widgets read what the app shares with them through an App Group. A build signed without App Groups switched on for Siphon in Apple's developer portal installs the widgets, but they show nothing downloaded.
+- Tested in CI (the app builds with them, and the snapshot is written) but not yet on a real Home Screen.
