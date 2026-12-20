@@ -4,6 +4,11 @@ name: UI tests
 # server. A failure prints the screen's element tree; screenshots are in the result bundle artifact.
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: "Run only these tests (e.g. SiphonUITests/PlayerTests); empty runs them all"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -26,18 +31,31 @@ jobs:
           curl -sf http://127.0.0.1:32400/identity
       - name: Test on iPad
         working-directory: apps/apple
+        env:
+          ONLY: ${{ inputs.only }}
         run: |
           set -o pipefail
           xcodegen generate
           dev=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; c=[x for r,l in sorted(d.items()) if 'iOS' in r for x in l if 'iPad Pro' in x['name']]; print(c[-1]['udid'])")
           echo "iPad: $dev"
+          echo "$dev" > "$RUNNER_TEMP/device"
           xcrun simctl boot "$dev" || true
           xcrun simctl bootstatus "$dev" -b > /dev/null
           SIPHON_DEMO=http://127.0.0.1:32400 xcodebuild test -project Siphon.xcodeproj -scheme Siphon -destination "id=$dev" \
+            ${ONLY:+-only-testing:$ONLY} \
             -derivedDataPath build -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" -resultBundlePath "$RUNNER_TEMP/UITests.xcresult" \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= 2>&1 | tee test.log \
             | grep -E "error:|Test Case|SIDEBAR-TEST|TEST (SUCCEEDED|FAILED)|\*\* " || true
           grep -q "TEST SUCCEEDED" test.log
+      - name: App log (player and seeks)
+        if: always()
+        working-directory: apps/apple
+        run: |
+          grep -h "PLAYER-TEST" test.log || true
+          dev=$(cat "$RUNNER_TEMP/device" 2>/dev/null) || exit 0
+          data=$(xcrun simctl get_app_container "$dev" com.au12.siphon data 2>/dev/null) || exit 0
+          log=$(find "$data" -name "siphon-log.txt" | head -1)
+          [ -n "$log" ] && grep -E "Seek|Player|mpv|Play|ended|EOF|error" "$log" | tail -150 || echo "no app log"
       - name: Element tree on failure
         if: failure()
         working-directory: apps/apple
