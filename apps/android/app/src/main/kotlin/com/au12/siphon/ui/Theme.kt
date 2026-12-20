@@ -66,6 +66,7 @@ import com.au12.siphon.core.DownloadState
 import com.au12.siphon.core.Format
 import java.io.File
 import kotlin.math.PI
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Colours for the whole app. Every theme is free; people can also pick their own accent. */
@@ -93,14 +94,28 @@ data class SiphonColors(
             c(0x6F776F), c(0x9A7430), c(0xC9A35B), c(0x6E5120), c(0xFFFDF8), c(0xB8442F), c(0x3E7D4C), isLight = true)
         val all = listOf(forest, ink, harbor, midnight, paper)
         fun named(id: String) = all.firstOrNull { it.id == id } ?: forest
+
+        /** A theme made in the theme editor or shared from another device. */
+        fun fromPalette(p: com.au12.siphon.core.ThemePalette): SiphonColors {
+            fun k(key: String) = hexColor(p.color(key), Color.Gray)
+            return SiphonColors("custom", p.name, k("bg"), k("surface"), k("surface2"), k("surface3"), k("line"), k("text"), k("text2"), k("text3"),
+                k("accent"), k("accentLight"), k("accentDeep"), k("onAccent"), k("danger"), k("success"), p.light)
+        }
     }
+
+    /** This theme as a shareable palette. */
+    fun palette(): com.au12.siphon.core.ThemePalette = com.au12.siphon.core.ThemePalette(name, isLight, mapOf(
+        "bg" to bg.toHex(), "surface" to surface.toHex(), "surface2" to surface2.toHex(), "surface3" to surface3.toHex(), "line" to line.toHex(),
+        "text" to text.toHex(), "text2" to text2.toHex(), "text3" to text3.toHex(), "accent" to accent.toHex(), "accentLight" to accentLight.toHex(),
+        "accentDeep" to accentDeep.toHex(), "onAccent" to onAccent.toHex(), "danger" to danger.toHex(), "success" to success.toHex()))
 }
 
 fun lerp(a: Color, b: Color, t: Float) = Color(a.red + (b.red - a.red) * t, a.green + (b.green - a.green) * t, a.blue + (b.blue - a.blue) * t, 1f)
 
 fun parseHex(hex: String): Color? = hex.removePrefix("#").takeIf { it.length == 6 }?.toLongOrNull(16)?.let { Color(0xFF000000 or it) }
 
-fun Color.toHex(): String = "#%02X%02X%02X".format((red * 255).toInt(), (green * 255).toInt(), (blue * 255).toInt())
+fun Color.toHex(): String = String.format(java.util.Locale.US, "#%02X%02X%02X",
+    (red * 255).roundToInt().coerceIn(0, 255), (green * 255).roundToInt().coerceIn(0, 255), (blue * 255).roundToInt().coerceIn(0, 255))
 
 val LocalSiphon = staticCompositionLocalOf { SiphonColors.forest }
 
@@ -109,8 +124,10 @@ fun SiphonTheme(content: @Composable () -> Unit) {
     val prefs = SiphonApp.instance.prefs
     val id by prefs.themeId.collectAsState()
     val accent by prefs.accentHex.collectAsState()
-    var colors = SiphonColors.named(id)
-    parseHex(accent)?.let { colors = colors.withAccent(it) }
+    val custom by prefs.customTheme.collectAsState()
+    val mine = custom
+    var colors = if (id == "custom" && mine != null) SiphonColors.fromPalette(mine) else SiphonColors.named(id)
+    if (id != "custom") parseHex(accent)?.let { colors = colors.withAccent(it) }
     val scheme: ColorScheme = if (colors.isLight) lightColorScheme(primary = colors.accent, onPrimary = colors.onAccent, background = colors.bg,
         surface = colors.surface, onSurface = colors.text, onBackground = colors.text, surfaceVariant = colors.surface2, outline = colors.line,
         error = colors.danger)

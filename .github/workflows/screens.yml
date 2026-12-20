@@ -165,20 +165,20 @@ jobs:
           out="$RUNNER_TEMP/out"; mkdir -p "$out"
           "$adb" install -r apps/android/app/build/outputs/apk/debug/app-debug.apk
           "$adb" shell pm grant com.au12.siphon android.permission.POST_NOTIFICATIONS || true
-          launch() { "$adb" shell am force-stop com.au12.siphon; "$adb" shell am start -n com.au12.siphon/.ui.MainActivity --es demoServer http://10.0.2.2:32400 --es screen "$1" --ez demoQueue "$2" > /dev/null; }
-          launch home false; sleep 20
-          "$adb" exec-out screencap -p > "$out/android-home.png"
-          launch downloads true; sleep 30
-          "$adb" exec-out screencap -p > "$out/android-downloads.png"
-          sleep 70
-          "$adb" exec-out screencap -p > "$out/android-downloads-later.png"
-          launch settings false; sleep 10
-          "$adb" exec-out screencap -p > "$out/android-settings.png"
+          launch() { local screen="$1"; shift; "$adb" shell am force-stop com.au12.siphon; "$adb" shell am start -n com.au12.siphon/.ui.MainActivity --es demoServer http://10.0.2.2:32400 --es screen "$screen" "$@" > /dev/null; }
+          shot() { "$adb" exec-out screencap -p > "$out/android-$1.png"; }
+          launch home; sleep 20; shot home
+          launch downloads --ez demoQueue true; sleep 30; shot downloads
+          "$adb" shell dumpsys jobscheduler com.au12.siphon > "$out/android-jobs.txt" 2>&1 || true
+          sleep 70; shot downloads-later
+          launch settings; sleep 10; shot settings
+          # Keep downloaded: a rule on a mock show adds the next three episodes; one is marked watched, removed, and the next added.
+          launch downloads --ez demoRule true --ez demoWatch true; sleep 40; shot kept
+          sleep 45; shot kept-later
+          for screen in keep theme subtitles; do launch $screen; sleep 12; shot $screen; done
           for engine in native mpv; do
-            "$adb" shell am force-stop com.au12.siphon
-            "$adb" shell am start -n com.au12.siphon/.ui.MainActivity --es demoServer http://10.0.2.2:32400 --es screen downloads --es demoPlay $engine > /dev/null
-            sleep 14
-            "$adb" exec-out screencap -p > "$out/android-player-$engine.png"
+            launch downloads --es demoPlay $engine --ez demoSubs true
+            sleep 16; shot player-$engine
           done
           "$adb" logcat -d -s Siphon:V AndroidRuntime:E > "$out/android-log.txt" || true
           "$adb" shell "ls -laR /sdcard/Android/data/com.au12.siphon/files/Downloads" > "$out/android-downloads.txt" 2>&1 || true

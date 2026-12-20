@@ -103,6 +103,21 @@ import kotlin.math.roundToInt
 
 // MARK: - Shared pieces
 
+/** The poster width for grids and rows, from Settings › Poster size. */
+@Composable
+fun posterWidth(): androidx.compose.ui.unit.Dp {
+    val size by SiphonApp.instance.prefs.posterSize.collectAsState()
+    val tablet = DeviceInfo.isTablet(LocalContext.current)
+    return when (size) {
+        "small" -> if (tablet) 116.dp else 88.dp
+        "large" -> if (tablet) 172.dp else 128.dp
+        else -> if (tablet) 140.dp else 104.dp
+    }
+}
+
+/** The server's Continue Watching / On Deck row, which Settings can hide. */
+fun PlexHub.isContinue(): Boolean = (hubIdentifier ?: "").let { it.contains("continue") || it.contains("onDeck") || it.contains("ondeck") }
+
 @Composable
 fun TopBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable () -> Unit = {}) {
     val t = LocalSiphon.current
@@ -163,6 +178,8 @@ fun HomeScreen(nav: Nav) {
     var hubs by remember { mutableStateOf<List<PlexHub>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val showContinue by app.prefs.showContinueWatching.collectAsState()
+    val cardWidth = posterWidth() + 14.dp
     LaunchedEffect(state.client?.base) {
         val c = state.client ?: return@LaunchedEffect
         try { hubs = c.hubs(); error = null } catch (e: Exception) { error = "Couldn't load your server's home screen: ${e.message}" }
@@ -213,11 +230,11 @@ fun HomeScreen(nav: Nav) {
             }
         }
         if (state.isOnline) {
-            for (hub in hubs.filter { it.metadata.isNotEmpty() }) {
+            for (hub in hubs.filter { it.metadata.isNotEmpty() && (showContinue || !it.isContinue()) }) {
                 item(key = "hub-${hub.title}") { SectionTitle(hub.title, Modifier.padding(start = 20.dp, top = 22.dp, bottom = 10.dp)) }
                 item(key = "row-${hub.title}") {
                     LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        items(hub.metadata, key = { it.ratingKey }) { m -> Box(Modifier.width(118.dp)) { PosterCell(m) { nav.push(route(m)) } } }
+                        items(hub.metadata, key = { it.ratingKey }) { m -> Box(Modifier.width(cardWidth)) { PosterCell(m) { nav.push(route(m)) } } }
                     }
                 }
             }
@@ -296,7 +313,7 @@ fun LibraryScreen(nav: Nav, section: PlexDirectory) {
             }
         }
         error?.let { Banner(it, "error", Modifier.padding(20.dp)) }
-        LazyVerticalGrid(GridCells.Adaptive(if (DeviceInfo.isTablet(LocalContext.current)) 140.dp else 104.dp), Modifier.fillMaxSize(),
+        LazyVerticalGrid(GridCells.Adaptive(posterWidth()), Modifier.fillMaxSize(),
             contentPadding = PaddingValues(20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             items(items, key = { it.ratingKey }) { m ->
                 PosterCell(m) { nav.push(route(m)) }
@@ -315,8 +332,13 @@ fun ShowScreen(nav: Nav, show: PlexMetadata, initialSeason: String?) {
     var season by remember { mutableStateOf(initialSeason) }
     var episodes by remember { mutableStateOf<List<PlexMetadata>>(emptyList()) }
     var sheet by remember { mutableStateOf<List<PlexMetadata>?>(null) }
+    var keep by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val showKey = if (show.type == "season") show.parentRatingKey ?: show.ratingKey else show.ratingKey
+    val showTitle = if (show.type == "season") show.parentTitle ?: show.title else show.title
+    val showThumb = if (show.type == "season") show.parentThumb ?: show.thumb else show.thumb
+    val rules by SiphonApp.instance.rules.rules.collectAsState()
+    val rule = state.server?.let { s -> rules.firstOrNull { it.serverId == s.id && it.ratingKey == showKey } }
     val session = SiphonApp.instance.session
     LaunchedEffect(showKey, state.client?.base) {
         val c = state.client ?: return@LaunchedEffect
@@ -345,6 +367,20 @@ fun ShowScreen(nav: Nav, show: PlexMetadata, initialSeason: String?) {
                     }
                 }
             }
+            item {
+                // Keep downloaded: the next episodes stay on the device as you watch.
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(t.surface).border(1.dp, if (rule != null) t.accent.copy(alpha = 0.6f) else t.line, RoundedCornerShape(14.dp))
+                    .clickable(enabled = state.downloadsAllowed) { keep = true }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    DropFill(if (rule != null) 1f else 0.35f, Modifier.size(width = 26.dp, height = 33.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(if (rule != null) "Kept downloaded" else "Keep downloaded", color = t.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text(if (rule != null) (if (rule.limit == 0) "All unwatched episodes" else "The next ${rule.limit} unwatched episodes") + " stay on this device"
+                             else "Always have the next episodes ready, without thinking about it", color = t.text2, fontSize = 12.sp)
+                    }
+                    Text("›", color = t.text3, fontSize = 20.sp)
+                }
+            }
             if (episodes.isNotEmpty()) item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SecondaryButton("Download season") { sheet = episodes }
@@ -371,6 +407,7 @@ fun ShowScreen(nav: Nav, show: PlexMetadata, initialSeason: String?) {
         }
     }
     sheet?.let { QualitySheet(it) { sheet = null } }
+    if (keep) KeepSheet(showKey, showTitle, showThumb) { keep = false }
 }
 
 @Composable
@@ -449,6 +486,8 @@ fun StatusCard(r: DownloadRecord, onRemoved: () -> Unit = {}) {
     val context = LocalContext.current
     val engine = SiphonApp.instance.downloads
     val live by engine.live.collectAsState()
+    val holds by engine.holds.collectAsState()
+    val held = holds[r.id]?.takeIf { r.state == DownloadState.QUEUED || r.state == DownloadState.DOWNLOADING }
     val fraction = if (r.bytesTotal > 0) minOf(1.0, (r.bytesDone + (live[r.id] ?: 0)).toDouble() / r.bytesTotal) else 0.0
     var confirm by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -456,14 +495,19 @@ fun StatusCard(r: DownloadRecord, onRemoved: () -> Unit = {}) {
         Row { Text(if (r.state == DownloadState.READY) "Downloaded" else "Download", color = t.text3, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             Text(Spec.presets.firstOrNull { it.id == r.presetId }?.name ?: r.presetId, color = t.text3, fontSize = 12.sp) }
         RecordProgress(r, fraction.toFloat(), 8.dp)
-        Text(statusLine(r, fraction, minOf(r.bytesTotal, r.bytesDone + (live[r.id] ?: 0))), color = if (r.state == DownloadState.FAILED) t.danger else t.text2, fontSize = 13.sp)
+        Text(if (held != null) engine.status(r) else statusLine(r, fraction, minOf(r.bytesTotal, r.bytesDone + (live[r.id] ?: 0))),
+            color = if (r.state == DownloadState.FAILED) t.danger else t.text2, fontSize = 13.sp)
+        if (r.ruleId != null) Text("Kept downloaded by a show you follow", color = t.text3, fontSize = 12.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
-                when (r.state) {
+                when {
+                    held != null -> PrimaryButton("Download now") { engine.downloadNow(r.id) }
+                    else -> when (r.state) {
                     DownloadState.READY -> PrimaryButton(if (r.viewOffsetMs > 0) "Resume" else "Play") { PlayerActivity.start(context, r.id) }
                     DownloadState.FAILED -> PrimaryButton("Retry") { engine.retry(r.id) }
                     DownloadState.PAUSED -> PrimaryButton("Resume") { engine.resume(r.id) }
                     else -> SecondaryButton("Pause", Modifier.fillMaxWidth()) { engine.pause(r.id) }
+                    }
                 }
             }
             IconButton(onClick = { confirm = true }) { Icon(Icons.Filled.Delete, "Remove download", tint = t.text2) }
@@ -489,6 +533,7 @@ fun QualitySheet(items: List<PlexMetadata>, onDismiss: () -> Unit) {
     var selected by remember { mutableStateOf<String?>(null) }
     var mediaIndex by remember { mutableStateOf<Int?>(null) }
     var adding by remember { mutableStateOf(false) }
+    var pastLimit by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val caps = remember { DeviceInfo.profile(context) }
     LaunchedEffect(Unit) {
@@ -567,19 +612,35 @@ fun QualitySheet(items: List<PlexMetadata>, onDismiss: () -> Unit) {
             choice?.plans?.firstOrNull()?.third?.second?.let { plan ->
                 Text(Format.explanation(plan, state.server?.name ?: "your server", null), color = t.text2, fontSize = 13.sp)
             }
-            choice?.let { o ->
+            val storage = choice?.let { o -> app.downloads.storagePlan(o.plans.map { com.au12.siphon.core.StorageAdd(it.first.ratingKey, it.third.second.bytes, pastLimit) }, app.rules.playingId) }
+            if (choice != null && storage != null) {
                 val free = app.downloads.freeBytes()
-                val tooBig = o.bytes + LibraryStore.RESERVE > free
-                Text(if (tooBig) "Needs ${Format.bytes(o.bytes)}; only ${Format.bytes(free)} is free on this device." else "${Format.bytes(free)} free on this device.",
-                    color = if (tooBig) t.danger else t.text3, fontSize = 12.sp)
+                val blocked = storage.blocked
+                when {
+                    blocked != null && blocked.reason == "limit" -> {
+                        Text("This goes past your storage limit by ${Format.bytes(blocked.shortBytes)}.", color = t.danger, fontSize = 12.sp)
+                        SecondaryButton("Download anyway") { pastLimit = true }
+                    }
+                    blocked != null -> Text("Needs ${Format.bytes(blocked.shortBytes)} more free space on this device (${Format.bytes(free)} free, ${app.prefs.keepFreeGB.value} GB kept free).",
+                        color = t.danger, fontSize = 12.sp)
+                    storage.evict.isNotEmpty() -> Text("Makes room by removing ${storage.evict.size} watched episode${if (storage.evict.size == 1) "" else "s"} that Siphon kept downloaded.",
+                        color = t.text2, fontSize = 12.sp)
+                    else -> Text("${Format.bytes(free)} free on this device.", color = t.text3, fontSize = 12.sp)
+                }
             }
             val label = choice?.let { o -> (if (items.size == 1) "Download" else "Download ${o.plans.size}") + if (o.unavailable) "" else " · ${if (o.exact) "" else "≈"}${Format.bytes(o.bytes)}" } ?: "Download"
-            PrimaryButton(if (adding) "Adding…" else label, enabled = choice != null && !choice.unavailable && !adding && state.downloadsAllowed) {
+            PrimaryButton(if (adding) "Adding…" else label, enabled = choice != null && !choice.unavailable && !adding && state.downloadsAllowed && storage?.blocked == null) {
                 val o = choice ?: return@PrimaryButton
                 val server = state.server ?: return@PrimaryButton
+                val plan = storage ?: return@PrimaryButton
+                if (plan.blocked != null) return@PrimaryButton
                 adding = true
                 (context as? MainActivity)?.askForNotifications()
                 scope.launch {
+                    for (id in plan.evict) {
+                        app.downloads.record(id)?.let { AppLog.info("Making room: removing watched ${it.displayTitle}") }
+                        app.downloads.remove(id)
+                    }
                     for ((m, index, sp) in o.plans) app.downloads.add(m, o.preset.id, sp.second, sp.first, index, server)
                     adding = false
                     onDismiss()
@@ -594,9 +655,13 @@ fun QualitySheet(items: List<PlexMetadata>, onDismiss: () -> Unit) {
 @Composable
 fun DownloadsScreen(nav: Nav) {
     val t = LocalSiphon.current
-    val engine = SiphonApp.instance.downloads
+    val app = SiphonApp.instance
+    val engine = app.downloads
     val records by engine.records.collectAsState()
     val live by engine.live.collectAsState()
+    val rules by app.rules.rules.collectAsState()
+    val limitGB by app.prefs.storageLimitGB.collectAsState()
+    var keepRule by remember { mutableStateOf<com.au12.siphon.core.KeepRule?>(null) }
     var preflight by remember { mutableStateOf<List<Pair<DownloadRecord, String>>?>(null) }
     var checking by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -611,7 +676,13 @@ fun DownloadsScreen(nav: Nav) {
                 Row(Modifier.fillMaxWidth().card(t, 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(Format.bytes(engine.usedBytes), style = displayStyle(22), color = t.text)
-                        Text("used · ${Format.bytes(engine.freeBytes())} free", color = t.text3, fontSize = 12.sp)
+                        Text("used${if (limitGB > 0) " of $limitGB GB" else ""} · ${Format.bytes(engine.freeBytes())} free", color = t.text3, fontSize = 12.sp)
+                        if (limitGB > 0) {
+                            val share = (engine.usedBytes.toDouble() / (limitGB * 1_000_000_000.0)).coerceIn(0.0, 1.0).toFloat()
+                            Box(Modifier.padding(top = 6.dp).width(150.dp).height(4.dp).clip(RoundedCornerShape(50)).background(t.surface3)) {
+                                Box(Modifier.fillMaxWidth(share).height(4.dp).background(if (share > 0.95f) t.danger else t.accent))
+                            }
+                        }
                     }
                     SecondaryButton(if (checking) "Checking…" else "Preflight") {
                         if (ready.isEmpty() || checking) return@SecondaryButton
@@ -620,7 +691,17 @@ fun DownloadsScreen(nav: Nav) {
                     }
                 }
             }
-            if (records.isEmpty()) item { EmptyState("No downloads yet", "Pick a movie or episode and choose Download. Siphon checks every file plays before calling it ready.") }
+            if (records.isEmpty() && rules.isEmpty()) item { EmptyState("No downloads yet", "Pick a movie or episode and choose Download. Siphon checks every file plays before calling it ready.") }
+            if (rules.isNotEmpty()) {
+                item(key = "h-kept") {
+                    Row(Modifier.fillMaxWidth().padding(top = 14.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Kept downloaded", color = t.text3, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text("Check now", color = t.accent, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(50))
+                            .clickable { app.scope.launch { app.rules.refresh(force = true, reason = "checked by hand") } }.padding(horizontal = 8.dp, vertical = 4.dp))
+                    }
+                }
+                items(rules, key = { "rule-${it.id}" }) { rule -> KeepRow(rule) { keepRule = rule } }
+            }
             fun header(text: String) = item(key = "h-$text") { Text(text, color = t.text3, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp, start = 4.dp)) }
             if (failed.isNotEmpty()) { header("Needs attention"); items(failed, key = { it.id }) { DownloadRow(it, live[it.id] ?: 0) { nav.push(Screen.DownloadDetail(it.id)) } } }
             if (inProgress.isNotEmpty()) { header("In progress"); items(inProgress, key = { it.id }) { DownloadRow(it, live[it.id] ?: 0) { nav.push(Screen.DownloadDetail(it.id)) } } }
@@ -631,6 +712,7 @@ fun DownloadsScreen(nav: Nav) {
             if (ready.isNotEmpty()) { header("Ready to watch · ${ready.size}"); items(ready, key = { it.id }) { DownloadRow(it, 0) { nav.push(Screen.DownloadDetail(it.id)) } } }
         }
     }
+    keepRule?.let { rule -> KeepSheet(rule.ratingKey, rule.title, rule.thumb, rule.serverId) { keepRule = null } }
     preflight?.let { problems ->
         AlertDialog(onDismissRequest = { preflight = null },
             title = { Text(if (problems.isEmpty()) "Ready for takeoff" else "${problems.size} need${if (problems.size == 1) "s" else ""} attention", style = displayStyle(22)) },
@@ -686,6 +768,8 @@ fun DownloadRow(r: DownloadRecord, liveBytes: Long, elevated: Boolean = false, o
     val engine = SiphonApp.instance.downloads
     val done = minOf(r.bytesTotal, r.bytesDone + liveBytes)
     val fraction = if (r.bytesTotal > 0) done.toDouble() / r.bytesTotal else 0.0
+    val holds by engine.holds.collectAsState()
+    val held = holds[r.id]?.takeIf { r.state == DownloadState.QUEUED || r.state == DownloadState.DOWNLOADING }
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (elevated) t.surface3 else t.surface).clickable(onClick = onClick).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(44.dp)) { Poster(null, r.posterFile?.let { File(engine.dir(r), it) }, r.title) }
@@ -694,10 +778,13 @@ fun DownloadRow(r: DownloadRecord, liveBytes: Long, elevated: Boolean = false, o
             Text(if (r.isEpisode) r.showTitle ?: r.title else r.title, color = t.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (r.isEpisode) Text(listOfNotNull(r.episodeLabel, r.title).joinToString(" · "), color = t.text2, fontSize = 12.sp, maxLines = 1)
             RecordProgress(r, fraction.toFloat(), 5.dp)
-            Text(statusLine(r, fraction, done), color = if (r.state == DownloadState.FAILED) t.danger else t.text3, fontSize = 11.sp, maxLines = 2)
+            Text(if (held != null) engine.status(r) else statusLine(r, fraction, done), color = if (r.state == DownloadState.FAILED) t.danger else t.text3, fontSize = 11.sp, maxLines = 2)
         }
         Spacer(Modifier.width(8.dp))
-        when (r.state) {
+        if (held != null) {
+            Text("Now", color = t.accent, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(t.surface3).clickable { engine.downloadNow(r.id) }.padding(horizontal = 12.dp, vertical = 7.dp))
+        } else when (r.state) {
             DownloadState.READY -> Box(Modifier.size(36.dp).clip(CircleShape).background(t.brass).clickable { PlayerActivity.start(context, r.id) }, contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.PlayArrow, "Play", tint = t.onAccent)
             }
@@ -737,7 +824,7 @@ fun DownloadDetailScreen(nav: Nav, id: String) {
 // MARK: - Settings
 
 @Composable
-fun SettingsScreen() {
+fun SettingsScreen(nav: Nav) {
     val t = LocalSiphon.current
     val context = LocalContext.current
     val app = SiphonApp.instance
@@ -748,13 +835,22 @@ fun SettingsScreen() {
     var confirmSignOut by remember { mutableStateOf(false) }
     val preset by prefs.defaultPreset.collectAsState()
     val cellular by prefs.allowCellular.collectAsState()
+    val charging by prefs.chargingOnly.collectAsState()
+    val notify by prefs.notify.collectAsState()
+    val limitGB by prefs.storageLimitGB.collectAsState()
+    val keepFree by prefs.keepFreeGB.collectAsState()
+    val makeRoom by prefs.makeRoom.collectAsState()
+    val posterSize by prefs.posterSize.collectAsState()
+    val showContinue by prefs.showContinueWatching.collectAsState()
+    val custom by prefs.customTheme.collectAsState()
     val simultaneous by prefs.simultaneous.collectAsState()
     val engineChoice by prefs.engine.collectAsState()
     val preferNative by prefs.preferNativeContainer.collectAsState()
     val avoidSoftware by prefs.avoidSoftwareDecode.collectAsState()
     val autoplay by prefs.autoplayNext.collectAsState()
     val skipButtons by prefs.showSkipButtons.collectAsState()
-    val subScale by prefs.subtitleScale.collectAsState()
+    val subStyle by prefs.subtitleStyle.collectAsState()
+    var confirmRemoveWatched by remember { mutableStateOf(false) }
     val themeId by prefs.themeId.collectAsState()
     val debug by prefs.debugLog.collectAsState()
 
@@ -796,12 +892,24 @@ fun SettingsScreen() {
                 if (state.isOnline && state.server?.owned == true) row("HEVC encoding", state.hevcEncoding?.let { if (it) "On" else "Off" } ?: "Unknown")
                 row("Sign out") { confirmSignOut = true }
             }
-            section("Downloads", "Converting needs Plex Pass on your Plex account. Plex converts one download at a time, using the server's hardware encoder when it has one.") {
+            section("Downloads", "Without mobile data, downloads wait for Wi-Fi (Data Saver and metered Wi-Fi count as mobile data). \"Download now\" on a waiting download skips these conditions for it. Converting needs Plex Pass on your Plex account; Plex converts one download at a time, on the server's hardware encoder when it has one.") {
                 choice("Default quality", preset, Spec.presets.map { it.id to it.name }) { prefs.set("defaultPreset", it) }
                 toggle("Download over mobile data", cellular, "allowCellular")
+                toggle("Only while charging", charging, "chargingOnly")
+                Row(Modifier.fillMaxWidth().clickable { prefs.set("notify", !notify); if (!notify) (context as? MainActivity)?.askForNotifications() }
+                    .padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Tell me when downloads are ready", color = t.text, modifier = Modifier.weight(1f))
+                    Switch(notify, { on -> prefs.set("notify", on); if (on) (context as? MainActivity)?.askForNotifications() },
+                        colors = SwitchDefaults.colors(checkedTrackColor = t.accent, checkedThumbColor = t.onAccent))
+                }
                 choice("At once", "$simultaneous", (1..4).map { "$it" to "$it" }) { prefs.set("simultaneous", it.toInt()) }
+            }
+            section("Storage", "When a new download needs room, Siphon can remove watched episodes that it downloaded to keep a show up to date, oldest first. Downloads you made yourself are never removed automatically.") {
+                choice("Storage limit", "$limitGB", listOf("0" to "No limit") + listOf(8, 16, 32, 64, 128, 256).map { "$it" to "$it GB" }) { prefs.set("storageLimitGB", it.toInt()) }
+                choice("Keep free on this device", "$keepFree", listOf(1, 2, 5, 10, 20).map { "$it" to "$it GB" }) { prefs.set("keepFreeGB", it.toInt()) }
+                toggle("Remove watched to make room", makeRoom, "makeRoom")
                 row("Used", Format.bytes(app.downloads.usedBytes))
-                row("Remove watched downloads") { scope.launch { records.filter { it.state == DownloadState.READY && it.watched }.forEach { app.downloads.remove(it.id) } } }
+                if (records.any { it.state == DownloadState.READY && it.watched }) row("Remove watched downloads") { confirmRemoveWatched = true }
             }
             section("Playback", "Automatic uses the built-in player when it can play a file with hardware decoding, and mpv for everything else.") {
                 choice("Player", engineChoice, listOf("auto" to "Automatic", "mpv" to "mpv", "native" to "Built-in")) { prefs.set("engine", it) }
@@ -809,15 +917,11 @@ fun SettingsScreen() {
                 toggle("Avoid software decoding", avoidSoftware, "avoidSoftwareDecode")
                 toggle("Play the next episode", autoplay, "autoplayNext")
                 toggle("Skip intro and credits buttons", skipButtons, "showSkipButtons")
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    Text("Subtitle size · ${(subScale * 100).roundToInt()} %", color = t.text)
-                    Slider(subScale, { prefs.set("subtitleScale", ((it * 10).roundToInt() / 10f)) }, valueRange = 0.6f..1.8f,
-                        colors = SliderDefaults.colors(thumbColor = t.accent, activeTrackColor = t.accent))
-                }
+                row("Subtitles", "${subStyle.clampedSize} % ›") { nav.push(Screen.SubtitleStyle) }
             }
             section("Appearance") {
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SiphonColors.all.forEach { c ->
+                    (SiphonColors.all + listOfNotNull(custom?.let { SiphonColors.fromPalette(it) })).forEach { c ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { prefs.set("themeId", c.id) }) {
                             Box(Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).background(c.bg)
                                 .border(if (themeId == c.id) 2.dp else 1.dp, if (themeId == c.id) t.accent else t.line, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
@@ -827,12 +931,16 @@ fun SettingsScreen() {
                         }
                     }
                 }
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (themeId != "custom") Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     listOf("", "#C9A35B", "#D08A5A", "#5FB3C9", "#8FC79A", "#B49CFF", "#E8735F", "#E0C040").forEach { hex ->
                         Box(Modifier.size(32.dp).clip(CircleShape).background(parseHex(hex) ?: SiphonColors.named(themeId).accent)
                             .border(2.dp, if (prefs.accentHex.value == hex) t.text else Color.Transparent, CircleShape).clickable { prefs.set("accentHex", hex) })
                     }
                 }
+                row(if (custom == null) "Make your own theme" else "Edit your theme", "›") { nav.push(Screen.ThemeEditor) }
+                row("Add a shared theme", "›") { nav.push(Screen.ThemeImport()) }
+                choice("Poster size", posterSize, listOf("small" to "Small", "medium" to "Medium", "large" to "Large")) { prefs.set("posterSize", it) }
+                toggle("Show Continue Watching", showContinue, "showContinueWatching")
             }
             section("Help", "The log stays on this device unless you share it. It never contains your Plex sign-in.") {
                 toggle("Keep a debug log", debug, "debugLog")
@@ -850,6 +958,13 @@ fun SettingsScreen() {
                     color = t.text3, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
             }
         }
+    }
+    if (confirmRemoveWatched) {
+        val watched = records.filter { it.state == DownloadState.READY && it.watched }
+        AlertDialog(onDismissRequest = { confirmRemoveWatched = false }, title = { Text("Remove ${watched.size} watched download${if (watched.size == 1) "" else "s"}?") },
+            text = { Text("${Format.bytes(watched.sumOf { it.bytesDone })} will be freed. They stay on your server.") },
+            confirmButton = { TextButton(onClick = { confirmRemoveWatched = false; scope.launch { watched.forEach { app.downloads.remove(it.id) } } }) { Text("Remove", color = t.danger) } },
+            dismissButton = { TextButton(onClick = { confirmRemoveWatched = false }) { Text("Cancel") } })
     }
     if (confirmSignOut) AlertDialog(onDismissRequest = { confirmSignOut = false }, title = { Text("Sign out of Plex?") },
         text = { Text("Your downloads stay on this device and keep playing.") },

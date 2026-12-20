@@ -95,6 +95,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        ThemeLinks.take(intent)
         setContent { SiphonTheme { Root() } }
     }
 
@@ -108,6 +109,17 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        ThemeLinks.take(intent)
+    }
+}
+
+/** A shared theme link (siphon://theme/…) waiting to be shown on the Add a theme screen. */
+object ThemeLinks {
+    val pending = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
+    fun take(intent: Intent?) {
+        val data = intent?.dataString ?: return
+        if (data.startsWith(com.au12.siphon.core.ThemeMath.LINK_PREFIX)) pending.value = data
     }
 }
 
@@ -119,6 +131,9 @@ sealed class Screen {
     object Downloads : Screen()
     data class DownloadDetail(val id: String) : Screen()
     object Settings : Screen()
+    object ThemeEditor : Screen()
+    data class ThemeImport(val text: String = "") : Screen()
+    object SubtitleStyle : Screen()
 }
 
 /** One back stack per tab. */
@@ -153,9 +168,28 @@ fun MainScreen() {
     val records by SiphonApp.instance.downloads.records.collectAsState()
     val session by SiphonApp.instance.session.state.collectAsState()
     val wide = LocalConfiguration.current.screenWidthDp >= 720
+    var demoKeep by remember { mutableStateOf<PlexMetadata?>(null) }
     LaunchedEffect(Unit) {
         if (session.link is Session.Link.Offline && records.any { it.state == com.au12.siphon.core.DownloadState.READY }) nav.tab = 1
-        when (com.au12.siphon.Demo.screen) { "downloads" -> nav.tab = 1; "settings" -> nav.tab = 2 }
+        when (com.au12.siphon.Demo.screen) {
+            "downloads" -> nav.tab = 1
+            "settings" -> nav.tab = 2
+            "theme" -> { nav.tab = 2; nav.push(Screen.ThemeEditor) }
+            "subtitles" -> { nav.tab = 2; nav.push(Screen.SubtitleStyle) }
+            "keep" -> {
+                val app = SiphonApp.instance
+                if (app.waitForConnection()) {
+                    demoKeep = runCatching { app.session.state.value.client?.items("2", 0, 20)?.first }.getOrNull()?.firstOrNull { it.title == "Kitchen Physics" }
+                }
+            }
+        }
+    }
+    val themeLink by ThemeLinks.pending.collectAsState()
+    LaunchedEffect(themeLink) {
+        val link = themeLink ?: return@LaunchedEffect
+        ThemeLinks.pending.value = null
+        nav.tab = 2
+        nav.push(Screen.ThemeImport(link))
     }
     BackHandler(enabled = nav.stacks[nav.tab].size > 1) { nav.pop() }
     val active = records.count { it.state.isActive }
@@ -170,11 +204,15 @@ fun MainScreen() {
                     is Screen.Detail -> DetailScreen(nav, screen.item)
                     Screen.Downloads -> DownloadsScreen(nav)
                     is Screen.DownloadDetail -> DownloadDetailScreen(nav, screen.id)
-                    Screen.Settings -> SettingsScreen()
+                    Screen.Settings -> SettingsScreen(nav)
+                    Screen.ThemeEditor -> ThemeEditorScreen(nav)
+                    is Screen.ThemeImport -> ThemeImportScreen(nav, screen.text)
+                    Screen.SubtitleStyle -> SubtitleStyleScreen(nav)
                 }
             }
         }
     }
+    demoKeep?.let { show -> KeepSheet(show.ratingKey, show.title, show.thumb) { demoKeep = null } }
     if (wide) {
         Row(Modifier.fillMaxSize()) {
             NavigationRail(containerColor = t.surface, modifier = Modifier.safeDrawingPadding()) {

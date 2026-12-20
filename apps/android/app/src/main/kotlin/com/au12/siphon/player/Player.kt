@@ -19,6 +19,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -38,6 +39,9 @@ import com.au12.siphon.core.DownloadRecord
 import com.au12.siphon.core.Format
 import com.au12.siphon.core.Marker
 import com.au12.siphon.core.PlexCodec
+import com.au12.siphon.core.SubtitleCue
+import com.au12.siphon.core.SubtitleCues
+import com.au12.siphon.core.SubtitleStyle
 import com.au12.siphon.ui.PlayerScreen
 import com.au12.siphon.ui.SiphonTheme
 import dev.jdtech.mpv.MPVLib
@@ -47,7 +51,8 @@ data class TrackOption(val id: String, val title: String, val selected: Boolean)
 
 /** One playback of a download, on ExoPlayer or mpv, behind one set of controls. */
 class PlayerModel(private val context: Context, val record: DownloadRecord, val engine: String, private val files: List<File>,
-                  private val subtitles: List<Pair<com.au12.siphon.core.LocalSubtitle, File>>, private val subtitleScale: Float) {
+                  private val subtitles: List<Pair<com.au12.siphon.core.LocalSubtitle, File>>, val style: SubtitleStyle,
+                  private val preferSubtitles: Boolean = false) {
     var position by mutableStateOf(0.0)
     var duration by mutableStateOf(record.source.durationMs / 1000.0)
     var paused by mutableStateOf(false)
@@ -60,6 +65,13 @@ class PlayerModel(private val context: Context, val record: DownloadRecord, val 
     var cues by mutableStateOf<List<String>>(emptyList())
     var cueBitmaps by mutableStateOf<List<Bitmap>>(emptyList())
     var inPip by mutableStateOf(false)
+    /** Subtitle timing offset; positive shows them later. */
+    var subtitleDelayMs by mutableStateOf(0)
+        private set
+    /** A sidecar subtitle file drawn by Siphon over ExoPlayer, so styling and timing work the same as in mpv. */
+    var overlayCues by mutableStateOf<List<SubtitleCue>?>(null)
+        private set
+    private var overlayStreamId: Int? = null
 
     var exo: ExoPlayer? = null
         private set
@@ -129,7 +141,43 @@ class PlayerModel(private val context: Context, val record: DownloadRecord, val 
     }
 
     fun selectSubtitle(id: String?) {
-        if (exo != null) selectExo(C.TRACK_TYPE_TEXT, id) else { mpv?.setPropertyString("sid", id ?: "no"); refreshMpvTracks() }
+        val p = exo
+        if (p == null) { mpv?.setPropertyString("sid", id ?: "no"); refreshMpvTracks(); return }
+        if (id != null && id.startsWith("f:")) {
+            selectExo(C.TRACK_TYPE_TEXT, null)
+            id.drop(2).toIntOrNull()?.let { loadOverlay(it) }
+        } else {
+            overlayCues = null
+            overlayStreamId = null
+            selectExo(C.TRACK_TYPE_TEXT, id)
+        }
+        refreshExoTracks(p.currentTracks)
+    }
+
+    /** Moves subtitles earlier (negative) or later (positive), on either player. */
+    fun setSubtitleDelay(ms: Int) {
+        subtitleDelayMs = ms.coerceIn(-60_000, 60_000)
+        mpv?.setPropertyString("sub-delay", "%.3f".format(java.util.Locale.US, subtitleDelayMs / 1000.0))
+    }
+
+    /** The overlay text at the playhead, or "". */
+    fun overlayText(): String {
+        val cues = overlayCues ?: return ""
+        val ms = exo?.currentPosition ?: (position * 1000).toLong()
+        return SubtitleCues.activeText(cues, ms, subtitleDelayMs.toLong())
+    }
+
+    private fun loadOverlay(streamId: Int) {
+        val (sub, file) = subtitles.firstOrNull { it.first.streamId == streamId } ?: return
+        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return
+        val text = try {
+            Charsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+        } catch (e: java.nio.charset.CharacterCodingException) {
+            String(bytes, Charsets.ISO_8859_1)
+        }
+        overlayCues = SubtitleCues.parse(text, sub.codec)
+        overlayStreamId = streamId
     }
 
     fun saveProgress(force: Boolean = false) {
@@ -156,14 +204,10 @@ class PlayerModel(private val context: Context, val record: DownloadRecord, val 
             .setHandleAudioBecomingNoisy(true)
             .build()
         exo = player
-        val subConfigs = subtitles.map { (s, f) ->
-            MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(f))
-                .setMimeType(when (s.codec) { "webvtt" -> MimeTypes.TEXT_VTT; "ass" -> MimeTypes.TEXT_SSA; else -> MimeTypes.APPLICATION_SUBRIP })
-                .setLanguage(s.language).setLabel(s.title)
-                .setSelectionFlags(if (s.forced) C.SELECTION_FLAG_FORCED else 0)
-                .build()
-        }
-        player.setMediaItem(MediaItem.Builder().setUri(Uri.fromFile(files[0])).setSubtitleConfigurations(subConfigs).build(), (startAt * 1000).toLong())
+        // Sidecar files are drawn by Siphon (styling and timing like mpv); ExoPlayer handles the tracks inside the file.
+        player.setMediaItem(MediaItem.Builder().setUri(Uri.fromFile(files[0])).build(), (startAt * 1000).toLong())
+        val defaultSub = record.source.subtitles.firstOrNull { it.isDefault }?.id
+        subtitles.firstOrNull { it.first.forced || it.first.streamId == defaultSub || preferSubtitles }?.let { loadOverlay(it.first.streamId) }
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) paused = false }
             override fun onPlaybackStateChanged(state: Int) {
@@ -192,7 +236,11 @@ class PlayerModel(private val context: Context, val record: DownloadRecord, val 
             }
         }
         audio = options(C.TRACK_TYPE_AUDIO)
-        subs = options(C.TRACK_TYPE_TEXT)
+        val inside = options(C.TRACK_TYPE_TEXT).map { if (overlayCues != null) it.copy(selected = false) else it }
+        subs = inside + subtitles.map { (s, _) ->
+            val name = listOfNotNull(s.title, s.language?.let { java.util.Locale(it).displayLanguage }).firstOrNull() ?: "Subtitles"
+            TrackOption("f:${s.streamId}", name + (if (s.forced) " (forced)" else "") + " (file)", overlayStreamId == s.streamId)
+        }
     }
 
     private fun selectExo(type: Int, id: String?) {
@@ -238,8 +286,9 @@ class PlayerModel(private val context: Context, val record: DownloadRecord, val 
             }
             if (eventId == MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED) main.post {
                 val default = record.source.subtitles.firstOrNull { it.isDefault }?.id
-                for ((s, f) in subtitles) {
-                    mpv?.command(arrayOf("sub-add", f.path, if (s.forced || s.streamId == default) "select" else "auto", s.title ?: "Subtitles", s.language ?: ""))
+                subtitles.forEachIndexed { i, (s, f) ->
+                    val select = s.forced || s.streamId == default || (preferSubtitles && i == 0)
+                    mpv?.command(arrayOf("sub-add", f.path, if (select) "select" else "auto", s.title ?: "Subtitles", s.language ?: ""))
                 }
                 refreshMpvTracks()
             }
@@ -249,13 +298,23 @@ class PlayerModel(private val context: Context, val record: DownloadRecord, val 
     private fun startMpv() {
         val m = runCatching { MPVLib.create(context) }.getOrNull() ?: run { error = "The player couldn't start."; return }
         mpv = m
+        // libass needs fonts: a config folder with a fonts.conf over the system fonts, and one font as the fallback.
+        val configDir = MpvFonts.configDir(context)
         val options = mutableListOf("vo" to "gpu", "gpu-context" to "android", "opengl-es" to "yes", "hwdec" to "mediacodec,mediacodec-copy",
             "hwdec-codecs" to "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1", "ao" to "audiotrack,opensles", "keep-open" to "yes", "idle" to "yes",
-            "config" to "no", "terminal" to "no", "input-default-bindings" to "no", "load-scripts" to "no", "sub-auto" to "no",
-            "subs-fallback" to "yes", "sub-scale" to "%.2f".format(java.util.Locale.US, subtitleScale), "force-window" to "no",
-            "demuxer-max-bytes" to "150MiB", "save-position-on-quit" to "no")
+            "config" to "yes", "config-dir" to configDir.path, "terminal" to "no", "input-default-bindings" to "no", "load-scripts" to "no",
+            "sub-auto" to "no", "subs-fallback" to "yes", "force-window" to "no", "demuxer-max-bytes" to "150MiB", "save-position-on-quit" to "no")
+        options += style.mpvOptions
+        when (style.font) {
+            "serif" -> options += "sub-font" to "serif"
+            "mono" -> options += "sub-font" to "monospace"
+            else -> options += "sub-font" to "sans-serif"
+        }
         if (startAt > 0) options += "start" to "%.1f".format(java.util.Locale.US, startAt)
-        for ((k, v) in options) m.setOptionString(k, v)
+        for ((k, v) in options) {
+            // mpv 0.39 renamed a few subtitle options; an older libmpv refuses the new name, so try the old one.
+            if (m.setOptionString(k, v) < 0) SubtitleStyle.legacyNames[k]?.let { m.setOptionString(it, v) }
+        }
         m.init()
         m.addObserver(mpvObserver)
         m.observeProperty("time-pos", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
@@ -340,7 +399,9 @@ class PlayerActivity : ComponentActivity() {
         val files = r.parts.indices.map { engine.file(r, it) }
         val subs = r.subtitles.map { it to File(engine.dir(r), it.fileName) }
         model?.release()
-        model = PlayerModel(this, r, choice, files, subs, prefs.subtitleScale.value).also { it.start() }
+        model = PlayerModel(this, r, choice, files, subs, prefs.subtitleStyle.value,
+            preferSubtitles = com.au12.siphon.Demo.server != null && com.au12.siphon.Demo.subs).also { it.start() }
+        SiphonApp.instance.rules.playingId = r.id
         AppLog.info("Playing ${r.displayTitle} in $choice")
         return true
     }
@@ -387,6 +448,44 @@ class PlayerActivity : ComponentActivity() {
     override fun onDestroy() {
         model?.release()
         model = null
+        val app = SiphonApp.instance
+        app.rules.playingId = null
+        app.scope.launch {
+            app.downloads.syncWatchState()
+            app.rules.refresh(force = true, reason = "player closed")
+        }
         super.onDestroy()
+    }
+}
+
+/** Fonts for mpv's subtitles on Android, where libass finds none by itself. */
+object MpvFonts {
+    fun configDir(context: Context): File {
+        val dir = File(context.filesDir, "mpv").apply { mkdirs() }
+        val conf = File(dir, "fonts.conf")
+        if (!conf.exists()) {
+            val cache = File(context.cacheDir, "fontconfig").apply { mkdirs() }
+            runCatching {
+                conf.writeText("""
+                    <?xml version="1.0"?>
+                    <fontconfig>
+                        <dir>/system/fonts</dir>
+                        <dir>/product/fonts</dir>
+                        <cachedir>${cache.path}</cachedir>
+                        <alias><family>sans-serif</family><prefer><family>Roboto</family><family>Noto Sans</family></prefer></alias>
+                        <alias><family>serif</family><prefer><family>Noto Serif</family></prefer></alias>
+                        <alias><family>monospace</family><prefer><family>Droid Sans Mono</family><family>Cutive Mono</family></prefer></alias>
+                    </fontconfig>
+                """.trimIndent())
+            }
+        }
+        // Without fontconfig, mpv uses subfont.ttf from its config folder as the font for everything.
+        val fallback = File(dir, "subfont.ttf")
+        if (!fallback.exists() || fallback.length() == 0L) {
+            listOf("Roboto-Regular.ttf", "RobotoStatic-Regular.ttf", "NotoSans-Regular.ttf", "DroidSans.ttf")
+                .map { File("/system/fonts", it) }.firstOrNull { it.exists() }
+                ?.let { runCatching { it.copyTo(fallback, overwrite = true) } }
+        }
+        return dir
     }
 }

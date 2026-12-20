@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -97,12 +98,23 @@ fun PlayerScreen(model: PlayerModel, next: DownloadRecord?, onClose: () -> Unit,
                         }
                     })
             })
-        if (model.cues.isNotEmpty() || model.cueBitmaps.isNotEmpty()) {
-            Column(Modifier.align(Alignment.BottomCenter).padding(bottom = if (controls) 110.dp else 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                model.cueBitmaps.forEach { Image(it.asImageBitmap(), null, Modifier.widthIn(max = 640.dp)) }
-                model.cues.forEach { line ->
-                    Text(line, color = Color.White, fontSize = (18 * prefs.subtitleScale.value).sp, textAlign = TextAlign.Center,
-                        modifier = Modifier.background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val pictureHeight = maxHeight
+            val lift = pictureHeight * (0.06f + model.style.clampedLift * 0.035f)
+            val overlay = model.overlayCues
+            if (overlay != null) {
+                // Siphon draws sidecar files itself, at the playhead plus the timing offset.
+                var text by remember { mutableStateOf("") }
+                LaunchedEffect(overlay, model.subtitleDelayMs) {
+                    while (true) { text = model.overlayText(); delay(100) }
+                }
+                if (text.isNotEmpty()) {
+                    SubtitleText(text, model.style, pictureHeight, Modifier.align(Alignment.BottomCenter).padding(horizontal = 32.dp).padding(bottom = lift))
+                }
+            } else if (model.cues.isNotEmpty() || model.cueBitmaps.isNotEmpty()) {
+                Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 32.dp).padding(bottom = lift), horizontalAlignment = Alignment.CenterHorizontally) {
+                    model.cueBitmaps.forEach { Image(it.asImageBitmap(), null, Modifier.widthIn(max = 640.dp)) }
+                    if (model.cues.isNotEmpty()) SubtitleText(model.cues.joinToString("\n"), model.style, pictureHeight)
                 }
             }
         }
@@ -143,7 +155,8 @@ fun PlayerScreen(model: PlayerModel, next: DownloadRecord?, onClose: () -> Unit,
                             Text("${formatSpeed(model.speed)}×", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.clickable { speedOpen = true }.padding(8.dp))
                             DropdownMenu(speedOpen, { speedOpen = false }) {
-                                listOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0).forEach { s ->
+                                (if (model.engine == "native") listOf(0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0)
+                                 else listOf(0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0)).forEach { s ->
                                     DropdownMenuItem(text = { Text((if (s == model.speed) "✓ " else "") + "${formatSpeed(s)}×") }, onClick = { speedOpen = false; model.changeSpeed(s) })
                                 }
                             }
@@ -206,6 +219,18 @@ private fun TrackMenu(model: PlayerModel) {
             Text("Subtitles", fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             DropdownMenuItem(text = { Text((if (model.subs.none { it.selected }) "✓ " else "") + "Off") }, onClick = { open = false; model.selectSubtitle(null) })
             model.subs.forEach { s -> DropdownMenuItem(text = { Text((if (s.selected) "✓ " else "") + s.title) }, onClick = { open = false; model.selectSubtitle(s.id) }) }
+            HorizontalDivider()
+            Text("Subtitle timing · %+.1f s".format(java.util.Locale.US, model.subtitleDelayMs / 1000.0), fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            DropdownMenuItem(text = { Text("Earlier by 0.5 s") }, onClick = { model.setSubtitleDelay(model.subtitleDelayMs - 500) })
+            DropdownMenuItem(text = { Text("Earlier by 0.1 s") }, onClick = { model.setSubtitleDelay(model.subtitleDelayMs - 100) })
+            DropdownMenuItem(text = { Text("Later by 0.1 s") }, onClick = { model.setSubtitleDelay(model.subtitleDelayMs + 100) })
+            DropdownMenuItem(text = { Text("Later by 0.5 s") }, onClick = { model.setSubtitleDelay(model.subtitleDelayMs + 500) })
+            if (model.subtitleDelayMs != 0) DropdownMenuItem(text = { Text("Reset timing") }, onClick = { model.setSubtitleDelay(0) })
+            if (model.engine == "native" && model.overlayCues == null && model.subtitleDelayMs != 0) {
+                Text("Timing applies to subtitle files; mpv also shifts subtitles inside the file.", fontSize = 11.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).widthIn(max = 260.dp))
+            }
         }
     }
 }
