@@ -9,6 +9,8 @@ struct StreamRequest: Identifiable, Hashable {
     var title: String
     /// Rating keys to play after this one (a playlist or collection); empty means "the next episode", when there is one.
     var queue: [String] = []
+    /// A quality to start with instead of the one Settings picks for this network.
+    var quality: String? = nil
 }
 
 /// Turns a stream request into something the player can open: the plan (the file itself, or the server's transcoder),

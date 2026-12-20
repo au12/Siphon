@@ -38,6 +38,17 @@ struct RootView: View {
             }
             app.playing = app.downloads.ready.first { which == "any" || $0.engine == which }
         }
+        .task {
+            // End-to-end runs: stream a mock movie, at a quality that makes the server convert it ("4m") or as it is.
+            guard Demo.server != nil, let title = UserDefaults.standard.string(forKey: "demoStream") else { return }
+            guard await app.waitForConnection(), let client = app.session.client, let server = app.session.server,
+                  let movie = try? await client.items(section: "1", start: 0, size: 20).items.first(where: { $0.title == title }) else {
+                Log.error("Demo: nothing to stream")
+                return
+            }
+            app.streaming = StreamRequest(serverId: server.id, ratingKey: movie.ratingKey, title: movie.title,
+                                          quality: UserDefaults.standard.string(forKey: "demoStreamQuality"))
+        }
         .overlay(alignment: .bottom) {
             if let toast = app.toast {
                 Text(toast).font(.subheadline.weight(.medium)).foregroundStyle(theme.text)
@@ -141,7 +152,7 @@ struct SplitNav: View {
     @Environment(DownloadManager.self) private var downloads
     @Environment(\.theme) private var theme
     @State private var selection: NavItem? = {
-        switch Demo.screen { case "downloads": return .downloads; case "settings": return .settings; default: return .home }
+        switch Demo.screen { case "downloads": return .downloads; case "settings": return .settings; case "search": return .search; default: return .home }
     }()
 
     var body: some View {

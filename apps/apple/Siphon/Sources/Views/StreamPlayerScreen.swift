@@ -50,7 +50,7 @@ struct StreamPlayerScreen: View {
                 .padding(30)
             }
         }
-        .task { start(active, quality: nil, offsetMs: nil) }
+        .task { start(active, quality: active.quality, offsetMs: nil) }
         .onDisappear { teardown() }
         .onChange(of: phase) { _, p in
             if p == .background { model?.appDidEnterBackground(); model?.saveProgress(force: true) }

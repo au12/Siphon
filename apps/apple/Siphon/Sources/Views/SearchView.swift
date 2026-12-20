@@ -5,7 +5,8 @@ import SiphonCore
 struct SearchView: View {
     @Environment(Session.self) private var session
     @Environment(\.theme) private var theme
-    @State private var query = ""
+    // End-to-end runs can start with a query (-demoSearch).
+    @State private var query = Demo.server != nil ? (UserDefaults.standard.string(forKey: "demoSearch") ?? "") : ""
     @State private var hubs: [PlexHub] = []
     @State private var searching = false
     @State private var error: String?
