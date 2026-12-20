@@ -49,15 +49,15 @@ struct SubtitleSearchView: View {
                                     Text(r.displayTitle ?? r.title ?? "Subtitles").foregroundStyle(theme.text)
                                     Text([r.providerTitle, r.codec?.uppercased(), r.hearingImpaired == true ? "For the hard of hearing" : nil]
                                         .compactMap { $0 }.joined(separator: " · "))
-                                        .font(.caption).foregroundStyle(theme.text3)
+                                        .font(.ui(.caption)).foregroundStyle(theme.text3)
                                 }
                                 Spacer()
-                                if adding == r.key { ProgressView() } else if let score = r.score { Text("\(Int(score))").font(.caption.monospacedDigit()).foregroundStyle(theme.text2) }
+                                if adding == r.key { ProgressView() } else if let score = r.score { Text("\(Int(score))").font(.ui(.caption).monospacedDigit()).foregroundStyle(theme.text2) }
                             }
                         }
                         .disabled(adding != nil)
                     }
-                    if let error { Text(error).foregroundStyle(theme.danger).font(.footnote) }
+                    if let error { Text(error).foregroundStyle(theme.danger).font(.ui(.footnote)) }
                 }
                 .listRowBackground(theme.surface)
             }

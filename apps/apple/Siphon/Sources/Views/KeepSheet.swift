@@ -34,7 +34,7 @@ struct KeepSheet: View {
                             Text(title).font(.display(20)).foregroundStyle(theme.text).lineLimit(2)
                             Text(existing == nil ? "Siphon keeps the next episodes downloaded and removes the ones you've watched."
                                                  : statusText(existing!))
-                                .font(.caption).foregroundStyle(theme.text2).fixedSize(horizontal: false, vertical: true)
+                                .font(.ui(.caption)).foregroundStyle(theme.text2).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     .padding(.vertical, 4)
@@ -61,7 +61,7 @@ struct KeepSheet: View {
                 .listRowBackground(theme.surface)
 
                 if let rule = existing, let note = rule.note {
-                    Section { Label(note, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(theme.danger) }
+                    Section { Label(note, systemImage: "exclamationmark.circle").font(.ui(.footnote)).foregroundStyle(theme.danger) }
                         .listRowBackground(theme.surface)
                 }
 

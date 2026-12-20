@@ -33,7 +33,7 @@ struct StreamPlayerScreen: View {
                     .id(model.item.id + (model.item.stream?.session ?? "") + (model.item.stream?.quality ?? ""))
             } else if let error {
                 VStack(spacing: 14) {
-                    Image(systemName: "exclamationmark.triangle").font(.largeTitle).foregroundStyle(theme.danger)
+                    Image(systemName: "exclamationmark.triangle").font(.ui(.largeTitle)).foregroundStyle(theme.danger)
                     Text(error).foregroundStyle(.white).multilineTextAlignment(.center)
                     Button("Close") { close() }.buttonStyle(PrimaryButtonStyle()).frame(width: 200)
                 }
@@ -41,10 +41,10 @@ struct StreamPlayerScreen: View {
             } else {
                 VStack(spacing: 16) {
                     BrandMark(size: 54)
-                    Text(active.title).font(.headline).foregroundStyle(.white).multilineTextAlignment(.center)
+                    Text(active.title).font(.ui(.headline)).foregroundStyle(.white).multilineTextAlignment(.center)
                     HStack(spacing: 8) {
                         ProgressView().tint(.white)
-                        Text(stage).font(.subheadline).foregroundStyle(.white.opacity(0.75))
+                        Text(stage).font(.ui(.subheadline)).foregroundStyle(.white.opacity(0.75))
                     }
                     Button("Cancel") { close() }.buttonStyle(SecondaryButtonStyle()).padding(.top, 8)
                 }

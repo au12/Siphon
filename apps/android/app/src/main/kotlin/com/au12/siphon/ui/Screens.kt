@@ -1025,7 +1025,7 @@ fun SettingsScreen(nav: Nav) {
             }
             section("About") {
                 row("Version", com.au12.siphon.BuildConfig.VERSION_NAME)
-                Text("Siphon is free and open source (MIT). It plays with mpv (libmpv, GPL-3.0) and Media3 ExoPlayer. Not affiliated with Plex, Inc.",
+                Text("Siphon is free and open source (MIT). It plays with mpv (libmpv, GPL-3.0) and Media3 ExoPlayer. Type: Fraunces and Radio Canada (SIL Open Font License). Not affiliated with Plex, Inc.",
                     color = t.text3, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
             }
         }

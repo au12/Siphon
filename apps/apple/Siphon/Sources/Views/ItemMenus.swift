@@ -123,13 +123,13 @@ struct ShowBreadcrumb: View {
                     Label(showTitle ?? "Show", systemImage: "tv").lineLimit(1)
                 }
                 if seasonKey != nil || seasonIndex != nil {
-                    Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(theme.text3)
+                    Image(systemName: "chevron.right").font(.ui(.caption2).weight(.bold)).foregroundStyle(theme.text3)
                     NavigationLink(value: ShowRoute(showKey: showKey, seasonKey: seasonKey, seasonIndex: seasonIndex)) {
                         Text(seasonTitle ?? seasonIndex.map { "Season \($0)" } ?? "Season").lineLimit(1)
                     }
                 }
             }
-            .font(.subheadline.weight(.semibold))
+            .font(.ui(.subheadline).weight(.semibold))
             .foregroundStyle(theme.accent)
             .buttonStyle(.plain)
             .accessibilityElement(children: .contain)

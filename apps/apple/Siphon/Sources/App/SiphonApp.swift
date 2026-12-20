@@ -205,6 +205,12 @@ struct SiphonApp: App {
     @State private var model = AppModel.shared
     @Environment(\.scenePhase) private var phase
 
+    init() {
+        #if os(iOS)
+        SiphonFont.styleNavigationBars()
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -214,6 +220,7 @@ struct SiphonApp: App {
                 .environment(model.prefs)
                 .environment(\.theme, model.prefs.theme)
                 .tint(model.prefs.theme.accent)
+                .font(.ui(.body))
                 .preferredColorScheme(model.prefs.theme.colorScheme)
                 .task { await model.start() }
                 .onChange(of: phase) { _, newPhase in

@@ -17,7 +17,7 @@ struct RatingRow: View {
                     let value = Double(star) * 2
                     Button { set(value == (mine ?? item.userRating) ? nil : value) } label: {
                         Image(systemName: (mine ?? item.userRating ?? 0) >= value ? "star.fill" : ((mine ?? item.userRating ?? 0) >= value - 1 ? "star.leadinghalf.filled" : "star"))
-                            .font(.subheadline).foregroundStyle(theme.accent)
+                            .font(.ui(.subheadline)).foregroundStyle(theme.accent)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(star) star\(star == 1 ? "" : "s")")
@@ -26,7 +26,7 @@ struct RatingRow: View {
             .disabled(!session.isOnline)
             if let r = item.rating { Pill(text: "Critics \(String(format: "%.1f", r))") }
             if let a = item.audienceRating { Pill(text: "Audience \(String(format: "%.1f", a))") }
-            if failed { Text("Couldn't save").font(.caption).foregroundStyle(theme.danger) }
+            if failed { Text("Couldn't save").font(.ui(.caption)).foregroundStyle(theme.danger) }
         }
         .onAppear { mine = item.userRating }
     }

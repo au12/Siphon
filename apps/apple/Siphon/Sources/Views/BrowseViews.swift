@@ -221,7 +221,7 @@ struct ShowView: View {
                             Button { queueShow(shuffle: true) } label: { Label("Shuffle show", systemImage: "shuffle") }
                             Button { queueShow(shuffle: false) } label: { Label("Add show to queue", systemImage: "text.badge.plus") }
                         } label: {
-                            Image(systemName: "shuffle").font(.headline).frame(width: 44, height: 44)
+                            Image(systemName: "shuffle").font(.ui(.headline)).frame(width: 44, height: 44)
                         }
                         .buttonStyle(SecondaryButtonStyle()).fixedSize()
                         .accessibilityLabel("Shuffle or queue the show")
@@ -233,7 +233,7 @@ struct ShowView: View {
                             ForEach(seasons) { s in
                                 Button(s.title) { season = s.ratingKey }
                                     .buttonStyle(.plain)
-                                    .font(.subheadline.weight(.semibold))
+                                    .font(.ui(.subheadline).weight(.semibold))
                                     .foregroundStyle(season == s.ratingKey ? theme.onAccent : theme.text)
                                     .padding(.horizontal, 14).padding(.vertical, 8)
                                     .background(season == s.ratingKey ? AnyShapeStyle(theme.brassGradient) : AnyShapeStyle(theme.surface3), in: Capsule())
@@ -365,11 +365,11 @@ struct EpisodeRow: View {
                     }
                 }
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(episode.index.map { "\($0). " } ?? "")\(episode.title)").font(.subheadline.weight(.semibold)).foregroundStyle(theme.text).lineLimit(2)
+                Text("\(episode.index.map { "\($0). " } ?? "")\(episode.title)").font(.ui(.subheadline).weight(.semibold)).foregroundStyle(theme.text).lineLimit(2)
                 Text([episode.duration.map { Format.duration(ms: $0) }, episode.isWatched ? "Watched" : nil].compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(theme.text3)
+                    .font(.ui(.caption)).foregroundStyle(theme.text3)
                 if let summary = episode.summary, !Device.isPhone {
-                    Text(summary).font(.caption).foregroundStyle(theme.text2).lineLimit(2)
+                    Text(summary).font(.ui(.caption)).foregroundStyle(theme.text2).lineLimit(2)
                 }
             }
             Spacer(minLength: 0)
@@ -379,7 +379,7 @@ struct EpisodeRow: View {
                     if let record, record.state == .ready { app.playing = record }
                     else if let server = session.server { app.streaming = StreamRequest(serverId: server.id, ratingKey: episode.ratingKey, title: ItemMenu.title(episode)) }
                 } label: {
-                    Image(systemName: "play.fill").font(.subheadline).foregroundStyle(theme.onAccent)
+                    Image(systemName: "play.fill").font(.ui(.subheadline)).foregroundStyle(theme.onAccent)
                         .frame(width: 36, height: 36).background(theme.brassGradient, in: Circle())
                 }
                 .buttonStyle(.plain)
@@ -415,13 +415,13 @@ struct Hero: View {
                         .shadow(color: .black.opacity(0.4), radius: 10, y: 4)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(title).font(.display(Device.isPhone ? 24 : 32)).foregroundStyle(theme.text).lineLimit(3)
-                        Text(meta.joined(separator: " · ")).font(.caption).foregroundStyle(theme.text2)
+                        Text(meta.joined(separator: " · ")).font(.ui(.caption)).foregroundStyle(theme.text2)
                     }
                 }
                 .padding(16)
             }
             if let summary, !summary.isEmpty {
-                Text(summary).font(.subheadline).foregroundStyle(theme.text2).lineSpacing(3)
+                Text(summary).font(.ui(.subheadline)).foregroundStyle(theme.text2).lineSpacing(3)
             }
         }
     }
@@ -479,7 +479,7 @@ struct DetailView: View {
                         .buttonStyle(SecondaryButtonStyle()).fixedSize()
                 }
                 if let full, full.media.count > 1 {
-                    Text("\(full.media.count) versions on the server; pick one when downloading.").font(.caption).foregroundStyle(theme.text3)
+                    Text("\(full.media.count) versions on the server; pick one when downloading.").font(.ui(.caption)).foregroundStyle(theme.text3)
                 }
                 if let full, let source = full.sourceMedia(mediaIndex: full.bestMediaIndex) {
                     TechCard(source: source)
@@ -518,7 +518,7 @@ struct TechCard: View {
     @Environment(\.theme) private var theme
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("On the server").font(.caption.weight(.semibold)).foregroundStyle(theme.text3)
+            Text("On the server").font(.ui(.caption).weight(.semibold)).foregroundStyle(theme.text3)
             HStack(spacing: 6) {
                 if let v = source.video {
                     Pill(text: v.resolutionLabel)
@@ -547,13 +547,13 @@ struct DownloadStatusCard: View {
         let fraction = downloads.fraction(record)
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(record.state == .ready ? "Downloaded" : "Download").font(.caption.weight(.semibold)).foregroundStyle(theme.text3)
+                Text(record.state == .ready ? "Downloaded" : "Download").font(.ui(.caption).weight(.semibold)).foregroundStyle(theme.text3)
                 Spacer()
-                Text(Spec.preset(record.presetId)?.name ?? record.presetId).font(.caption).foregroundStyle(theme.text3)
+                Text(Spec.preset(record.presetId)?.name ?? record.presetId).font(.ui(.caption)).foregroundStyle(theme.text3)
             }
             progress(fraction)
             Text(downloads.status(record))
-                .font(.footnote).foregroundStyle(record.state == .failed ? theme.danger : theme.text2)
+                .font(.ui(.footnote)).foregroundStyle(record.state == .failed ? theme.danger : theme.text2)
                 .fixedSize(horizontal: false, vertical: true)
             if let hold = downloads.holds[record.id], hold != .offline {
                 Button { downloads.downloadNow(record.id) } label: { Label("Download now", systemImage: "arrow.down.circle") }

@@ -33,7 +33,7 @@ struct SignInView: View {
                         .opacity(appear ? 1 : 0)
                     Text("Siphon").font(.display(42)).foregroundStyle(theme.text)
                     Text("Your Plex library, downloaded and checked to play anywhere.")
-                        .font(.body).foregroundStyle(theme.text2).multilineTextAlignment(.center)
+                        .font(.ui(.body)).foregroundStyle(theme.text2).multilineTextAlignment(.center)
                 }
                 .padding(.top, 36)
                 .opacity(appear ? 1 : 0)
@@ -41,7 +41,7 @@ struct SignInView: View {
                 if let linkCode { codePanel(linkCode) } else { form }
 
                 Text("Your password goes only to Plex. Siphon keeps just Plex's sign-in token, in the Keychain. Converting downloads to smaller sizes needs Plex Pass.")
-                    .font(.caption).foregroundStyle(theme.text3).multilineTextAlignment(.center)
+                    .font(.ui(.caption)).foregroundStyle(theme.text3).multilineTextAlignment(.center)
             }
             .frame(maxWidth: 420)
             .padding(24)
@@ -141,9 +141,9 @@ struct SignInView: View {
             .accessibilityIdentifier("signin-submit")
 
             VStack(spacing: 6) {
-                Text("Signed up with Google, Apple or Facebook?").font(.footnote).foregroundStyle(theme.text3)
+                Text("Signed up with Google, Apple or Facebook?").font(.ui(.footnote)).foregroundStyle(theme.text3)
                 Button("Sign in with a code instead") { startCode() }
-                    .font(.footnote.weight(.semibold)).foregroundStyle(theme.accent).buttonStyle(.plain)
+                    .font(.ui(.footnote).weight(.semibold)).foregroundStyle(theme.accent).buttonStyle(.plain)
             }
             .padding(.top, 4)
         }
@@ -154,7 +154,7 @@ struct SignInView: View {
             Image(systemName: icon).foregroundStyle(theme.text3).frame(width: 20)
             content()
         }
-        .font(.body)
+        .font(.ui(.body))
         .foregroundStyle(theme.text)
         .padding(.horizontal, 16)
         .frame(minHeight: 52)
@@ -188,7 +188,7 @@ struct SignInView: View {
     private func codePanel(_ code: String) -> some View {
         VStack(spacing: 16) {
             VStack(spacing: 6) {
-                Text("Go to plex.tv/link on any device and enter").font(.subheadline).foregroundStyle(theme.text2)
+                Text("Go to plex.tv/link on any device and enter").font(.ui(.subheadline)).foregroundStyle(theme.text2)
                     .multilineTextAlignment(.center)
                 Text(code)
                     .font(.system(size: 44, weight: .bold, design: .monospaced)).kerning(10)
@@ -214,16 +214,16 @@ struct SignInView: View {
                 VStack(spacing: 6) {
                     qr.interpolation(.none).resizable().frame(width: 132, height: 132)
                         .padding(10).background(.white, in: RoundedRectangle(cornerRadius: 12))
-                    Text("Or scan this with your phone").font(.caption).foregroundStyle(theme.text3)
+                    Text("Or scan this with your phone").font(.ui(.caption)).foregroundStyle(theme.text3)
                 }
             }
             HStack(spacing: 8) {
                 ProgressView()
-                Text("Siphon continues by itself once you approve.").font(.footnote).foregroundStyle(theme.text3)
+                Text("Siphon continues by itself once you approve.").font(.ui(.footnote)).foregroundStyle(theme.text3)
             }
             if let error { Banner(kind: .error, icon: "exclamationmark.triangle", text: error) }
             Button("Back to email and password") { cancelCode() }
-                .font(.footnote.weight(.semibold)).foregroundStyle(theme.accent).buttonStyle(.plain)
+                .font(.ui(.footnote).weight(.semibold)).foregroundStyle(theme.accent).buttonStyle(.plain)
         }
         .frame(maxWidth: .infinity)
         .padding(20)

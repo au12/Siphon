@@ -65,10 +65,10 @@ struct PlayQueueCard: View {
         if !queue.isEmpty {
             NavigationLink { PlayQueueView() } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: "list.bullet").font(.headline).foregroundStyle(theme.accent).frame(width: 28)
+                    Image(systemName: "list.bullet").font(.ui(.headline)).foregroundStyle(theme.accent).frame(width: 28)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Queue").font(.subheadline.weight(.semibold)).foregroundStyle(theme.text)
-                        Text("\(queue.items.count) waiting · next: \(queue.items[0].displayTitle)").font(.caption).foregroundStyle(theme.text2).lineLimit(1)
+                        Text("Queue").font(.ui(.subheadline).weight(.semibold)).foregroundStyle(theme.text)
+                        Text("\(queue.items.count) waiting · next: \(queue.items[0].displayTitle)").font(.ui(.caption)).foregroundStyle(theme.text2).lineLimit(1)
                     }
                     Spacer()
                     Button { app.playQueue() } label: { Image(systemName: "play.fill") }
@@ -138,12 +138,12 @@ struct PlayQueueView: View {
                 .frame(width: 84)
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.type == "episode" ? (item.showTitle ?? item.title) : item.title)
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(theme.text).lineLimit(1)
+                    .font(.ui(.subheadline).weight(.semibold)).foregroundStyle(theme.text).lineLimit(1)
                 Text([item.episodeLabel, item.type == "episode" ? item.title : nil, item.durationMs.map { Format.duration(ms: $0) }]
                     .compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(theme.text2).lineLimit(1)
+                    .font(.ui(.caption)).foregroundStyle(theme.text2).lineLimit(1)
                 Label(local ? "Downloaded" : "Streams from the server", systemImage: local ? "arrow.down.circle.fill" : "antenna.radiowaves.left.and.right")
-                    .font(.caption2).foregroundStyle(local ? theme.accent : theme.text3)
+                    .font(.ui(.caption2)).foregroundStyle(local ? theme.accent : theme.text3)
             }
         }
         .padding(.vertical, 2)

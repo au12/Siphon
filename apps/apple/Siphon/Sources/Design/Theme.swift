@@ -114,10 +114,84 @@ extension Color {
     }
 }
 
+/// Siphon's type: Fraunces (soft, a little wonky) for titles and Radio Canada for everything you read. Both are
+/// bundled static instances under the SIL Open Font License (see Resources/Fonts) and scale with Dynamic Type.
+enum SiphonFont {
+    static func display(_ weight: Font.Weight) -> String {
+        switch weight {
+        case .bold, .heavy, .black: return "SiphonFraunces-Bold"
+        case .semibold: return "SiphonFraunces-SemiBold"
+        default: return "SiphonFraunces-Medium"
+        }
+    }
+
+    static func text(_ weight: Font.Weight) -> String {
+        switch weight {
+        case .bold, .heavy, .black: return "SiphonRadioCanada-Bold"
+        case .semibold: return "SiphonRadioCanada-SemiBold"
+        case .medium: return "SiphonRadioCanada-Medium"
+        default: return "SiphonRadioCanada-Regular"
+        }
+    }
+
+    /// The platform's own size for each text style, so the app keeps the system's proportions.
+    static func size(_ style: Font.TextStyle) -> CGFloat {
+        #if os(macOS)
+        switch style {
+        case .largeTitle: return 26
+        case .title: return 22
+        case .title2: return 17
+        case .title3: return 15
+        case .callout: return 12
+        case .subheadline: return 11
+        case .footnote, .caption, .caption2: return 10
+        default: return 13
+        }
+        #else
+        switch style {
+        case .largeTitle: return 34
+        case .title: return 28
+        case .title2: return 22
+        case .title3: return 20
+        case .callout: return 16
+        case .subheadline: return 15
+        case .footnote: return 13
+        case .caption: return 12
+        case .caption2: return 11
+        default: return 17
+        }
+        #endif
+    }
+
+    #if os(iOS)
+    /// Large navigation titles in Fraunces, inline ones in Radio Canada.
+    static func styleNavigationBars() {
+        let metrics = UIFontMetrics(forTextStyle: .largeTitle)
+        if let large = UIFont(name: display(.semibold), size: 34) {
+            UINavigationBar.appearance().largeTitleTextAttributes = [.font: metrics.scaledFont(for: large)]
+        }
+        if let inline = UIFont(name: text(.semibold), size: 17) {
+            UINavigationBar.appearance().titleTextAttributes = [.font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: inline)]
+        }
+    }
+    #endif
+}
+
 extension Font {
-    /// Titles use the system serif (New York), matching the brand's bookish feel.
+    /// Titles: Fraunces, soft and slightly wonky, matching the brand's warm, bookish feel.
     static func display(_ size: CGFloat, weight: Font.Weight = .semibold) -> Font {
-        .system(size: size, weight: weight, design: .serif)
+        .custom(SiphonFont.display(weight), size: size, relativeTo: size >= 28 ? .largeTitle : size >= 20 ? .title2 : .headline)
+    }
+
+    /// Everything else: Radio Canada at the system size for the text style, scaling with Dynamic Type.
+    static func ui(_ style: Font.TextStyle, weight: Font.Weight? = nil) -> Font {
+        let w = weight ?? (style == .headline ? .semibold : .regular)
+        return .custom(SiphonFont.text(w), size: SiphonFont.size(style), relativeTo: style)
+    }
+
+    /// A fixed size in Radio Canada (for badges and big numbers that shouldn't follow Dynamic Type).
+    static func ui(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        .custom(SiphonFont.text(weight), fixedSize: size)
     }
 }
 

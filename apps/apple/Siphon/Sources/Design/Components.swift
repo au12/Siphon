@@ -44,7 +44,7 @@ struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.headline)
+            .font(.ui(.headline))
             .foregroundStyle(theme.onAccent)
             .padding(.horizontal, 22).padding(.vertical, 13)
             .frame(maxWidth: .infinity)
@@ -59,7 +59,7 @@ struct SecondaryButtonStyle: ButtonStyle {
     @Environment(\.theme) private var theme
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.subheadline.weight(.semibold))
+            .font(.ui(.subheadline).weight(.semibold))
             .foregroundStyle(theme.text)
             .padding(.horizontal, 16).padding(.vertical, 11)
             .background(theme.surface3, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -85,7 +85,7 @@ struct Banner: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: icon).foregroundStyle(color)
-            Text(text).font(.footnote).foregroundStyle(theme.text2).fixedSize(horizontal: false, vertical: true)
+            Text(text).font(.ui(.footnote)).foregroundStyle(theme.text2).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .padding(12)
@@ -105,7 +105,7 @@ struct SectionTitle: View {
         HStack(alignment: .firstTextBaseline) {
             Text(text).font(.display(20)).foregroundStyle(theme.text)
             Spacer()
-            if let trailing { Text(trailing).font(.footnote).foregroundStyle(theme.text3) }
+            if let trailing { Text(trailing).font(.ui(.footnote)).foregroundStyle(theme.text3) }
         }
     }
 }
@@ -119,7 +119,7 @@ struct EmptyState: View {
         VStack(spacing: 12) {
             Image(systemName: icon).font(.system(size: 38, weight: .light)).foregroundStyle(theme.accent)
             Text(title).font(.display(20)).foregroundStyle(theme.text)
-            Text(message).font(.subheadline).foregroundStyle(theme.text2).multilineTextAlignment(.center).frame(maxWidth: 340)
+            Text(message).font(.ui(.subheadline)).foregroundStyle(theme.text2).multilineTextAlignment(.center).frame(maxWidth: 340)
         }
         .padding(40)
         .frame(maxWidth: .infinity)
@@ -278,7 +278,7 @@ struct Pill: View {
     var tint: Color? = nil
     @Environment(\.theme) private var theme
     var body: some View {
-        Text(text).font(.caption2.weight(.semibold)).foregroundStyle(tint ?? theme.text2)
+        Text(text).font(.ui(.caption2).weight(.semibold)).foregroundStyle(tint ?? theme.text2)
             .padding(.horizontal, 7).padding(.vertical, 3)
             .background((tint ?? theme.text3).opacity(0.14), in: Capsule())
     }

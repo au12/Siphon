@@ -50,7 +50,10 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import com.au12.siphon.R
+import androidx.compose.material3.Typography
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -135,11 +138,36 @@ fun SiphonTheme(content: @Composable () -> Unit) {
         onSurface = colors.text, onBackground = colors.text, surfaceVariant = colors.surface2, onSurfaceVariant = colors.text2, outline = colors.line,
         error = colors.danger, secondaryContainer = colors.surface3, onSecondaryContainer = colors.text, surfaceContainer = colors.surface)
     CompositionLocalProvider(LocalSiphon provides colors) {
-        MaterialTheme(colorScheme = scheme, content = content)
+        MaterialTheme(colorScheme = scheme, typography = SiphonTypography, content = content)
     }
 }
 
-val Display = FontFamily.Serif
+/** Titles: Fraunces (soft, a little wonky). Bundled static instances, SIL Open Font License. */
+val Display = FontFamily(
+    Font(R.font.siphon_fraunces_medium, FontWeight.Medium),
+    Font(R.font.siphon_fraunces_semi_bold, FontWeight.SemiBold),
+    Font(R.font.siphon_fraunces_bold, FontWeight.Bold),
+)
+
+/** Everything you read: Radio Canada. */
+val Body = FontFamily(
+    Font(R.font.siphon_radio_canada_regular, FontWeight.Normal),
+    Font(R.font.siphon_radio_canada_medium, FontWeight.Medium),
+    Font(R.font.siphon_radio_canada_semi_bold, FontWeight.SemiBold),
+    Font(R.font.siphon_radio_canada_bold, FontWeight.Bold),
+)
+
+private val SiphonTypography = Typography().let { d ->
+    fun TextStyle.body() = copy(fontFamily = Body)
+    fun TextStyle.title() = copy(fontFamily = Display, fontWeight = FontWeight.SemiBold)
+    d.copy(
+        displayLarge = d.displayLarge.title(), displayMedium = d.displayMedium.title(), displaySmall = d.displaySmall.title(),
+        headlineLarge = d.headlineLarge.title(), headlineMedium = d.headlineMedium.title(), headlineSmall = d.headlineSmall.title(),
+        titleLarge = d.titleLarge.title(), titleMedium = d.titleMedium.body(), titleSmall = d.titleSmall.body(),
+        bodyLarge = d.bodyLarge.body(), bodyMedium = d.bodyMedium.body(), bodySmall = d.bodySmall.body(),
+        labelLarge = d.labelLarge.body(), labelMedium = d.labelMedium.body(), labelSmall = d.labelSmall.body(),
+    )
+}
 fun displayStyle(size: Int, weight: FontWeight = FontWeight.SemiBold) = TextStyle(fontFamily = Display, fontWeight = weight, fontSize = size.sp)
 
 // MARK: - Brand

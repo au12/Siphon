@@ -40,14 +40,14 @@ struct TrackersView: View {
                 Text(kind.name).foregroundStyle(theme.text)
                 Spacer()
                 if !sync.available(kind) {
-                    Text("Not set up in this build").font(.caption).foregroundStyle(theme.text3)
+                    Text("Not set up in this build").font(.ui(.caption)).foregroundStyle(theme.text3)
                 } else if sync.connected(kind) {
                     Button("Disconnect", role: .destructive) { sync.disconnect(kind) }
                 } else {
                     Button("Connect") { connect(kind) }
                 }
             }
-            if let s = sync.status[kind] { Text(s).font(.caption).foregroundStyle(theme.text3) }
+            if let s = sync.status[kind] { Text(s).font(.ui(.caption)).foregroundStyle(theme.text3) }
         }
     }
 
@@ -85,9 +85,9 @@ struct TrackersView: View {
                 Text("Connect \(kind.name)").font(.display(24)).foregroundStyle(theme.text)
                 Text("On any device, go to").foregroundStyle(theme.text2)
                 Link(code.verificationURL.absoluteString.replacingOccurrences(of: "https://", with: ""), destination: code.verificationURL)
-                    .font(.title3.weight(.semibold)).foregroundStyle(theme.accent)
+                    .font(.ui(.title3).weight(.semibold)).foregroundStyle(theme.accent)
                 Text(code.userCode).font(.system(size: 40, weight: .bold, design: .monospaced)).kerning(6).foregroundStyle(theme.text).textSelection(.enabled)
-                HStack(spacing: 8) { ProgressView(); Text("Waiting for \(kind.name)…").font(.footnote).foregroundStyle(theme.text3) }
+                HStack(spacing: 8) { ProgressView(); Text("Waiting for \(kind.name)…").font(.ui(.footnote)).foregroundStyle(theme.text3) }
                 Button("Cancel") { cancel() }.buttonStyle(SecondaryButtonStyle())
             }
             .padding(30)

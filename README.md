@@ -74,7 +74,7 @@ More, including what each platform does in the background: [docs/install.md](doc
 
 ## Credits
 
-Plays with [mpv](https://mpv.io) through [MPVKit](https://github.com/mpvkit/MPVKit) (LGPL) on Apple platforms and [libmpv for Android](https://github.com/jarnedemeulemeester/libmpv-android) (GPL-3.0), plus AVFoundation and [Media3 ExoPlayer](https://developer.android.com/media/media3). Not affiliated with Plex, Inc.
+Plays with [mpv](https://mpv.io) through [MPVKit](https://github.com/mpvkit/MPVKit) (LGPL) on Apple platforms and [libmpv for Android](https://github.com/jarnedemeulemeester/libmpv-android) (GPL-3.0), plus AVFoundation and [Media3 ExoPlayer](https://developer.android.com/media/media3). Type is [Fraunces](https://github.com/undercasetype/Fraunces) and [Radio Canada](https://github.com/cbcrc/radiocanadafonts), bundled as static instances under the [SIL Open Font License](apps/apple/Siphon/Resources/Fonts/Fraunces-OFL.txt). Not affiliated with Plex, Inc.
 
 ## Licence
 

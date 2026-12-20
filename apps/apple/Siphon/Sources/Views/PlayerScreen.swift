@@ -137,7 +137,7 @@ struct PlayerSurface: View {
             skipAndNext
             if let error = model.error {
                 VStack(spacing: 14) {
-                    Image(systemName: "exclamationmark.triangle").font(.largeTitle).foregroundStyle(theme.danger)
+                    Image(systemName: "exclamationmark.triangle").font(.ui(.largeTitle)).foregroundStyle(theme.danger)
                     Text(error).foregroundStyle(.white).multilineTextAlignment(.center)
                     Button("Close", action: onClose).buttonStyle(PrimaryButtonStyle()).frame(width: 200)
                 }
@@ -173,20 +173,20 @@ struct PlayerSurface: View {
     private var overlay: some View {
         VStack(spacing: 0) {
             HStack(spacing: 14) {
-                Button(action: onClose) { Image(systemName: "xmark").font(.headline) }
+                Button(action: onClose) { Image(systemName: "xmark").font(.ui(.headline)) }
                     .buttonStyle(PlayerButtonStyle()).accessibilityLabel("Close")
                 VStack(alignment: .leading, spacing: 2) {
                     Text(model.item.isEpisode ? (model.item.showTitle ?? model.item.title) : model.item.title)
-                        .font(.headline).foregroundStyle(.white).lineLimit(1)
+                        .font(.ui(.headline)).foregroundStyle(.white).lineLimit(1)
                     if model.item.isEpisode {
                         Text([model.item.episodeLabel, model.item.title].compactMap { $0 }.joined(separator: " · "))
-                            .font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                            .font(.ui(.caption)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
                     } else if let stream {
-                        Text(stream.detail).font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                        Text(stream.detail).font(.ui(.caption)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
                     }
                     if together.isActive {
                         Label(togetherSummary, systemImage: "person.2.fill")
-                            .font(.caption.weight(.semibold)).foregroundStyle(theme.accent).lineLimit(1)
+                            .font(.ui(.caption).weight(.semibold)).foregroundStyle(theme.accent).lineLimit(1)
                     }
                 }
                 Spacer()
@@ -236,7 +236,7 @@ struct PlayerSurface: View {
                         ForEach(model.engine == "native" ? [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] : [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4], id: \.self) { s in
                             Button { model.setSpeed(s) } label: { if model.speed == s { Label("\(s.formatted())×", systemImage: "checkmark") } else { Text("\(s.formatted())×") } }
                         }
-                    } label: { Text("\(model.speed.formatted())×").font(.caption.weight(.semibold)) }
+                    } label: { Text("\(model.speed.formatted())×").font(.ui(.caption).weight(.semibold)) }
                     if model.engine == "native" {
                         Button { model.fill.toggle() } label: { Image(systemName: model.fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") }
                             .accessibilityLabel(model.fill ? "Fit" : "Fill")
@@ -244,7 +244,7 @@ struct PlayerSurface: View {
                     Spacer()
                     Text("-" + Format.clock(seconds: max(0, model.duration - (scrubbing ?? model.position))))
                 }
-                .font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.85))
+                .font(.ui(.caption).monospacedDigit()).foregroundStyle(.white.opacity(0.85))
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 22).padding(.bottom, 18).padding(.top, 30)
@@ -276,7 +276,7 @@ struct PlayerSurface: View {
                 Button(role: .destructive) { together.stop() } label: { Label("Leave", systemImage: "xmark") }
             }
         } label: {
-            Image(systemName: together.isActive ? "person.2.fill" : "person.2").font(.headline)
+            Image(systemName: together.isActive ? "person.2.fill" : "person.2").font(.ui(.headline))
                 .foregroundStyle(together.isActive ? theme.accent : .white)
                 .frame(width: 40, height: 40).background(.white.opacity(0.14), in: Circle())
         }
@@ -320,7 +320,7 @@ struct PlayerSurface: View {
                 if model.subtitleDelayMs != 0 { Button("Reset timing") { model.setSubtitleDelay(0) } }
             }
         } label: {
-            Image(systemName: "captions.bubble").font(.headline).foregroundStyle(.white)
+            Image(systemName: "captions.bubble").font(.ui(.headline)).foregroundStyle(.white)
                 .frame(width: 40, height: 40).background(.white.opacity(0.14), in: Circle())
         }
         .accessibilityLabel("Audio and subtitles")
@@ -333,8 +333,8 @@ struct PlayerSurface: View {
                 Spacer()
                 if let countdown, let next {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Up next · \(countdown)").font(.caption.weight(.semibold)).foregroundStyle(theme.accentLight)
-                        Text([next.label, next.title].compactMap { $0 }.joined(separator: " · ")).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                        Text("Up next · \(countdown)").font(.ui(.caption).weight(.semibold)).foregroundStyle(theme.accentLight)
+                        Text([next.label, next.title].compactMap { $0 }.joined(separator: " · ")).font(.ui(.subheadline).weight(.semibold)).foregroundStyle(.white)
                         HStack {
                             Button("Play now", action: onNext).buttonStyle(PrimaryButtonStyle())
                             Button("Cancel") { self.countdown = nil }.buttonStyle(SecondaryButtonStyle())
@@ -346,7 +346,7 @@ struct PlayerSurface: View {
                         if marker.type == "credits", next != nil, autoNext { onNext() } else { model.seek(to: Double(marker.endMs) / 1000) }
                     } label: {
                         Text(marker.type == "intro" ? "Skip intro" : (next != nil && autoNext ? "Next episode" : "Skip credits"))
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(theme.onAccent)
+                            .font(.ui(.subheadline).weight(.semibold)).foregroundStyle(theme.onAccent)
                             .padding(.horizontal, 18).padding(.vertical, 11).background(theme.brassGradient, in: Capsule())
                     }
                     .buttonStyle(.plain)

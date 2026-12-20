@@ -84,8 +84,8 @@ struct SquareCell: View {
         VStack(alignment: round ? .center : .leading, spacing: 6) {
             PosterView(request: session.imageRequest(item.composite ?? item.thumb, width: 400, height: 400), title: item.title, ratio: 1,
                        corner: round ? 200 : 10)
-            Text(item.title).font(.footnote.weight(.medium)).foregroundStyle(theme.text).lineLimit(1)
-            Text(subtitle).font(.caption2).foregroundStyle(theme.text3).lineLimit(1)
+            Text(item.title).font(.ui(.footnote).weight(.medium)).foregroundStyle(theme.text).lineLimit(1)
+            Text(subtitle).font(.ui(.caption2)).foregroundStyle(theme.text3).lineLimit(1)
         }
         .contentShape(Rectangle())
     }
@@ -117,10 +117,10 @@ struct ArtistView: View {
                         .frame(width: Device.isPhone ? 110 : 150)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(artist.title).font(.display(Device.isPhone ? 26 : 34)).foregroundStyle(theme.text)
-                        if !albums.isEmpty { Text("\(albums.count) albums").font(.caption).foregroundStyle(theme.text2) }
+                        if !albums.isEmpty { Text("\(albums.count) albums").font(.ui(.caption)).foregroundStyle(theme.text2) }
                     }
                 }
-                if let summary = artist.summary, !summary.isEmpty { Text(summary).font(.subheadline).foregroundStyle(theme.text2).lineLimit(5) }
+                if let summary = artist.summary, !summary.isEmpty { Text(summary).font(.ui(.subheadline)).foregroundStyle(theme.text2).lineLimit(5) }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: prefs.posterWidth + 16), spacing: 16)], alignment: .leading, spacing: 20) {
                     ForEach(albums) { album in
                         NavigationLink(value: album) { SquareCell(item: album) }.buttonStyle(.plain)
@@ -161,7 +161,7 @@ struct AlbumView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(album.title).font(.display(Device.isPhone ? 24 : 32)).foregroundStyle(theme.text).lineLimit(3)
                         Text([album.parentTitle, album.year.map(String.init), tracks.isEmpty ? nil : "\(tracks.count) tracks"].compactMap { $0 }.joined(separator: " · "))
-                            .font(.caption).foregroundStyle(theme.text2)
+                            .font(.ui(.caption)).foregroundStyle(theme.text2)
                     }
                 }
                 HStack(spacing: 10) {
@@ -231,17 +231,17 @@ struct TrackRow: View {
                     if playing { Image(systemName: "speaker.wave.2.fill").foregroundStyle(theme.accent) }
                     else { Text("\(number)").foregroundStyle(theme.text3) }
                 }
-                .font(.subheadline.monospacedDigit()).frame(width: 28)
+                .font(.ui(.subheadline).monospacedDigit()).frame(width: 28)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(track.title).font(.subheadline.weight(.medium)).foregroundStyle(playing ? theme.accent : theme.text).lineLimit(1)
+                    Text(track.title).font(.ui(.subheadline).weight(.medium)).foregroundStyle(playing ? theme.accent : theme.text).lineLimit(1)
                     if let artist = track.grandparentTitle, artist != track.parentTitle {
-                        Text(artist).font(.caption).foregroundStyle(theme.text3).lineLimit(1)
+                        Text(artist).font(.ui(.caption)).foregroundStyle(theme.text3).lineLimit(1)
                     }
                 }
                 Spacer()
-                if track.lyricsKey != nil { Image(systemName: "quote.bubble").font(.caption).foregroundStyle(theme.text3) }
+                if track.lyricsKey != nil { Image(systemName: "quote.bubble").font(.ui(.caption)).foregroundStyle(theme.text3) }
                 DownloadBadge(record: record, fraction: record.map { downloads.fraction($0) } ?? 0)
-                Text(Format.clock(seconds: Double(track.duration ?? 0) / 1000)).font(.caption.monospacedDigit()).foregroundStyle(theme.text3)
+                Text(Format.clock(seconds: Double(track.duration ?? 0) / 1000)).font(.ui(.caption).monospacedDigit()).foregroundStyle(theme.text3)
             }
             .padding(.vertical, 10)
             .contentShape(Rectangle())
@@ -320,7 +320,7 @@ struct PlaylistView: View {
                         .frame(width: Device.isPhone ? 130 : 180)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(playlist.title).font(.display(Device.isPhone ? 24 : 32)).foregroundStyle(theme.text)
-                        Text("\(items.count) \(isAudio ? "tracks" : "videos")").font(.caption).foregroundStyle(theme.text2)
+                        Text("\(items.count) \(isAudio ? "tracks" : "videos")").font(.ui(.caption)).foregroundStyle(theme.text2)
                     }
                 }
                 if !items.isEmpty {
@@ -387,9 +387,9 @@ struct PlaylistRow: View {
                        title: item.title, ratio: 16 / 9, corner: 8)
                 .frame(width: Device.isPhone ? 112 : 150)
             VStack(alignment: .leading, spacing: 3) {
-                Text(item.type == "episode" ? (item.grandparentTitle ?? item.title) : item.title).font(.subheadline.weight(.semibold)).foregroundStyle(theme.text).lineLimit(1)
+                Text(item.type == "episode" ? (item.grandparentTitle ?? item.title) : item.title).font(.ui(.subheadline).weight(.semibold)).foregroundStyle(theme.text).lineLimit(1)
                 Text([item.episodeLabel, item.type == "episode" ? item.title : item.year.map(String.init), item.duration.map { Format.duration(ms: $0) }]
-                    .compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(theme.text3).lineLimit(1)
+                    .compactMap { $0 }.joined(separator: " · ")).font(.ui(.caption)).foregroundStyle(theme.text3).lineLimit(1)
             }
             Spacer(minLength: 0)
         }
@@ -413,13 +413,13 @@ struct NowPlayingBar: View {
                            ratio: 1, corner: 6)
                     .frame(width: 42)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(track.title).font(.subheadline.weight(.semibold)).foregroundStyle(theme.text).lineLimit(1)
-                    Text(track.artist ?? "").font(.caption).foregroundStyle(theme.text3).lineLimit(1)
+                    Text(track.title).font(.ui(.subheadline).weight(.semibold)).foregroundStyle(theme.text).lineLimit(1)
+                    Text(track.artist ?? "").font(.ui(.caption)).foregroundStyle(theme.text3).lineLimit(1)
                 }
                 Spacer()
-                Button { player.togglePause() } label: { Image(systemName: player.paused ? "play.fill" : "pause.fill").font(.title3) }
+                Button { player.togglePause() } label: { Image(systemName: player.paused ? "play.fill" : "pause.fill").font(.ui(.title3)) }
                     .buttonStyle(.plain).foregroundStyle(theme.text).accessibilityLabel(player.paused ? "Play" : "Pause")
-                Button { player.next() } label: { Image(systemName: "forward.fill").font(.title3) }
+                Button { player.next() } label: { Image(systemName: "forward.fill").font(.ui(.title3)) }
                     .buttonStyle(.plain).foregroundStyle(theme.text2).disabled(player.index + 1 >= player.queue.count).accessibilityLabel("Next track")
             }
             .padding(.horizontal, 14).padding(.vertical, 8)
@@ -458,8 +458,8 @@ struct NowPlayingView: View {
                             .frame(width: Device.isPhone ? 96 : 140)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(track.title).font(.display(22)).foregroundStyle(theme.text).lineLimit(2)
-                            Text([track.artist, track.album].compactMap { $0 }.joined(separator: " · ")).font(.subheadline).foregroundStyle(theme.text2).lineLimit(2)
-                            if track.offline { Label("Downloaded", systemImage: "checkmark.circle").font(.caption).foregroundStyle(theme.accent) }
+                            Text([track.artist, track.album].compactMap { $0 }.joined(separator: " · ")).font(.ui(.subheadline)).foregroundStyle(theme.text2).lineLimit(2)
+                            if track.offline { Label("Downloaded", systemImage: "checkmark.circle").font(.ui(.caption)).foregroundStyle(theme.accent) }
                         }
                         Spacer(minLength: 0)
                     }
@@ -473,15 +473,15 @@ struct NowPlayingView: View {
                             Spacer()
                             Text("-" + Format.clock(seconds: max(0, player.duration - (scrubbing ?? player.position))))
                         }
-                        .font(.caption.monospacedDigit()).foregroundStyle(theme.text3)
+                        .font(.ui(.caption).monospacedDigit()).foregroundStyle(theme.text3)
                     }
                     HStack(spacing: 46) {
-                        Button { player.previous() } label: { Image(systemName: "backward.fill").font(.title) }
+                        Button { player.previous() } label: { Image(systemName: "backward.fill").font(.ui(.title)) }
                         Button { player.togglePause() } label: { Image(systemName: player.paused ? "play.circle.fill" : "pause.circle.fill").font(.system(size: 56)) }
-                        Button { player.next() } label: { Image(systemName: "forward.fill").font(.title) }.disabled(player.index + 1 >= player.queue.count)
+                        Button { player.next() } label: { Image(systemName: "forward.fill").font(.ui(.title)) }.disabled(player.index + 1 >= player.queue.count)
                     }
                     .buttonStyle(.plain).foregroundStyle(theme.text)
-                    if let error = player.error { Text(error).font(.footnote).foregroundStyle(theme.danger) }
+                    if let error = player.error { Text(error).font(.ui(.footnote)).foregroundStyle(theme.danger) }
                     Picker("Show", selection: $tab) {
                         Text("Lyrics").tag("lyrics")
                         Text("Up next").tag("queue")
@@ -514,7 +514,7 @@ struct LyricsView: View {
                         LazyVStack(alignment: .leading, spacing: 14) {
                             ForEach(Array(lyrics.synced.enumerated()), id: \.offset) { i, line in
                                 Text(line.text.isEmpty ? "♪" : line.text)
-                                    .font(.title3.weight(i == current ? .bold : .medium))
+                                    .font(.ui(.title3).weight(i == current ? .bold : .medium))
                                     .foregroundStyle(i == current ? theme.text : theme.text3)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .contentShape(Rectangle())
@@ -527,11 +527,11 @@ struct LyricsView: View {
                     .onChange(of: current) { _, i in withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(max(0, i), anchor: .center) } }
                 }
             } else if let lyrics = player.lyrics, !lyrics.plain.isEmpty {
-                ScrollView { Text(lyrics.plain.joined(separator: "\n")).font(.body).foregroundStyle(theme.text2).frame(maxWidth: .infinity, alignment: .leading) }
+                ScrollView { Text(lyrics.plain.joined(separator: "\n")).font(.ui(.body)).foregroundStyle(theme.text2).frame(maxWidth: .infinity, alignment: .leading) }
             } else if player.lyricsLoading {
                 ProgressView().padding(30)
             } else {
-                Text("No lyrics for this track.").font(.subheadline).foregroundStyle(theme.text3).padding(30)
+                Text("No lyrics for this track.").font(.ui(.subheadline)).foregroundStyle(theme.text3).padding(30)
             }
         }
         .frame(maxHeight: .infinity)
@@ -543,7 +543,7 @@ struct QueueView: View {
     var body: some View {
         let player = MusicPlayer.shared
         List {
-            Text("Drag to reorder").font(.caption).foregroundStyle(theme.text3).listRowBackground(Color.clear)
+            Text("Drag to reorder").font(.ui(.caption)).foregroundStyle(theme.text3).listRowBackground(Color.clear)
                 .moveDisabled(true)
             ForEach(Array(player.queue.enumerated()), id: \.offset) { i, t in
                     Button { player.jump(to: i) } label: {
@@ -551,11 +551,11 @@ struct QueueView: View {
                             Image(systemName: i == player.index ? "speaker.wave.2.fill" : "music.note").frame(width: 24)
                                 .foregroundStyle(i == player.index ? theme.accent : theme.text3)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(t.title).font(.subheadline).foregroundStyle(i == player.index ? theme.accent : theme.text).lineLimit(1)
-                                Text(t.artist ?? "").font(.caption).foregroundStyle(theme.text3).lineLimit(1)
+                                Text(t.title).font(.ui(.subheadline)).foregroundStyle(i == player.index ? theme.accent : theme.text).lineLimit(1)
+                                Text(t.artist ?? "").font(.ui(.caption)).foregroundStyle(theme.text3).lineLimit(1)
                             }
                             Spacer()
-                            if t.offline { Image(systemName: "checkmark.circle").font(.caption).foregroundStyle(theme.accent) }
+                            if t.offline { Image(systemName: "checkmark.circle").font(.ui(.caption)).foregroundStyle(theme.accent) }
                         }
                         .padding(.vertical, 4)
                         .contentShape(Rectangle())

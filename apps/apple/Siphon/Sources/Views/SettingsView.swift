@@ -132,7 +132,7 @@ struct SettingsView: View {
                                     }
                                     .frame(width: 64, height: 64)
                                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(prefs.themeId == t.id ? theme.accent : theme.line, lineWidth: prefs.themeId == t.id ? 2 : 1))
-                                    Text(t.name).font(.caption).foregroundStyle(theme.text2)
+                                    Text(t.name).font(.ui(.caption)).foregroundStyle(theme.text2)
                                 }
                             }
                             .buttonStyle(.plain)
@@ -171,8 +171,8 @@ struct SettingsView: View {
             Section("About") {
                 LabeledContent("Version", value: Device.appVersion)
                 Link("Siphon on GitHub", destination: URL(string: "https://github.com/au12/Siphon")!)
-                Text("Siphon is free and open source (MIT). It plays with mpv (LGPL) through MPVKit. Not affiliated with Plex, Inc.")
-                    .font(.caption).foregroundStyle(theme.text3)
+                Text("Siphon is free and open source (MIT). It plays with mpv (LGPL) through MPVKit. Type: Fraunces and Radio Canada (SIL Open Font License). Not affiliated with Plex, Inc.")
+                    .font(.ui(.caption)).foregroundStyle(theme.text3)
             }
 
             .listRowBackground(theme.surface)

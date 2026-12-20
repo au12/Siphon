@@ -51,7 +51,7 @@ struct ThemeEditor: View {
             if !warnings.isEmpty {
                 Section {
                     ForEach(warnings, id: \.self) { w in
-                        Label(Self.warning(w), systemImage: "eye.trianglebadge.exclamationmark").font(.footnote).foregroundStyle(theme.danger)
+                        Label(Self.warning(w), systemImage: "eye.trianglebadge.exclamationmark").font(.ui(.footnote)).foregroundStyle(theme.danger)
                     }
                 }
                 .listRowBackground(theme.surface)
@@ -121,18 +121,18 @@ struct ThemePreview: View {
                 DropShape().fill(theme.brassGradient).frame(width: 22, height: 28)
                 Text("Siphon").font(.display(20)).foregroundStyle(theme.text)
                 Spacer()
-                Text("Ready").font(.caption.weight(.semibold)).foregroundStyle(theme.onAccent)
+                Text("Ready").font(.ui(.caption).weight(.semibold)).foregroundStyle(theme.onAccent)
                     .padding(.horizontal, 10).padding(.vertical, 5).background(theme.brassGradient, in: Capsule())
             }
             HStack(spacing: 12) {
                 RoundedRectangle(cornerRadius: 8).fill(theme.surface3).frame(width: 46, height: 66)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("The Long Exposure").font(.subheadline.weight(.semibold)).foregroundStyle(theme.text)
-                    Text("1080p · HEVC · 2.1 GB").font(.caption).foregroundStyle(theme.text2)
+                    Text("The Long Exposure").font(.ui(.subheadline).weight(.semibold)).foregroundStyle(theme.text)
+                    Text("1080p · HEVC · 2.1 GB").font(.ui(.caption)).foregroundStyle(theme.text2)
                     Capsule().fill(theme.surface3).frame(height: 5).overlay(alignment: .leading) {
                         Capsule().fill(theme.accent).frame(width: 120, height: 5)
                     }
-                    Text("Checked to play").font(.caption2).foregroundStyle(theme.text3)
+                    Text("Checked to play").font(.ui(.caption2)).foregroundStyle(theme.text3)
                 }
             }
             .padding(12)

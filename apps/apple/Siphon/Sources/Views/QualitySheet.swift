@@ -50,7 +50,7 @@ struct QualitySheet: View {
                         }
                         if let option = options.first(where: { $0.id == selected }), let plan = option.first {
                             Text(Format.explanation(plan, serverName: session.server?.name ?? "your server", hardware: nil))
-                                .font(.footnote).foregroundStyle(theme.text2).fixedSize(horizontal: false, vertical: true)
+                                .font(.ui(.footnote)).foregroundStyle(theme.text2).fixedSize(horizontal: false, vertical: true)
                             spaceNote(option)
                         }
                     }
@@ -91,7 +91,7 @@ struct QualitySheet: View {
                     .font(.display(20)).foregroundStyle(theme.text).lineLimit(2)
                 Text(items.count == 1 ? (items[0].type == "episode" ? items[0].title : items[0].year.map(String.init) ?? "")
                                       : (items.first?.grandparentTitle ?? ""))
-                    .font(.caption).foregroundStyle(theme.text3)
+                    .font(.ui(.caption)).foregroundStyle(theme.text3)
             }
         }
     }
@@ -113,22 +113,22 @@ struct QualitySheet: View {
         return Button { if !option.unavailable { withAnimation(.snappy) { selected = option.id } } } label: {
             HStack(spacing: 12) {
                 Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
-                    .font(.title3).foregroundStyle(isSelected ? theme.accent : theme.text3)
+                    .font(.ui(.title3)).foregroundStyle(isSelected ? theme.accent : theme.text3)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
-                        Text(option.preset.name).font(.subheadline.weight(.semibold)).foregroundStyle(theme.text)
+                        Text(option.preset.name).font(.ui(.subheadline).weight(.semibold)).foregroundStyle(theme.text)
                         if option.id == recommended { Pill(text: "Recommended", tint: theme.accent) }
                         if plan?.kind == .remux { Pill(text: "Repackaged") }
                         if plan?.warning == true && !option.unavailable { Pill(text: "May stutter", tint: theme.danger) }
                     }
                     if let plan, let source = option.plans.first?.2 {
                         Text(option.unavailable ? "Needs Plex Pass" : Format.detail(plan, source: source))
-                            .font(.caption).foregroundStyle(theme.text2).lineLimit(2)
+                            .font(.ui(.caption)).foregroundStyle(theme.text2).lineLimit(2)
                     }
                 }
                 Spacer()
                 Text(option.unavailable ? "—" : (option.exact ? "" : "≈") + Format.bytes(option.bytes))
-                    .font(.subheadline.monospacedDigit().weight(.semibold)).foregroundStyle(option.unavailable ? theme.text3 : theme.text)
+                    .font(.ui(.subheadline).monospacedDigit().weight(.semibold)).foregroundStyle(option.unavailable ? theme.text3 : theme.text)
             }
             .padding(14)
             .background(isSelected ? theme.surface3 : theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -148,20 +148,20 @@ struct QualitySheet: View {
         if let blocked = plan.blocked, blocked.reason == "limit" {
             VStack(alignment: .leading, spacing: 8) {
                 Label("This goes past your storage limit by \(Format.bytes(blocked.shortBytes)).", systemImage: "exclamationmark.triangle")
-                    .font(.caption).foregroundStyle(theme.danger)
+                    .font(.ui(.caption)).foregroundStyle(theme.danger)
                 Button("Download anyway") { pastLimit = true }.buttonStyle(SecondaryButtonStyle())
             }
         } else if let blocked = plan.blocked {
             Label("Needs \(Format.bytes(blocked.shortBytes)) more free space on this device (\(Format.bytes(free)) free, \(prefs.keepFreeGB) GB kept free).",
                   systemImage: "exclamationmark.triangle")
-                .font(.caption).foregroundStyle(theme.danger)
+                .font(.ui(.caption)).foregroundStyle(theme.danger)
         } else if !plan.evict.isEmpty {
             Label("Makes room by removing \(plan.evict.count) watched episode\(plan.evict.count == 1 ? "" : "s") that Siphon kept downloaded.",
                   systemImage: "arrow.3.trianglepath")
-                .font(.caption).foregroundStyle(theme.text2)
+                .font(.ui(.caption)).foregroundStyle(theme.text2)
         } else {
             Label("\(Format.bytes(free)) free on this device.", systemImage: "internaldrive")
-                .font(.caption).foregroundStyle(theme.text3)
+                .font(.ui(.caption)).foregroundStyle(theme.text3)
         }
     }
 

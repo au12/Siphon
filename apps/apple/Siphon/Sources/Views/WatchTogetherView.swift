@@ -25,7 +25,7 @@ struct WatchTogetherView: View {
                                 Image(systemName: "person.2.fill").foregroundStyle(theme.accent).frame(width: 28)
                                 Text(peer.name).foregroundStyle(theme.text)
                                 Spacer()
-                                Text("Join").font(.subheadline.weight(.semibold)).foregroundStyle(theme.accent)
+                                Text("Join").font(.ui(.subheadline).weight(.semibold)).foregroundStyle(theme.accent)
                             }
                         }
                     }

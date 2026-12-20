@@ -47,6 +47,14 @@ targets:
     info:
       path: Siphon/iOS/Info.plist
       properties:
+        UIAppFonts:
+          - SiphonFraunces-Medium.ttf
+          - SiphonFraunces-SemiBold.ttf
+          - SiphonFraunces-Bold.ttf
+          - SiphonRadioCanada-Regular.ttf
+          - SiphonRadioCanada-Medium.ttf
+          - SiphonRadioCanada-SemiBold.ttf
+          - SiphonRadioCanada-Bold.ttf
         CFBundleDisplayName: Siphon
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -136,6 +144,7 @@ targets:
     info:
       path: Siphon/Mac/Info.plist
       properties:
+        ATSApplicationFontsPath: .
         CFBundleDisplayName: Siphon
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)

@@ -53,7 +53,7 @@ struct DownloadsView: View {
                     HStack {
                         Text("Up next")
                         Spacer()
-                        Text("Drag to reorder").font(.caption2).foregroundStyle(theme.text3).textCase(nil)
+                        Text("Drag to reorder").font(.ui(.caption2)).foregroundStyle(theme.text3).textCase(nil)
                     }
                 }
             }
@@ -187,9 +187,9 @@ struct DownloadRow: View {
                 }
             VStack(alignment: .leading, spacing: 5) {
                 Text(record.isEpisode ? (record.showTitle ?? record.title) : record.title)
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(theme.text).lineLimit(1)
+                    .font(.ui(.subheadline).weight(.semibold)).foregroundStyle(theme.text).lineLimit(1)
                 if record.isEpisode {
-                    Text([record.episodeLabel, record.title].compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(theme.text2).lineLimit(1)
+                    Text([record.episodeLabel, record.title].compactMap { $0 }.joined(separator: " · ")).font(.ui(.caption)).foregroundStyle(theme.text2).lineLimit(1)
                 }
                 switch record.state {
                 case .converting, .waitingForServer: StripeBar(fraction: record.serverProgress.map { $0 / 100 }, height: 5)
@@ -198,12 +198,12 @@ struct DownloadRow: View {
                 default: EmptyView()
                 }
                 Text(downloads.status(record))
-                    .font(.caption2).foregroundStyle(record.state == .failed ? theme.danger : theme.text3).lineLimit(2)
+                    .font(.ui(.caption2)).foregroundStyle(record.state == .failed ? theme.danger : theme.text3).lineLimit(2)
             }
             Spacer(minLength: 4)
             if let hold = downloads.holds[record.id], hold != .offline {
                 Button { downloads.downloadNow(record.id) } label: {
-                    Text("Now").font(.caption.weight(.semibold)).foregroundStyle(theme.accent)
+                    Text("Now").font(.ui(.caption).weight(.semibold)).foregroundStyle(theme.accent)
                         .padding(.horizontal, 10).padding(.vertical, 6).background(theme.surface3, in: Capsule())
                 }
                 .buttonStyle(.plain)
@@ -219,7 +219,7 @@ struct DownloadRow: View {
                 Button { downloads.retry(record.id) } label: { Image(systemName: "arrow.clockwise").foregroundStyle(theme.accent) }
                     .buttonStyle(.plain).accessibilityLabel("Retry")
             } else if record.state == .paused {
-                Button { downloads.resume(record.id) } label: { Image(systemName: "play.circle").font(.title3).foregroundStyle(theme.accent) }
+                Button { downloads.resume(record.id) } label: { Image(systemName: "play.circle").font(.ui(.title3)).foregroundStyle(theme.accent) }
                     .buttonStyle(.plain).accessibilityLabel("Resume")
             }
         }
@@ -245,7 +245,7 @@ struct StorageSummary: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(Format.bytes(used)).font(.display(22)).foregroundStyle(theme.text)
                 Text(limit.map { "used of \(Format.bytes($0)) · \(Format.bytes(free)) free" } ?? "used · \(Format.bytes(free)) free")
-                    .font(.caption).foregroundStyle(theme.text3)
+                    .font(.ui(.caption)).foregroundStyle(theme.text3)
                 if let limit, limit > 0 {
                     LiquidBar(fraction: min(1, Double(used) / Double(limit)), height: 4).frame(maxWidth: 180)
                 }
@@ -276,7 +276,7 @@ struct PreflightView: View {
                         Circle().fill((problems.isEmpty ? theme.accent : theme.danger).opacity(0.15)).frame(width: 140, height: 140)
                             .scaleEffect(appear ? 1 : 0.6)
                         Image(systemName: problems.isEmpty ? "checkmark" : "exclamationmark")
-                            .font(.system(size: 54, weight: .bold)).foregroundStyle(problems.isEmpty ? theme.accent : theme.danger)
+                            .font(.ui(size: 54, weight: .bold)).foregroundStyle(problems.isEmpty ? theme.accent : theme.danger)
                             .scaleEffect(appear ? 1 : 0.3)
                     }
                     .onAppear { withAnimation(.spring(response: 0.45, dampingFraction: 0.55)) { appear = true } }
@@ -285,7 +285,7 @@ struct PreflightView: View {
                     Text(problems.isEmpty
                          ? "All \(downloads.ready.count) downloads are complete and were checked to play. \(Format.bytes(downloads.ready.reduce(0) { $0 + $1.bytesTotal })) on this device."
                          : problems.map { "\($0.0.displayTitle): \($0.1)" }.joined(separator: "\n"))
-                        .font(.subheadline).foregroundStyle(theme.text2).multilineTextAlignment(.center).padding(.horizontal, 30)
+                        .font(.ui(.subheadline)).foregroundStyle(theme.text2).multilineTextAlignment(.center).padding(.horizontal, 30)
                 } else {
                     ProgressView()
                     Text("Checking your downloads…").foregroundStyle(theme.text2)
@@ -328,12 +328,12 @@ struct DownloadDetailView: View {
                          localPoster: r.posterFile.map { downloads.directory(r).appendingPathComponent($0) })
                     DownloadStatusCard(record: r)
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("File").font(.caption.weight(.semibold)).foregroundStyle(theme.text3)
-                        Text(Format.detail(r.plan, source: r.source)).font(.footnote).foregroundStyle(theme.text2)
-                        Text("Plays in \(r.engine == "native" ? "the built-in player" : "mpv")").font(.footnote).foregroundStyle(theme.text2)
+                        Text("File").font(.ui(.caption).weight(.semibold)).foregroundStyle(theme.text3)
+                        Text(Format.detail(r.plan, source: r.source)).font(.ui(.footnote)).foregroundStyle(theme.text2)
+                        Text("Plays in \(r.engine == "native" ? "the built-in player" : "mpv")").font(.ui(.footnote)).foregroundStyle(theme.text2)
                         if let v = r.verify {
                             Label(v.detail, systemImage: v.ok ? "checkmark.seal" : "xmark.seal")
-                                .font(.footnote).foregroundStyle(v.ok ? theme.accent : theme.danger)
+                                .font(.ui(.footnote)).foregroundStyle(v.ok ? theme.accent : theme.danger)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -366,19 +366,19 @@ struct KeepRow: View {
             DropFill(fraction: rule.limit > 0 ? min(1, Double(ready) / Double(rule.limit)) : (ready > 0 ? 1 : 0))
                 .frame(width: 30, height: 38)
             VStack(alignment: .leading, spacing: 3) {
-                Text(rule.title).font(.subheadline.weight(.semibold)).foregroundStyle(theme.text).lineLimit(1)
+                Text(rule.title).font(.ui(.subheadline).weight(.semibold)).foregroundStyle(theme.text).lineLimit(1)
                 Text([rule.limit == 0 ? "All unwatched" : "Next \(rule.limit)", "\(ready) ready", coming > 0 ? "\(coming) on the way" : nil]
                         .compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(theme.text2)
+                    .font(.ui(.caption)).foregroundStyle(theme.text2)
                 if let note = rule.note {
-                    Text(note).font(.caption2).foregroundStyle(theme.danger).lineLimit(2)
+                    Text(note).font(.ui(.caption2)).foregroundStyle(theme.danger).lineLimit(2)
                 }
             }
             Spacer()
             if app.rules.checking.contains(rule.id) {
                 ProgressView().controlSize(.small)
             } else {
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(theme.text3)
+                Image(systemName: "chevron.right").font(.ui(.caption)).foregroundStyle(theme.text3)
             }
         }
         .padding(.vertical, 4)
@@ -429,13 +429,13 @@ struct OfflineAlbumRow: View {
                            title: album.title, ratio: 1, corner: 6)
                     .frame(width: 46)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(album.title).font(.subheadline.weight(.semibold)).foregroundStyle(theme.text).lineLimit(1)
+                    Text(album.title).font(.ui(.subheadline).weight(.semibold)).foregroundStyle(theme.text).lineLimit(1)
                     Text([album.artist, album.tracks.count == 1 ? "1 track" : "\(album.tracks.count) tracks",
                           Format.bytes(album.tracks.reduce(0) { $0 + $1.bytesDone })].compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(theme.text3).lineLimit(1)
+                        .font(.ui(.caption)).foregroundStyle(theme.text3).lineLimit(1)
                 }
                 Spacer()
-                Image(systemName: "play.circle").font(.title3).foregroundStyle(theme.accent)
+                Image(systemName: "play.circle").font(.ui(.title3)).foregroundStyle(theme.accent)
             }
             .contentShape(Rectangle())
         }

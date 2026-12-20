@@ -27,7 +27,7 @@ struct ProfileSwitcher: View {
                     }
                     if let error { Banner(kind: .error, icon: "exclamationmark.triangle", text: error) }
                     Text("Downloads stay on this device for everyone. Each download keeps the watch state of the profile that downloaded it.")
-                        .font(.footnote).foregroundStyle(theme.text3).multilineTextAlignment(.center).padding(.top, 8)
+                        .font(.ui(.footnote)).foregroundStyle(theme.text3).multilineTextAlignment(.center).padding(.top, 8)
                 }
                 .padding(24)
             }
@@ -63,18 +63,18 @@ struct ProfileSwitcher: View {
             .frame(width: 84, height: 84)
             .overlay(Circle().stroke(current ? theme.accent : theme.line, lineWidth: current ? 3 : 1))
             HStack(spacing: 4) {
-                if user.protected { Image(systemName: "lock.fill").font(.caption2) }
-                Text(user.title).font(.subheadline.weight(current ? .semibold : .regular)).lineLimit(1)
+                if user.protected { Image(systemName: "lock.fill").font(.ui(.caption2)) }
+                Text(user.title).font(.ui(.subheadline).weight(current ? .semibold : .regular)).lineLimit(1)
             }
             .foregroundStyle(current ? theme.accent : theme.text)
-            if user.restricted { Text("Managed").font(.caption2).foregroundStyle(theme.text3) }
+            if user.restricted { Text("Managed").font(.ui(.caption2)).foregroundStyle(theme.text3) }
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(user.title)\(current ? ", current profile" : "")\(user.protected ? ", needs a PIN" : "")")
     }
 
     private func initials(_ user: PlexHomeUser) -> some View {
-        Text(String(user.title.prefix(1)).uppercased()).font(.title.weight(.semibold)).foregroundStyle(theme.text2)
+        Text(String(user.title.prefix(1)).uppercased()).font(.ui(.title).weight(.semibold)).foregroundStyle(theme.text2)
     }
 
     private func choose(_ user: PlexHomeUser) {

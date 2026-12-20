@@ -76,7 +76,7 @@ struct RootView: View {
         }
         .overlay(alignment: .bottom) {
             if let toast = app.toast {
-                Text(toast).font(.subheadline.weight(.medium)).foregroundStyle(theme.text)
+                Text(toast).font(.ui(.subheadline).weight(.medium)).foregroundStyle(theme.text)
                     .padding(.horizontal, 16).padding(.vertical, 11)
                     .background(theme.surface3, in: Capsule())
                     .overlay(Capsule().stroke(theme.line))
@@ -379,7 +379,7 @@ struct HomeView: View {
                                         Image(systemName: s.symbol).foregroundStyle(theme.accent).frame(width: 28)
                                         Text(s.title).foregroundStyle(theme.text)
                                         Spacer()
-                                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(theme.text3)
+                                        Image(systemName: "chevron.right").font(.ui(.caption)).foregroundStyle(theme.text3)
                                     }
                                     .card(theme, padding: 14)
                                 }
@@ -414,7 +414,7 @@ struct HomeView: View {
                 Text("Siphon").font(.display(26)).foregroundStyle(theme.text)
                 HStack(spacing: 6) {
                     Circle().fill(statusColor).frame(width: 7, height: 7)
-                    Text(statusText).font(.caption).foregroundStyle(theme.text2)
+                    Text(statusText).font(.ui(.caption)).foregroundStyle(theme.text2)
                 }
             }
             Spacer()
@@ -499,9 +499,9 @@ struct PosterCell: View {
                     }
                 }
             Text(item.type == "episode" ? (item.grandparentTitle ?? item.title) : item.title)
-                .font(.footnote.weight(.medium)).foregroundStyle(theme.text).lineLimit(1)
+                .font(.ui(.footnote).weight(.medium)).foregroundStyle(theme.text).lineLimit(1)
             Text(item.type == "episode" ? (item.episodeLabel ?? "") : item.year.map(String.init) ?? "")
-                .font(.caption2).foregroundStyle(theme.text3).lineLimit(1)
+                .font(.ui(.caption2)).foregroundStyle(theme.text3).lineLimit(1)
         }
         .contentShape(Rectangle())
         .contextMenu { ItemMenu(item: item) }
@@ -526,7 +526,7 @@ struct OfflineCard: View {
                         GeometryReader { g in Capsule().fill(theme.accent).frame(width: g.size.width * record.resumeFraction, height: 3) }
                             .frame(height: 3).padding(.horizontal, 8).padding(.bottom, 6)
                     }
-                Text(record.displayTitle).font(.footnote.weight(.medium)).foregroundStyle(theme.text).lineLimit(1)
+                Text(record.displayTitle).font(.ui(.footnote).weight(.medium)).foregroundStyle(theme.text).lineLimit(1)
             }
         }
         .buttonStyle(.plain)
