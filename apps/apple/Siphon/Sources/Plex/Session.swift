@@ -149,6 +149,9 @@ final class Session {
         token = nil; account = nil; servers = []; serverId = nil; client = nil; info = nil; clients = [:]; sections = []
         UserDefaults.standard.removeObject(forKey: "account")
         UserDefaults.standard.removeObject(forKey: "servers")
+        // The next account shouldn't see this one's library: drop saved library answers and artwork.
+        PlexCache.store?.removeAll()
+        ImageCache.shared.removeAll()
         link = .idle
         phase = .signedOut
     }

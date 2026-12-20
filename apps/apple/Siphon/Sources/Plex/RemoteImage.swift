@@ -62,6 +62,14 @@ final class ImageCache: @unchecked Sendable {
     }
 
     /// Keeps the artwork folder under a size (oldest first), at launch.
+    /// Everything saved, for signing out.
+    func removeAll() {
+        cache.removeAllObjects()
+        session.configuration.urlCache?.removeAllCachedResponses()
+        try? FileManager.default.removeItem(at: dir)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    }
+
     func prune(limit: Int = 600 << 20) {
         let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
         guard let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: keys) else { return }

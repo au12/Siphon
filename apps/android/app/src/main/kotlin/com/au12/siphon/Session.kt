@@ -104,6 +104,10 @@ class Session(private val context: Context, private val prefs: Prefs) {
         token = null
         clients.clear()
         prefs.remove("account"); prefs.remove("servers"); prefs.remove("serverId")
+        // The next account shouldn't see this one's library: drop saved library answers, screens and artwork.
+        com.au12.siphon.core.PlexCache.store?.removeAll()
+        com.au12.siphon.ui.ScreenMemory.clear()
+        runCatching { coil3.SingletonImageLoader.get(context).let { it.memoryCache?.clear(); it.diskCache?.clear() } }
         _state.value = State(phase = Phase.SIGNED_OUT)
     }
 
