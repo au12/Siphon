@@ -46,7 +46,12 @@ final class AppModel {
         Log.info("Siphon \(Device.appVersion) started on \(Device.platform) \(Device.osVersion)")
         if Demo.queue { await Demo.queueSamples(self) }
         if Demo.rule { await Demo.keepShow(self) }
-        if await waitForConnection() { await rules.refresh(force: true, reason: "launch") } else { await rules.tidyOffline() }
+        if await waitForConnection() {
+            await rules.refresh(force: true, reason: "launch")
+            await downloads.repairExtras()
+        } else {
+            await rules.tidyOffline()
+        }
     }
 
     /// True once a server answers, waiting up to `seconds`.

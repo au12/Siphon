@@ -701,31 +701,78 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
 
     // MARK: Artwork and subtitles
 
+    /**
+     * Artwork and subtitle files for a download. Each piece is saved to the record as soon as it arrives, a subtitle
+     * file is tried three times, and [repairExtras] fetches whatever is still missing later (the app closed mid-way,
+     * the connection dropped), so a ready download doesn't quietly lack its subtitles.
+     */
     private suspend fun fetchExtras(r: DownloadRecord, item: PlexMetadata) {
         val client = session.client(r.serverId) ?: return
         val dir = dir(r)
-        suspend fun save(path: String?, w: Int, h: Int, name: String): String? {
-            path ?: return null
-            return runCatching {
+        suspend fun save(path: String?, w: Int, h: Int, name: String) {
+            path ?: return
+            if (File(dir, name).exists()) return
+            runCatching {
                 session.http.ok.newCall(client.authorized(client.imageUrl(path, w, h))).await().use { resp ->
-                    if (!resp.isSuccessful) return@use null
-                    val bytes = resp.body?.bytes() ?: return@use null
-                    if (bytes.isEmpty()) return@use null
-                    File(dir, name).writeBytes(bytes); name
+                    if (!resp.isSuccessful) return@use
+                    val bytes = resp.body?.bytes() ?: return@use
+                    if (bytes.isNotEmpty()) File(dir, name).writeBytes(bytes)
                 }
-            }.getOrNull()
+            }
         }
-        val poster = save(if (item.type == "episode") item.grandparentThumb ?: item.parentThumb ?: item.thumb else item.thumb, 400, 600, "poster.jpg")
-        val backdrop = save(if (item.type == "episode") item.thumb ?: item.grandparentArt else item.art, 1280, 720, "backdrop.jpg")
-        val subs = mutableListOf<LocalSubtitle>()
+        save(if (item.type == "episode") item.grandparentThumb ?: item.parentThumb ?: item.thumb else item.thumb, 400, 600, "poster.jpg")
+        if (File(dir, "poster.jpg").exists()) update(r.id) { it.copy(posterFile = "poster.jpg") }
+        save(if (item.type == "episode") item.thumb ?: item.grandparentArt else item.art, 1280, 720, "backdrop.jpg")
+        if (File(dir, "backdrop.jpg").exists()) update(r.id) { it.copy(backdropFile = "backdrop.jpg") }
         for (s in r.source.subtitles.filter { it.external && it.isText }) {
             val key = s.key ?: continue
             val name = "sub-${s.id}.${if (s.codec == "webvtt") "vtt" else s.codec}"
-            runCatching {
-                val (bytes, _) = client.http.send("GET", client.absolute(key), client.token, timeoutSeconds = 30)
-                if (bytes.isNotEmpty()) { File(dir, name).writeBytes(bytes); subs += LocalSubtitle(s.id, name, s.codec, s.language, s.title, s.forced) }
+            val file = File(dir, name)
+            if (!file.exists()) {
+                for (attempt in 0 until 3) {
+                    if (attempt > 0) delay(attempt * 2000L)
+                    try {
+                        val (bytes, _) = client.http.send("GET", client.absolute(key), client.token, timeoutSeconds = 30)
+                        if (bytes.isNotEmpty()) { file.writeBytes(bytes); break }
+                    } catch (e: PlexException.NotFound) {
+                        break
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        continue
+                    }
+                }
             }
+            if (!file.exists()) {
+                AppLog.error("${r.displayTitle}: couldn't save the subtitle file \"${s.title ?: s.language ?: "subtitles"}\"; trying again later")
+                continue
+            }
+            val sub = LocalSubtitle(s.id, name, s.codec, s.language, s.title, s.forced)
+            update(r.id) { rec -> if (rec.subtitles.any { it.streamId == s.id }) rec else rec.copy(subtitles = rec.subtitles + sub) }
         }
-        update(r.id) { it.copy(posterFile = poster, backdropFile = backdrop, subtitles = subs) }
+    }
+
+    private val extrasTried = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /** A download still without its poster, or without a subtitle file the server has. */
+    private fun missingExtras(r: DownloadRecord): Boolean {
+        val dir = dir(r)
+        fun has(name: String?) = name != null && File(dir, name).exists()
+        if (!has(r.posterFile)) return true
+        val wanted = r.source.subtitles.filter { it.external && it.isText && it.key != null }.map { it.id }.toSet()
+        val saved = r.subtitles.filter { has(it.fileName) }.map { it.streamId }.toSet()
+        return !saved.containsAll(wanted)
+    }
+
+    /** Fetches artwork and subtitle files that an earlier attempt missed. Once per download per launch, at most 30. */
+    suspend fun repairExtras() = withContext(Dispatchers.IO) {
+        val todo = _records.value.filter { it.id !in extrasTried && missingExtras(it) }.take(30)
+        for (r in todo) {
+            extrasTried += r.id
+            val client = session.client(r.serverId) ?: continue
+            val item = runCatching { client.metadata(r.ratingKey) }.getOrNull() ?: continue
+            AppLog.info("${r.displayTitle}: fetching artwork or subtitles that were missing")
+            fetchExtras(r, item)
+        }
     }
 }

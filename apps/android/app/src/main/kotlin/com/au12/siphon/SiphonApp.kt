@@ -108,7 +108,12 @@ class SiphonApp : Application() {
             downloads.start()
             rules.start()
             started.complete(Unit)
-            if (waitForConnection()) rules.refresh(force = true, reason = "launch") else rules.tidyOffline()
+            if (waitForConnection()) {
+                rules.refresh(force = true, reason = "launch")
+                downloads.repairExtras()
+            } else {
+                rules.tidyOffline()
+            }
         }
     }
 

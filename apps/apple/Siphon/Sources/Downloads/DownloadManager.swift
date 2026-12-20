@@ -791,33 +791,68 @@ final class DownloadManager {
 
     // MARK: Artwork and subtitles
 
+    /// Artwork and subtitle files for a download. Each piece is saved to the record as soon as it arrives, a subtitle
+    /// file is tried three times, and `repairExtras` fetches whatever is still missing later (the app closed mid-way,
+    /// the connection dropped), so a ready download doesn't quietly lack its subtitles.
     private func fetchExtras(_ r: DownloadRecord, item: PlexMetadata) async {
         guard let client = await session.client(for: r.serverId) else { return }
         let dir = store.directory(r.id)
+        func exists(_ file: String) -> Bool { FileManager.default.fileExists(atPath: dir.appendingPathComponent(file).path) }
         let poster = item.type == "episode" ? (item.grandparentThumb ?? item.parentThumb ?? item.thumb) : item.thumb
-        var posterFile: String?, backdropFile: String?
-        if let poster {
+        if let poster, !exists("poster.jpg") {
             await ImageCache.shared.save(client.authorized(client.imageURL(poster, width: 400, height: 600)), to: dir.appendingPathComponent("poster.jpg"))
-            posterFile = "poster.jpg"
         }
-        if let art = item.type == "episode" ? (item.thumb ?? item.grandparentArt) : item.art {
+        if exists("poster.jpg") { update(r.id) { $0.posterFile = "poster.jpg" } }
+        if let art = item.type == "episode" ? (item.thumb ?? item.grandparentArt) : item.art, !exists("backdrop.jpg") {
             await ImageCache.shared.save(client.authorized(client.imageURL(art, width: 1280, height: 720)), to: dir.appendingPathComponent("backdrop.jpg"))
-            backdropFile = "backdrop.jpg"
         }
-        var subs: [LocalSubtitle] = []
+        if exists("backdrop.jpg") { update(r.id) { $0.backdropFile = "backdrop.jpg" } }
         for s in r.source.subtitles where s.external && s.isText {
             guard let key = s.key else { continue }
             let ext = s.codec == "webvtt" ? "vtt" : s.codec
             let file = "sub-\(s.id).\(ext)"
-            if let result = try? await client.http.send("GET", client.absolute(key), token: client.token, timeout: 30), !result.0.isEmpty {
-                try? result.0.write(to: dir.appendingPathComponent(file), options: .atomic)
-                subs.append(LocalSubtitle(streamId: s.id, fileName: file, codec: s.codec, language: s.language, title: s.title, forced: s.forced))
+            if !exists(file) {
+                for attempt in 0..<3 {
+                    if attempt > 0 { try? await Task.sleep(nanoseconds: UInt64(attempt) * 2_000_000_000) }
+                    do {
+                        let (data, _) = try await client.http.send("GET", client.absolute(key), token: client.token, timeout: 30)
+                        if !data.isEmpty { try? data.write(to: dir.appendingPathComponent(file), options: .atomic); break }
+                    } catch PlexError.notFound {
+                        break
+                    } catch {
+                        continue
+                    }
+                }
             }
+            guard exists(file) else {
+                Log.error("\(r.displayTitle): couldn't save the subtitle file \"\(s.title ?? s.language ?? "subtitles")\"; trying again later")
+                continue
+            }
+            let sub = LocalSubtitle(streamId: s.id, fileName: file, codec: s.codec, language: s.language, title: s.title, forced: s.forced)
+            update(r.id) { rec in if !rec.subtitles.contains(where: { $0.streamId == s.id }) { rec.subtitles.append(sub) } }
         }
-        update(r.id) { rec in
-            rec.posterFile = posterFile.flatMap { FileManager.default.fileExists(atPath: dir.appendingPathComponent($0).path) ? $0 : nil }
-            rec.backdropFile = backdropFile.flatMap { FileManager.default.fileExists(atPath: dir.appendingPathComponent($0).path) ? $0 : nil }
-            rec.subtitles = subs
+    }
+
+    private var extrasTried = Set<String>()
+
+    /// A download still without its poster, or without a subtitle file the server has.
+    private func missingExtras(_ r: DownloadRecord) -> Bool {
+        let dir = store.directory(r.id)
+        func has(_ file: String?) -> Bool { file.map { FileManager.default.fileExists(atPath: dir.appendingPathComponent($0).path) } ?? false }
+        if !has(r.posterFile) { return true }
+        let wanted = Set(r.source.subtitles.filter { $0.external && $0.isText && $0.key != nil }.map(\.id))
+        let saved = Set(r.subtitles.filter { has($0.fileName) }.map(\.streamId))
+        return !wanted.isSubset(of: saved)
+    }
+
+    /// Fetches artwork and subtitle files that an earlier attempt missed. Once per download per launch, at most 30.
+    func repairExtras() async {
+        let todo = records.filter { !extrasTried.contains($0.id) && missingExtras($0) }.prefix(30)
+        for r in todo {
+            extrasTried.insert(r.id)
+            guard let client = await session.client(for: r.serverId), let item = try? await client.metadata(r.ratingKey) else { continue }
+            Log.info("\(r.displayTitle): fetching artwork or subtitles that were missing")
+            await fetchExtras(r, item: item)
         }
     }
 
