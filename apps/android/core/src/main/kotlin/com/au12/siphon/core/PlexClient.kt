@@ -286,12 +286,12 @@ class PlexServerClient(val base: String, val token: String, val http: PlexHttp) 
     }
 
     suspend fun metadata(ratingKey: String): PlexMetadata =
-        container("/library/metadata/$ratingKey", listOf("includeMarkers" to "1", "includeChapters" to "1")).metadata.firstOrNull() ?: throw PlexException.NotFound
+        container("/library/metadata/$ratingKey", listOf("includeMarkers" to "1", "includeChapters" to "1", "includeGuids" to "1")).metadata.firstOrNull() ?: throw PlexException.NotFound
 
     /** Several items in one request, in batches of 40, with markers and chapters so skip intro works offline. */
     suspend fun metadata(ratingKeys: List<String>): List<PlexMetadata> =
         ratingKeys.chunked(40).flatMap {
-            container("/library/metadata/${it.joinToString(",")}", listOf("includeMarkers" to "1", "includeChapters" to "1")).metadata
+            container("/library/metadata/${it.joinToString(",")}", listOf("includeMarkers" to "1", "includeChapters" to "1", "includeGuids" to "1")).metadata
         }
 
     suspend fun children(ratingKey: String): List<PlexMetadata> = container("/library/metadata/$ratingKey/children").metadata

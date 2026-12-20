@@ -135,7 +135,8 @@ class Catalogue:
                                 "title": title, "year": year, "contentRating": rating, "summary": summary,
                                 "thumb": f"/library/metadata/{show}/thumb/{NOW}", "art": f"/library/metadata/{show}/art/{NOW}",
                                 "leafCount": seasons * episodes, "viewedLeafCount": 2, "childCount": seasons,
-                                "addedAt": NOW - s * 86400, "librarySectionID": 2}
+                                "addedAt": NOW - s * 86400, "librarySectionID": 2,
+                                "Guid": [{"id": f"tvdb://7{show}"}, {"id": f"tmdb://7{show}"}]}
             self.sections["2"].append(show)
             self.children[show] = []
             for sn in range(1, seasons + 1):
@@ -268,6 +269,9 @@ class Catalogue:
                 "Genre": [{"tag": ["Drama", "Adventure", "Mystery", "Comedy"][i % 4]}],
                 "Director": [{"tag": "A. Placeholder"}], "Role": [{"tag": "Sam Example", "role": "Lead"}],
                 "Marker": [{"type": "credits", "startTimeOffset": max(0, duration - 5000), "endTimeOffset": duration}],
+                # Made-up IDs at other databases (trackers use them).
+                "Guid": ([{"id": f"imdb://tt9{rk}"}, {"id": f"tmdb://9{rk}"}] if kind == "movie"
+                         else [{"id": f"tvdb://8{rk}"}, {"id": f"imdb://tt8{rk}"}]),
                 "Media": [media]}
 
 
@@ -308,6 +312,8 @@ class State:
         self.streams = []    # every transcoder decision and start, for tests
         self.sessions = {}   # transcode session id -> state
         self.posters = {}
+        self.trackers = []   # every tracker history update, for tests: {"tracker", "body"}
+        self.tracker_polls = {}
 
     def new_id(self):
         with self.lock:
@@ -409,6 +415,69 @@ class Handler(BaseHTTPRequestHandler):
                 if throttle:
                     time.sleep(throttle)
 
+    # --- trackers: just enough of each service's sign-in and history APIs for the apps' end-to-end runs
+    def tracker(self, method, p, q):
+        def body():
+            try:
+                return json.loads(getattr(self, "body", b"") or b"{}")
+            except ValueError:
+                return dict((k, v[0]) for k, v in parse_qs(getattr(self, "body", b"").decode()).items())
+
+        def record(name):
+            STATE.trackers.append({"tracker": name, "body": body(), "auth": self.headers.get("Authorization", "")})
+
+        def second_poll(name):
+            STATE.tracker_polls[name] = STATE.tracker_polls.get(name, 0) + 1
+            return STATE.tracker_polls[name] >= 2
+
+        if p == "/mock/trackers":
+            return self.send_json(STATE.trackers)
+        if p == "/trakt/oauth/device/code" and method == "POST":
+            return self.send_json({"device_code": "mock-device", "user_code": "MOCK1234", "verification_url": "https://trakt.tv/activate",
+                                   "expires_in": 600, "interval": 1})
+        if p == "/trakt/oauth/device/token" and method == "POST":
+            if not second_poll("trakt"):
+                return self.send_json({}, 400)  # pending
+            return self.send_json({"access_token": "trakt-token", "refresh_token": "trakt-refresh", "expires_in": 7776000,
+                                   "created_at": int(time.time()), "token_type": "bearer"})
+        if p == "/trakt/sync/history" and method == "POST":
+            if self.headers.get("Authorization") != "Bearer trakt-token":
+                return self.send_json({"error": "unauthorized"}, 401)
+            record("trakt")
+            return self.send_json({"added": {"movies": len(body().get("movies", [])), "episodes": len(body().get("episodes", []))}}, 201)
+        if p == "/simkl/oauth/pin" and method == "GET":
+            return self.send_json({"result": "OK", "device_code": "DEVICE_CODE", "user_code": "MOCK5", "verification_url": "https://simkl.com/pin/",
+                                   "expires_in": 900, "interval": 1})
+        if p.startswith("/simkl/oauth/pin/") and method == "GET":
+            if not second_poll("simkl"):
+                return self.send_json({"result": "KO", "message": "Authorization pending"})
+            return self.send_json({"result": "OK", "access_token": "simkl-token"})
+        if p == "/simkl/sync/history" and method == "POST":
+            if self.headers.get("Authorization") != "Bearer simkl-token":
+                return self.send_json({"error": "unauthorized"}, 401)
+            record("simkl")
+            return self.send_json({"added": {"movies": 1}}, 201)
+        if p == "/anilist/graphql" and method == "POST":
+            if self.headers.get("Authorization") != "Bearer anilist-token":
+                return self.send_json({"errors": [{"message": "Invalid token"}]}, 400)
+            b = body()
+            if "SaveMediaListEntry" in b.get("query", ""):
+                record("anilist")
+                v = b.get("variables", {})
+                return self.send_json({"data": {"SaveMediaListEntry": {"id": 1, "progress": v.get("progress"), "status": v.get("status")}}})
+            return self.send_json({"data": {"Media": {"id": 101, "episodes": 12, "mediaListEntry": {"progress": 0}}}})
+        if p == "/mal/oauth2/token" and method == "POST":
+            return self.send_json({"access_token": "mal-token", "refresh_token": "mal-refresh", "expires_in": 2678400, "token_type": "Bearer"})
+        if p == "/mal/v2/anime" and method == "GET":
+            return self.send_json({"data": [{"node": {"id": 202, "title": q.get("q", [""])[0], "num_episodes": 12}}]})
+        m = re.match(r"^/mal/v2/anime/(\d+)/my_list_status$", p)
+        if m and method == "PATCH":
+            if self.headers.get("Authorization") != "Bearer mal-token":
+                return self.send_json({"error": "invalid_token"}, 401)
+            record("mal")
+            return self.send_json({"status": body().get("status"), "num_episodes_watched": int(body().get("num_watched_episodes", 0))})
+        return self.send_json({"error": "not found"}, 404)
+
     # --- routing
     def do_HEAD(self):
         self.do_GET()
@@ -418,12 +487,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length") or 0)
-        if length:
-            self.rfile.read(length)
+        self.body = self.rfile.read(length) if length else b""
         self.route("POST")
 
     def do_PUT(self):
         self.route("PUT")
+
+    def do_PATCH(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        self.body = self.rfile.read(length) if length else b""
+        self.route("PATCH")
 
     def do_GET(self):
         self.route("GET")
@@ -431,6 +504,10 @@ class Handler(BaseHTTPRequestHandler):
     def route(self, method):
         u = urlparse(self.path)
         p, q = u.path.rstrip("/") or "/", parse_qs(u.query)
+
+        # Trackers (Trakt, Simkl, AniList, MyAnimeList) ----------------------------------------------------
+        if p.startswith(("/trakt/", "/simkl/", "/anilist/", "/mal/")) or p == "/mock/trackers":
+            return self.tracker(method, p, q)
 
         # plex.tv ---------------------------------------------------------------------------------------
         if p == "/api/v2/pins" and method == "POST":

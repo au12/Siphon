@@ -174,6 +174,40 @@ final class MockServerTests: XCTestCase {
         }
     }
 
+    /// v0.4: tracker sign-in (device codes, MyAnimeList's exchange) and history updates to all four services.
+    func testTrackers() async throws {
+        let creds = TrackerCredentials(traktClientId: "id", traktClientSecret: "secret", simklClientId: "id", anilistClientId: "id", malClientId: "id")
+        let trackers = TrackerClient(credentials: creds, endpoints: TrackerEndpoints(mock: base))
+        // Trakt: a code, one "pending" poll, then the token.
+        let code = try await trackers.startDevice(.trakt)
+        XCTAssertEqual(code.userCode, "MOCK1234")
+        do { _ = try await trackers.pollDevice(.trakt, code); XCTFail("first poll should be pending") } catch let e as TrackerError { XCTAssertEqual(e, .pending) }
+        let trakt = try await trackers.pollDevice(.trakt, code)
+        XCTAssertEqual(trakt.access, "trakt-token")
+        let pin = try await trackers.startDevice(.simkl)
+        do { _ = try await trackers.pollDevice(.simkl, pin); XCTFail("first poll should be pending") } catch let e as TrackerError { XCTAssertEqual(e, .pending) }
+        let simkl = try await trackers.pollDevice(.simkl, pin)
+        let mal = try await trackers.malExchange(code: "mock-code", verifier: "verifier")
+        // An episode from the mock library, with its show for the show's IDs.
+        let client = PlexServerClient(base: base, token: "mock-token", http: http)
+        let shows = try await client.items(section: "2", start: 0, size: 5).items
+        let episode = try await client.allLeaves(shows[0].ratingKey)[2]
+        let full = try await client.metadata(episode.ratingKey)
+        let show = try await client.metadata(shows[0].ratingKey)
+        XCTAssertNotNil(full.externalIds["tvdb"])
+        let w = WatchedItem(item: full, show: show, watchedAt: 1_800_000_000)
+        try await trackers.send(w, to: .trakt, token: trakt)
+        try await trackers.send(w, to: .simkl, token: simkl)
+        try await trackers.send(w, to: .anilist, token: TrackerToken(access: "anilist-token"))
+        try await trackers.send(w, to: .mal, token: mal)
+        let (data, _) = try await URLSession.shared.data(from: base.appendingPathComponent("mock/trackers"))
+        let log = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+        XCTAssertEqual(log.map { $0["tracker"] as? String }, ["trakt", "simkl", "anilist", "mal"])
+        let episodes = (log[0]["body"] as? [String: Any])?["episodes"] as? [[String: Any]]
+        XCTAssertEqual((episodes?.first?["ids"] as? [String: Any])?["tvdb"] as? Int, Int(full.externalIds["tvdb"] ?? ""))
+        XCTAssertEqual(((log[2]["body"] as? [String: Any])?["variables"] as? [String: Any])?["progress"] as? Int, full.index)
+    }
+
     /// v0.3: music with lyrics, collections, playlists, search, Home profiles, subtitle search, streaming and ratings.
     func testFullClient() async throws {
         let tv = PlexTV(http: http, base: base, clientsBase: base)

@@ -39,6 +39,17 @@ struct RootView: View {
             app.playing = app.downloads.ready.first { which == "any" || $0.engine == which }
         }
         .task {
+            // End-to-end runs: connect every tracker to the mock (device codes, a pasted token, MyAnimeList's exchange).
+            guard Demo.server != nil, UserDefaults.standard.bool(forKey: "demoTrackers") else { return }
+            let sync = TrackerSync.shared
+            for kind in [TrackerKind.trakt, .simkl] {
+                if let code = try? await sync.client.startDevice(kind) { try? await sync.waitForApproval(kind, code: code) }
+            }
+            sync.save(TrackerToken(access: "anilist-token"), for: .anilist)
+            if let token = try? await sync.client.malExchange(code: "mock-code", verifier: "demo") { sync.save(token, for: .mal) }
+            Log.info("Demo: trackers connected: \(TrackerKind.allCases.filter(sync.connected).map(\.name).joined(separator: ", "))")
+        }
+        .task {
             // End-to-end runs: play (and download) the first album of the mock music library.
             guard Demo.server != nil, UserDefaults.standard.bool(forKey: "demoMusic") else { return }
             guard await app.waitForConnection(), let client = app.session.client, let server = app.session.server,
@@ -90,6 +101,8 @@ struct RootView: View {
         .onOpenURL { url in
             // A shared theme: siphon://theme/…
             if url.absoluteString.hasPrefix(ThemeMath.linkPrefix) { app.themeLink = url.absoluteString }
+            // MyAnimeList's sign-in coming back: siphon://mal?code=…
+            if url.host == "mal" { Task { await TrackerSync.shared.handleCallback(url) } }
         }
         .sheet(isPresented: Binding(get: { app.themeLink != nil }, set: { if !$0 { app.themeLink = nil } })) {
             ThemeImportView(initialText: app.themeLink ?? "")

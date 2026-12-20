@@ -51,6 +51,7 @@ final class AppModel {
         if await waitForConnection() {
             await rules.refresh(force: true, reason: "launch")
             await downloads.repairExtras()
+            await TrackerSync.shared.flush()
         } else {
             await rules.tidyOffline()
         }

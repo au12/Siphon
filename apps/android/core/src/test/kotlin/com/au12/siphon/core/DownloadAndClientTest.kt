@@ -4,6 +4,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonArray
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -183,6 +186,51 @@ class MockServerTest {
             PlexServerClient(base, "wrong", http).sections()
             fail("expected unauthorized")
         } catch (e: PlexException.Unauthorized) { }
+    }
+
+    /** v0.4: tracker sign-in (device codes, MyAnimeList's exchange) and history updates to all four services. */
+    @Test
+    fun trackers() = runBlocking {
+        if (!ensure()) return@runBlocking
+        val creds = TrackerCredentials("id", "secret", "id", "id", "id")
+        val trackers = TrackerClient(creds, TrackerEndpoints.mock(base))
+        val code = trackers.startDevice(TrackerKind.TRAKT)
+        assertEquals("MOCK1234", code.userCode)
+        assertTrue(runCatching { trackers.pollDevice(TrackerKind.TRAKT, code) }.exceptionOrNull() is TrackerException.Pending)
+        val trakt = trackers.pollDevice(TrackerKind.TRAKT, code)
+        val pin = trackers.startDevice(TrackerKind.SIMKL)
+        assertTrue(runCatching { trackers.pollDevice(TrackerKind.SIMKL, pin) }.exceptionOrNull() is TrackerException.Pending)
+        val simkl = trackers.pollDevice(TrackerKind.SIMKL, pin)
+        val mal = trackers.malExchange("mock-code", "verifier")
+        val client = PlexServerClient(base, "mock-token", http)
+        val show = client.items("2", 0, 5).first[0]
+        val episode = client.metadata(client.allLeaves(show.ratingKey)[2].ratingKey)
+        assertNotNull(episode.externalIds["tvdb"])
+        val w = WatchedItem.of(episode, client.metadata(show.ratingKey), 1_800_000_000)
+        trackers.send(w, TrackerKind.TRAKT, trakt)
+        trackers.send(w, TrackerKind.SIMKL, simkl)
+        trackers.send(w, TrackerKind.ANILIST, TrackerToken("anilist-token"))
+        trackers.send(w, TrackerKind.MAL, mal)
+        val log = Json.parseToJsonElement(URL("$base/mock/trackers").readText()).jsonArray
+        assertEquals(listOf("trakt", "simkl", "anilist", "mal"), log.map { it.jsonObject["tracker"]!!.jsonPrimitive.content })
+        val ids = log[0].jsonObject["body"]!!.jsonObject["episodes"]!!.jsonArray[0].jsonObject["ids"]!!.jsonObject
+        assertEquals(episode.externalIds["tvdb"], ids["tvdb"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun trackerPayloads() {
+        val movie = WatchedItem("movie", "Northbound", 2026, ids = mapOf("imdb" to "tt91005", "tmdb" to "91005"), watchedAt = 1_800_000_000)
+        val m = TrackerPayloads.trakt(movie)["movies"]!!.jsonArray[0].jsonObject
+        assertEquals("2027-01-15T08:00:00Z", m["watched_at"]!!.jsonPrimitive.content)
+        assertEquals(91005L, m["ids"]!!.jsonObject["tmdb"]!!.jsonPrimitive.content.toLong())
+        val ep = WatchedItem("episode", "Steam", 2024, "Kitchen Physics", 2, 3, showIds = mapOf("tvdb" to "71010"), watchedAt = 1_800_000_000)
+        val season = TrackerPayloads.trakt(ep)["shows"]!!.jsonArray[0].jsonObject["seasons"]!!.jsonArray[0].jsonObject
+        assertEquals(2, season["number"]!!.jsonPrimitive.content.toInt())
+        assertNotNull(TrackerPayloads.simkl(ep)["shows"])
+        assertEquals("Kitchen Physics Season 2", TrackerPayloads.animeSearch(ep))
+        assertEquals(3 to false, TrackerPayloads.animeProgress(ep, 12))
+        assertEquals(3 to true, TrackerPayloads.animeProgress(ep, 3))
+        assertEquals(1 to true, TrackerPayloads.animeProgress(movie, null))
     }
 
     /** v0.3: music with lyrics, collections, playlists, search, Home profiles, subtitle search, streaming and ratings. */

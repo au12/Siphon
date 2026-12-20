@@ -60,6 +60,13 @@ targets:
         UIDesignRequiresCompatibility: true
         UIUserInterfaceStyle: Dark
         ITSAppUsesNonExemptEncryption: false
+        # Tracker client IDs come from the build environment (CI sets them from repo secrets); unset shows
+        # "Not set up in this build" for that tracker.
+        SiphonTraktClientID: $(TRAKT_CLIENT_ID)
+        SiphonTraktClientSecret: $(TRAKT_CLIENT_SECRET)
+        SiphonSimklClientID: $(SIMKL_CLIENT_ID)
+        SiphonAniListClientID: $(ANILIST_CLIENT_ID)
+        SiphonMALClientID: $(MAL_CLIENT_ID)
         CFBundleURLTypes:
           - CFBundleURLName: com.au12.siphon
             CFBundleURLSchemes: [siphon]
@@ -114,6 +121,11 @@ targets:
         LSApplicationCategoryType: public.app-category.entertainment
         LSMinimumSystemVersion: "15.0"
         NSHumanReadableCopyright: "MIT licence. Not affiliated with Plex, Inc."
+        SiphonTraktClientID: $(TRAKT_CLIENT_ID)
+        SiphonTraktClientSecret: $(TRAKT_CLIENT_SECRET)
+        SiphonSimklClientID: $(SIMKL_CLIENT_ID)
+        SiphonAniListClientID: $(ANILIST_CLIENT_ID)
+        SiphonMALClientID: $(MAL_CLIENT_ID)
         CFBundleURLTypes:
           - CFBundleURLName: com.au12.siphon
             CFBundleURLSchemes: [siphon]

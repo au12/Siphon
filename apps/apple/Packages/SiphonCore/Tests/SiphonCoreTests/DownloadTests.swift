@@ -99,4 +99,26 @@ final class DownloadTests: XCTestCase {
         let (after, _) = await LibraryStore(root: root).load()
         XCTAssertTrue(after.isEmpty)
     }
+
+    func testTrackerPayloads() throws {
+        let movie = WatchedItem(type: "movie", title: "Northbound", year: 2026, showTitle: nil, season: nil, episode: nil,
+                                ids: ["imdb": "tt91005", "tmdb": "91005"], showIds: [:], watchedAt: 1_800_000_000)
+        let t = TrackerPayloads.trakt(movie)
+        let m = try XCTUnwrap((t["movies"] as? [[String: Any]])?.first)
+        XCTAssertEqual(m["watched_at"] as? String, "2027-01-15T08:00:00Z")
+        XCTAssertEqual((m["ids"] as? [String: Any])?["tmdb"] as? Int, 91005)
+        XCTAssertEqual((m["ids"] as? [String: Any])?["imdb"] as? String, "tt91005")
+        let ep = WatchedItem(type: "episode", title: "Steam", year: 2024, showTitle: "Kitchen Physics", season: 2, episode: 3,
+                             ids: [:], showIds: ["tvdb": "71010"], watchedAt: 1_800_000_000)
+        let shows = try XCTUnwrap(TrackerPayloads.trakt(ep)["shows"] as? [[String: Any]])
+        let season = try XCTUnwrap((shows.first?["seasons"] as? [[String: Any]])?.first)
+        XCTAssertEqual(season["number"] as? Int, 2)
+        XCTAssertEqual(((season["episodes"] as? [[String: Any]])?.first)?["number"] as? Int, 3)
+        XCTAssertNotNil(TrackerPayloads.simkl(ep)["shows"])
+        XCTAssertEqual(TrackerPayloads.animeSearch(ep), "Kitchen Physics Season 2")
+        XCTAssertEqual(TrackerPayloads.animeProgress(ep, episodes: 12).progress, 3)
+        XCTAssertFalse(TrackerPayloads.animeProgress(ep, episodes: 12).completed)
+        XCTAssertTrue(TrackerPayloads.animeProgress(ep, episodes: 3).completed)
+        XCTAssertTrue(TrackerPayloads.animeProgress(movie, episodes: nil).completed)
+    }
 }

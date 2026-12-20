@@ -77,7 +77,7 @@ jobs:
             shoot "$dev" settings -screen settings; sleep 8
             xcrun simctl io "$dev" screenshot "$out/$prefix-settings.png"
             # Keep downloaded: a rule adds the next three episodes, then the first is marked watched and replaced.
-            shoot "$dev" kept -screen downloads -demoRule YES -demoWatch YES; sleep 40
+            shoot "$dev" kept -screen downloads -demoRule YES -demoWatch YES -demoTrackers YES; sleep 40
             xcrun simctl io "$dev" screenshot "$out/$prefix-kept.png"
             sleep 45
             xcrun simctl io "$dev" screenshot "$out/$prefix-kept-later.png"

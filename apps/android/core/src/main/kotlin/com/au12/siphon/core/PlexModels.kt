@@ -103,6 +103,8 @@ data class PlexMetadata(
     val userRating: Double? = null, val rating: Double? = null,
     val media: List<PlexMedia> = emptyList(), val markers: List<Marker> = emptyList(), val chapters: List<Chapter> = emptyList(),
     val genres: List<String> = emptyList(), val directors: List<String> = emptyList(), val roles: List<PlexRole> = emptyList(),
+    /** IDs at other databases, from Plex's Guid list: "imdb" -> "tt…", "tmdb" -> "…", "tvdb" -> "…". */
+    val externalIds: Map<String, String> = emptyMap(),
 ) {
     val isWatched: Boolean get() = (viewCount ?: 0) > 0
     val isPlayable: Boolean get() = type == "movie" || type == "episode" || type == "clip"
@@ -184,6 +186,10 @@ data class PlexMetadata(
             genres = o.objects("Genre").mapNotNull { it.str("tag") },
             directors = o.objects("Director").mapNotNull { it.str("tag") },
             roles = o.objects("Role").map { PlexRole(it.str("tag"), it.str("role"), it.str("thumb")) },
+            externalIds = o.objects("Guid").mapNotNull { it.str("id") }.mapNotNull { g ->
+                val i = g.indexOf("://")
+                if (i <= 0 || i + 3 >= g.length) null else g.substring(0, i) to g.substring(i + 3)
+            }.toMap(),
         )
     }
 }

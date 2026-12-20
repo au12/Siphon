@@ -89,6 +89,9 @@ struct SettingsView: View {
                 Picker("On cellular", selection: $prefs.streamQualityCellular) { streamingChoices }
                 #endif
                 Toggle("Remember audio and subtitles", isOn: $prefs.rememberTracks)
+                NavigationLink { TrackersView() } label: {
+                    LabeledContent("Trackers", value: TrackerKind.allCases.filter { TrackerSync.shared.connected($0) }.map(\.name).joined(separator: ", ").ifEmpty("None"))
+                }
             } header: {
                 Text("Streaming")
             } footer: {
@@ -212,4 +215,8 @@ struct SettingsView: View {
         case .offline: return "Offline"
         }
     }
+}
+
+private extension String {
+    func ifEmpty(_ other: String) -> String { isEmpty ? other : self }
 }

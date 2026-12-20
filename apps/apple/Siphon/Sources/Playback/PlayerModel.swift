@@ -275,10 +275,17 @@ final class PlayerModel {
         clearRemoteCommands()
     }
 
+    private var reportedWatched = false
+
     func saveProgress(force: Bool = false) {
         guard force || Date().timeIntervalSince(lastSaved) > 10, duration > 0 else { return }
         lastSaved = Date()
         onProgress(Int64(position * 1000), Int64(duration * 1000), paused)
+        // A stream watched past 90 % goes to the trackers (a download does through its record).
+        if item.stream != nil, !reportedWatched, position >= duration * 0.9 {
+            reportedWatched = true
+            TrackerSync.shared.watched(serverId: item.serverId, ratingKey: item.ratingKey)
+        }
     }
 
     func appDidEnterBackground() {

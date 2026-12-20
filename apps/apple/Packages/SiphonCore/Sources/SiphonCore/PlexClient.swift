@@ -498,7 +498,7 @@ public struct PlexServerClient: Sendable {
     }
 
     public func metadata(_ ratingKey: String) async throws -> PlexMetadata {
-        let c = try await container("/library/metadata/\(ratingKey)", [("includeMarkers", "1"), ("includeChapters", "1")])
+        let c = try await container("/library/metadata/\(ratingKey)", [("includeMarkers", "1"), ("includeChapters", "1"), ("includeGuids", "1")])
         guard let m = c.metadata.first else { throw PlexError.notFound }
         return m
     }
@@ -510,7 +510,7 @@ public struct PlexServerClient: Sendable {
         while i < ratingKeys.count {
             let batch = ratingKeys[i..<min(ratingKeys.count, i + 40)]
             // Markers and chapters too: a download keeps them, so skip intro works offline.
-            out += try await container("/library/metadata/\(batch.joined(separator: ","))", [("includeMarkers", "1"), ("includeChapters", "1")]).metadata
+            out += try await container("/library/metadata/\(batch.joined(separator: ","))", [("includeMarkers", "1"), ("includeChapters", "1"), ("includeGuids", "1")]).metadata
             i += 40
         }
         return out

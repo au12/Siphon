@@ -149,6 +149,8 @@ public struct PlexMetadata: Decodable, Hashable, Sendable, Identifiable {
     public var genres: [String]
     public var directors: [String]
     public var roles: [PlexRole]
+    /// IDs at other databases, from Plex's Guid list: "imdb" -> "tt…", "tmdb" -> "…", "tvdb" -> "…".
+    public var externalIds: [String: String] = [:]
 
     public var id: String { ratingKey }
 
@@ -159,7 +161,10 @@ public struct PlexMetadata: Decodable, Hashable, Sendable, Identifiable {
         case originallyAvailableAt, addedAt, updatedAt, lastViewedAt, librarySectionID, studio, tagline
         case playlistType, composite, subtype, parentYear, userRating, rating
         case media = "Media", markers = "Marker", chapters = "Chapter", genres = "Genre", directors = "Director", roles = "Role"
+        case guids = "Guid"
     }
+
+    struct GuidTag: Decodable { var id: String? }
 
     struct Tag: Decodable { var tag: String? }
 
@@ -207,6 +212,10 @@ public struct PlexMetadata: Decodable, Hashable, Sendable, Identifiable {
         rating = c.flexDouble(.rating)
         media = (try? c.decodeIfPresent([PlexMedia].self, forKey: .media)) ?? []
         markers = (try? c.decodeIfPresent([PlexMarker].self, forKey: .markers)) ?? []
+        for g in ((try? c.decodeIfPresent([GuidTag].self, forKey: .guids)) ?? []).compactMap(\.id) {
+            guard let r = g.range(of: "://"), r.lowerBound > g.startIndex, r.upperBound < g.endIndex else { continue }
+            externalIds[String(g[..<r.lowerBound])] = String(g[r.upperBound...])
+        }
         chapters = (try? c.decodeIfPresent([PlexChapter].self, forKey: .chapters)) ?? []
         genres = ((try? c.decodeIfPresent([Tag].self, forKey: .genres)) ?? []).compactMap { $0.tag }
         directors = ((try? c.decodeIfPresent([Tag].self, forKey: .directors)) ?? []).compactMap { $0.tag }

@@ -246,7 +246,10 @@ final class DownloadManager {
             r.watchDirty = true
             r.watchChangedAt = Date()
         }
-        if let changed, was == false, changed.watched { events?(.watched(changed)) }
+        if let changed, was == false, changed.watched {
+            events?(.watched(changed))
+            TrackerSync.shared.watched(serverId: changed.serverId, ratingKey: changed.ratingKey)
+        }
     }
 
     func setWatched(_ id: String, _ watched: Bool) {
@@ -256,7 +259,10 @@ final class DownloadManager {
             r.watchDirty = true
             r.watchChangedAt = Date()
         }
-        if let changed { events?(.watched(changed)) }
+        if let changed {
+            events?(.watched(changed))
+            if watched { TrackerSync.shared.watched(serverId: changed.serverId, ratingKey: changed.ratingKey) }
+        }
         Task { await syncWatchState() }
     }
 
