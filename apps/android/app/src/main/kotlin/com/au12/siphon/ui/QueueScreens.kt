@@ -145,7 +145,7 @@ fun QueueScreen(nav: Nav) {
 
 @Composable
 private fun ReorderableQueueItems(items: List<QueueItem>) {
-    val rowHeight = 76.dp
+    val rowHeight = 96.dp
     val px = with(LocalDensity.current) { rowHeight.toPx() }
     var dragging by remember { mutableStateOf<String?>(null) }
     var offset by remember { mutableFloatStateOf(0f) }
