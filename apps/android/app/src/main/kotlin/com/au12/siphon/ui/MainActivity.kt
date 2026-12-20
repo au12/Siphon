@@ -218,16 +218,29 @@ sealed class Screen {
     object Queue : Screen()
 }
 
-/** One back stack per tab. */
+/**
+ * One back stack per tab. Each entry has its own id, so a screen's saved state (its scroll position) comes back when
+ * you return to it and is dropped once the entry leaves the stack.
+ */
 class Nav {
     var tab by mutableStateOf(0)
     val stacks = listOf(mutableStateListOf<Screen>(Screen.Home), mutableStateListOf<Screen>(Screen.Downloads), mutableStateListOf<Screen>(Screen.Settings),
         mutableStateListOf<Screen>(Screen.Search))
+    private var nextId = 4L
+    val ids = listOf(mutableStateListOf(0L), mutableStateListOf(1L), mutableStateListOf(2L), mutableStateListOf(3L))
+    /** Called with each entry that leaves a stack, to forget its saved state. */
+    var onForget: (Long) -> Unit = {}
     val current: Screen get() = stacks[tab].last()
-    fun push(s: Screen) { stacks[tab].add(s) }
-    fun pop(): Boolean = if (stacks[tab].size > 1) { stacks[tab].removeAt(stacks[tab].lastIndex); true } else false
-    fun select(i: Int) { if (tab == i) { while (stacks[i].size > 1) stacks[i].removeAt(stacks[i].lastIndex) } else tab = i }
+    val currentId: Long get() = ids[tab].last()
+    fun push(s: Screen) { stacks[tab].add(s); ids[tab].add(nextId++) }
+    fun pop(): Boolean = if (stacks[tab].size > 1) { stacks[tab].removeAt(stacks[tab].lastIndex); onForget(ids[tab].removeAt(ids[tab].lastIndex)); true } else false
+    /** Tapping the current tab again goes back to its top; another tab opens where it was. */
+    fun select(i: Int) {
+        if (tab == i) { while (stacks[i].size > 1) { stacks[i].removeAt(stacks[i].lastIndex); onForget(ids[i].removeAt(ids[i].lastIndex)) } } else tab = i
+    }
 }
+
+val LocalNav = androidx.compose.runtime.staticCompositionLocalOf<Nav?> { null }
 
 @Composable
 fun Root() {
@@ -248,6 +261,9 @@ fun Root() {
 fun MainScreen() {
     val t = LocalSiphon.current
     val nav = remember { Nav() }
+    val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    nav.onForget = { saved.removeState(it) }
+    val sheet by DownloadSheet.items.collectAsState()
     val records by SiphonApp.instance.downloads.records.collectAsState()
     val session by SiphonApp.instance.session.state.collectAsState()
     val wide = LocalConfiguration.current.screenWidthDp >= 720
@@ -291,7 +307,9 @@ fun MainScreen() {
         Triple("Settings", Icons.Filled.Settings, 2))
     val content: @Composable () -> Unit = {
         Box(Modifier.fillMaxSize()) {
-            AnimatedContent(nav.current, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "screen") { screen ->
+            AnimatedContent(nav.currentId to nav.current, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "screen") { (entryId, screen) ->
+              androidx.compose.runtime.CompositionLocalProvider(LocalNav provides nav) {
+              saved.SaveableStateProvider(entryId) {
                 when (screen) {
                     Screen.Home -> HomeScreen(nav)
                     Screen.Search -> SearchScreen(nav)
@@ -311,9 +329,12 @@ fun MainScreen() {
                     Screen.Trackers -> TrackersScreen(nav)
                     Screen.Queue -> QueueScreen(nav)
                 }
+              }
+              }
             }
         }
     }
+    sheet?.let { QualitySheet(it) { DownloadSheet.items.value = null } }
     demoKeep?.let { show -> KeepSheet(show.ratingKey, show.title, show.thumb) { demoKeep = null } }
     if (wide) {
         Row(Modifier.fillMaxSize()) {

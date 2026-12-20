@@ -63,6 +63,8 @@ class SiphonApp : Application() {
         super.onCreate()
         instance = this
         prefs = Prefs(this)
+        // Library answers saved on the device, so screens show at once and work offline (150 MB, oldest pruned).
+        com.au12.siphon.core.PlexCache.store = com.au12.siphon.core.FileResponseStore(java.io.File(cacheDir, "plex-responses"))
         AppLog.init(this, prefs)
         com.au12.siphon.player.PlayQueue.init(this)
         Demo.load(prefs)

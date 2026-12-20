@@ -178,7 +178,7 @@ class Session(private val context: Context, private val prefs: Prefs) {
         }
         if (!mine) return waiter.await()
         val server = _state.value.servers.firstOrNull { it.id == serverId }
-        val result = server?.let { s -> ConnectionPicker.pick(s, http)?.let { PlexServerClient(it, s.accessToken, http) } }
+        val result = server?.let { s -> ConnectionPicker.pick(s, http)?.let { PlexServerClient(it, s.accessToken, http, cacheScope = s.id) } }
         mutex.withLock {
             connecting.remove(serverId)
             if (result != null) clients[serverId] = result to System.currentTimeMillis() else clients.remove(serverId)

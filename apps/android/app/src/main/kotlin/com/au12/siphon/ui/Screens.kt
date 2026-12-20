@@ -63,6 +63,17 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.focus.focusRequester
+import com.au12.siphon.core.PlexCache
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -137,9 +148,13 @@ fun PosterCell(item: PlexMetadata, onClick: () -> Unit) {
     val records by SiphonApp.instance.downloads.records.collectAsState()
     val record = state.server?.let { s -> records.firstOrNull { it.id == DownloadRecord.makeId(s.id, item.ratingKey) } }
     val poster = when (item.type) { "episode" -> item.grandparentThumb ?: item.thumb; "playlist" -> item.composite ?: item.thumb; else -> item.thumb }
-    Column(Modifier.clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    val nav = LocalNav.current
+    var menu by remember { mutableStateOf(false) }
+    val menuable = nav != null && item.type in setOf("movie", "episode", "show", "season", "clip")
+    Column(if (menuable) Modifier.tapOrHold(onClick) { menu = true } else Modifier.clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Box {
             Poster(session.imageUrl(poster, 300, 450), title = item.title)
+            if (menuable && nav != null) ItemMenu(nav, item, menu, { menu = false })
             if (record != null) Box(Modifier.align(Alignment.TopEnd).padding(6.dp)) { Badge(record) }
             val offset = item.viewOffset
             val d = item.duration
@@ -182,10 +197,11 @@ fun HomeScreen(nav: Nav) {
     val showContinue by app.prefs.showContinueWatching.collectAsState()
     val cardWidth = posterWidth() + 14.dp
     var playlists by remember { mutableStateOf<List<PlexMetadata>>(emptyList()) }
-    LaunchedEffect(state.client?.base) {
+    val version by ScreenMemory.version.collectAsState()
+    LaunchedEffect(state.client?.base, version) {
         val c = state.client ?: return@LaunchedEffect
-        try { hubs = c.hubs(); error = null } catch (e: Exception) { error = "Couldn't load your server's home screen: ${e.message}" }
-        playlists = runCatching { c.playlists("video") }.getOrDefault(emptyList())
+        try { cacheFirst(c, { hubs() }) { hubs = it; error = null } } catch (e: Exception) { error = "Couldn't load your server's home screen: ${e.message}" }
+        runCatching { cacheFirst(c, { playlists("video") }) { playlists = it } }
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
@@ -306,51 +322,107 @@ fun LibraryScreen(nav: Nav, section: PlexDirectory) {
 fun VideoLibraryScreen(nav: Nav, section: PlexDirectory) {
     val t = LocalSiphon.current
     val state by SiphonApp.instance.session.state.collectAsState()
-    var items by remember { mutableStateOf<List<PlexMetadata>>(emptyList()) }
-    var total by remember { mutableIntStateOf(0) }
+    val version by ScreenMemory.version.collectAsState()
+    val memKey = "${state.server?.id ?: ""}.${section.key}"
+    var mode by rememberSaveable { mutableStateOf(LibraryMemory.mode(memKey)) }
+    var sort by rememberSaveable { mutableStateOf(LibraryMemory.sort(memKey)) }
+    var unwatched by rememberSaveable { mutableStateOf(LibraryMemory.unwatched(memKey)) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var applied by rememberSaveable { mutableStateOf("") }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(query) { if (query != applied) { kotlinx.coroutines.delay(300); applied = query.trim() } }
+    // The list for this server, library, sort, filter and search, kept in memory so coming back is instant.
+    val listKey = "lib|${state.server?.id}|${section.key}|$sort|$unwatched|$applied"
+    val saved = remember(listKey) { ScreenMemory.get<Pair<List<PlexMetadata>, Int>>(listKey) }
+    var items by remember(listKey) { mutableStateOf(saved?.first ?: emptyList()) }
+    var total by remember(listKey) { mutableIntStateOf(saved?.second ?: 0) }
     var loading by remember { mutableStateOf(false) }
-    var sort by remember { mutableStateOf("titleSort") }
+    var loaded by remember(listKey) { mutableStateOf(saved != null) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val grid = rememberLazyGridState()
     suspend fun more() {
         val c = state.client ?: return
         if (loading || (items.isNotEmpty() && items.size >= total)) return
         loading = true
         try {
-            val (page, tot) = c.items(section.key, items.size, 60, sort)
+            val (page, tot) = c.items(section.key, items.size, 60, sort, unwatched, applied.ifEmpty { null })
             val seen = items.map { it.ratingKey }.toSet()
             items = items + page.filter { it.ratingKey !in seen }
             total = tot
-        } catch (e: Exception) { error = "Couldn't load ${section.title}: ${e.message}" }
+            error = null
+            ScreenMemory.put(listKey, items to total)
+        } catch (e: Exception) { if (items.isEmpty()) error = "Couldn't load ${section.title}: ${e.message}" }
         loading = false
+        loaded = true
     }
-    var mode by remember { mutableStateOf("library") }
-    LaunchedEffect(section.key, sort, state.client?.base) { items = emptyList(); total = 0; more() }
+    LaunchedEffect(listKey, state.client?.base, version) {
+        val c = state.client ?: return@LaunchedEffect
+        if (items.isEmpty()) {
+            // The first page from the device first, then the server's.
+            runCatching { withContext(PlexCache.CacheOnly) { c.items(section.key, 0, 60, sort, unwatched, applied.ifEmpty { null }) } }
+                .onSuccess { (page, tot) -> if (items.isEmpty()) { items = page; total = tot; loaded = true } }
+        }
+        // Refresh what's showing quietly (watch state, new titles) without losing the scroll position.
+        try {
+            val (page, tot) = c.items(section.key, 0, maxOf(60, minOf(items.size, 300)), sort, unwatched, applied.ifEmpty { null })
+            items = page
+            total = tot
+            error = null
+            ScreenMemory.put(listKey, items to total)
+        } catch (e: Exception) { if (items.isEmpty()) error = "Couldn't load ${section.title}: ${e.message}" }
+        loaded = true
+    }
     Column(Modifier.fillMaxSize()) {
         TopBar(section.title, onBack = { nav.pop() }) {
+            if (mode == "library") IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
+                Icon(Icons.Filled.Search, "Search ${section.title}", tint = if (searching) t.accent else t.text)
+            }
             var open by remember { mutableStateOf(false) }
             Box {
-                IconButton(onClick = { open = true }) { Icon(Icons.Filled.Menu, "Sort", tint = t.text) }
+                IconButton(onClick = { open = true }) { Icon(Icons.Filled.Menu, "Sort and filter", tint = if (unwatched) t.accent else t.text) }
                 DropdownMenu(open, { open = false }) {
-                    listOf("titleSort" to "Title", "addedAt:desc" to "Recently added", "year:desc" to "Year", "rating:desc" to "Rating").forEach { (k, v) ->
-                        DropdownMenuItem(text = { Text(if (k == sort) "✓ $v" else v) }, onClick = { open = false; sort = k })
+                    listOf("titleSort" to "Title", "addedAt:desc" to "Recently added", "originallyAvailableAt:desc" to "Release date",
+                        "year:desc" to "Year", "rating:desc" to "Rating", "lastViewedAt:desc" to "Recently watched").forEach { (k, v) ->
+                        DropdownMenuItem(text = { Text(if (k == sort) "✓ $v" else v) }, onClick = { open = false; sort = k; LibraryMemory.setSort(memKey, k) })
                     }
+                    HorizontalDivider(color = t.line)
+                    DropdownMenuItem(text = { Text(if (unwatched) "✓ Unwatched only" else "Unwatched only") },
+                        onClick = { open = false; unwatched = !unwatched; LibraryMemory.setUnwatched(memKey, unwatched) })
                 }
             }
         }
         Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("recommended" to "Recommended", "library" to "Library", "collections" to "Collections").forEach { (k, v) ->
                 Text(v, color = if (mode == k) t.onAccent else t.text2, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(if (mode == k) t.accent else t.surface2).clickable { mode = k }
-                        .padding(horizontal = 14.dp, vertical = 7.dp))
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(if (mode == k) t.accent else t.surface2)
+                        .clickable { mode = k; LibraryMemory.setMode(memKey, k) }.padding(horizontal = 14.dp, vertical = 7.dp))
             }
         }
         when (mode) {
             "recommended" -> SectionHubs(nav, section)
             "collections" -> SectionCollections(nav, section)
             else -> {
+                if (searching) {
+                    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+                    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp).focusRequester(focus),
+                        singleLine = true, placeholder = { Text("Search ${section.title}", color = t.text3) },
+                        leadingIcon = { Icon(Icons.Filled.Search, null, tint = t.text3) },
+                        trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Clear", tint = t.text3) } },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = t.accent, unfocusedBorderColor = t.line, focusedTextColor = t.text,
+                            unfocusedTextColor = t.text, cursorColor = t.accent, focusedContainerColor = t.surface, unfocusedContainerColor = t.surface))
+                }
                 error?.let { Banner(it, "error", Modifier.padding(20.dp)) }
-                LazyVerticalGrid(GridCells.Adaptive(posterWidth()), Modifier.fillMaxSize(),
+                if (loaded && items.isEmpty() && error == null) {
+                    Text(when {
+                        applied.isNotEmpty() -> "Nothing in ${section.title} matches “$applied”."
+                        unwatched -> "You've watched everything in ${section.title}."
+                        else -> "${section.title} is empty."
+                    }, color = t.text2, modifier = Modifier.padding(28.dp))
+                }
+                LazyVerticalGrid(GridCells.Adaptive(posterWidth()), Modifier.fillMaxSize(), state = grid,
                     contentPadding = PaddingValues(20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                     items(items, key = { it.ratingKey }) { m ->
                         PosterCell(m) { nav.push(route(m)) }
@@ -379,23 +451,49 @@ fun ShowScreen(nav: Nav, show: PlexMetadata, initialSeason: String?) {
     val rules by SiphonApp.instance.rules.rules.collectAsState()
     val rule = state.server?.let { s -> rules.firstOrNull { it.serverId == s.id && it.ratingKey == showKey } }
     val session = SiphonApp.instance.session
-    LaunchedEffect(showKey, state.client?.base) {
+    val version by ScreenMemory.version.collectAsState()
+    // The show itself (a page opened from an episode or a menu starts with just its key and title).
+    var full by remember(showKey) { mutableStateOf(ScreenMemory.get<PlexMetadata>("meta|$showKey")) }
+    var leaves by remember(showKey) { mutableStateOf<List<PlexMetadata>>(emptyList()) }
+    LaunchedEffect(showKey, state.client?.base, version) {
         val c = state.client ?: return@LaunchedEffect
+        runCatching { cacheFirst(c, { metadata(showKey) }) { full = it; ScreenMemory.put("meta|$showKey", it) } }
         try {
-            seasons = c.children(showKey).filter { it.type == "season" }
-            if (season == null) season = seasons.firstOrNull { (it.viewedLeafCount ?: 0) < (it.leafCount ?: 0) }?.ratingKey ?: seasons.firstOrNull()?.ratingKey
-        } catch (e: Exception) { error = "Couldn't load seasons: ${e.message}" }
+            cacheFirst(c, { children(showKey).filter { it.type == "season" } }) { list ->
+                seasons = list
+                if (season == null) season = list.firstOrNull { (it.viewedLeafCount ?: 0) < (it.leafCount ?: 0) }?.ratingKey ?: list.firstOrNull()?.ratingKey
+                error = null
+            }
+        } catch (e: Exception) { if (seasons.isEmpty()) error = "Couldn't load seasons: ${e.message}" }
+        runCatching { cacheFirst(c, { allLeaves(showKey) }) { leaves = it } }
     }
-    LaunchedEffect(season, state.client?.base) {
+    LaunchedEffect(season, state.client?.base, version) {
         val c = state.client ?: return@LaunchedEffect
         val s = season ?: return@LaunchedEffect
-        try { episodes = c.children(s) } catch (e: Exception) { error = "Couldn't load episodes: ${e.message}" }
+        ScreenMemory.get<List<PlexMetadata>>("eps|$s")?.let { episodes = it }
+        try { cacheFirst(c, { children(s) }) { episodes = it; ScreenMemory.put("eps|$s", it); error = null } }
+        catch (e: Exception) { if (episodes.isEmpty()) error = "Couldn't load episodes: ${e.message}" }
+    }
+    val context = LocalContext.current
+    // The episode to watch now: one in progress, else the first unwatched, else the first.
+    val upNext = leaves.firstOrNull { (it.viewOffset ?: 0) > 20_000 && !it.isWatched } ?: leaves.firstOrNull { !it.isWatched }
+    fun playEpisode(ep: PlexMetadata) {
+        val server = state.server ?: return
+        val r = records.firstOrNull { it.id == DownloadRecord.makeId(server.id, ep.ratingKey) }
+        if (r?.state == DownloadState.READY) PlayerActivity.start(context, r.id) else if (state.isOnline) PlayerActivity.stream(context, server.id, ep.ratingKey)
     }
     Column(Modifier.fillMaxSize()) {
-        TopBar(if (show.type == "season") show.parentTitle ?: show.title else show.title, onBack = { nav.pop() })
-        LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item { Hero(show.art, if (show.type == "season") show.parentThumb ?: show.thumb else show.thumb, show.parentTitle ?: show.title,
-                listOfNotNull(show.year?.toString(), show.contentRating, show.childCount?.let { "$it seasons" }), show.summary) }
+        val h = full ?: show
+        TopBar(if (show.type == "season") show.parentTitle ?: show.title else h.title, onBack = { nav.pop() })
+        LazyColumn(state = rememberLazyListState(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item { Hero(h.art ?: show.art, showThumb ?: h.thumb, if (show.type == "season") show.parentTitle ?: show.title else h.title,
+                listOfNotNull(h.year?.toString(), h.contentRating, (h.childCount ?: seasons.size.takeIf { it > 0 })?.let { "$it season${if (it == 1) "" else "s"}" }), h.summary) }
+            upNext?.let { ep ->
+                item {
+                    val resume = (ep.viewOffset ?: 0) > 20_000
+                    PrimaryButton("${if (resume) "Resume" else if (leaves.none { it.isWatched }) "Play" else "Play next"} · ${ep.episodeLabel ?: ep.title}") { playEpisode(ep) }
+                }
+            }
             if (seasons.size > 1) item {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     seasons.forEach { s ->
@@ -430,8 +528,10 @@ fun ShowScreen(nav: Nav, show: PlexMetadata, initialSeason: String?) {
             }
             items(episodes, key = { it.ratingKey }) { ep ->
                 val record = state.server?.let { s -> records.firstOrNull { it.id == DownloadRecord.makeId(s.id, ep.ratingKey) } }
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(t.surface).clickable { nav.push(Screen.Detail(ep)) }.padding(10.dp),
+                var menu by remember { mutableStateOf(false) }
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(t.surface).tapOrHold({ nav.push(Screen.Detail(ep)) }) { menu = true }.padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically) {
+                    ItemMenu(nav, ep, menu, { menu = false }, showNavigation = false)
                     Box(Modifier.width(128.dp)) {
                         Poster(session.imageUrl(ep.thumb, 320, 180), title = ep.title, ratio = 16f / 9f, corner = 8.dp)
                         if (record != null) Box(Modifier.align(Alignment.TopEnd).padding(5.dp)) { Badge(record) }
@@ -440,6 +540,15 @@ fun ShowScreen(nav: Nav, show: PlexMetadata, initialSeason: String?) {
                     Column(Modifier.weight(1f)) {
                         Text("${ep.index?.let { "$it. " } ?: ""}${ep.title}", color = t.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2)
                         Text(listOfNotNull(ep.duration?.let { Format.duration(it) }, if (ep.isWatched) "Watched" else null).joinToString(" · "), color = t.text3, fontSize = 12.sp)
+                        val off = ep.viewOffset; val d = ep.duration
+                        if (off != null && d != null && d > 0 && off > 0 && !ep.isWatched) {
+                            Box(Modifier.padding(top = 6.dp).fillMaxWidth(0.6f).height(3.dp).clip(RoundedCornerShape(50)).background(t.surface3)) {
+                                Box(Modifier.fillMaxWidth((off.toFloat() / d).coerceIn(0f, 1f)).height(3.dp).background(t.accent))
+                            }
+                        }
+                    }
+                    if (record?.state == DownloadState.READY || state.isOnline) {
+                        IconButton(onClick = { playEpisode(ep) }) { Icon(Icons.Filled.PlayArrow, "Play ${ep.title}", tint = t.accent) }
                     }
                 }
             }
@@ -481,15 +590,17 @@ fun DetailScreen(nav: Nav, item: PlexMetadata) {
     var full by remember { mutableStateOf<PlexMetadata?>(null) }
     var showSheet by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(item.ratingKey, state.client?.base) {
+    val version by ScreenMemory.version.collectAsState()
+    LaunchedEffect(item.ratingKey, state.client?.base, version) {
         val c = state.client ?: return@LaunchedEffect
-        try { full = c.metadata(item.ratingKey) } catch (e: Exception) { error = "Couldn't load details: ${e.message}" }
+        try { cacheFirst(c, { metadata(item.ratingKey) }) { full = it; error = null } } catch (e: Exception) { if (full == null) error = "Couldn't load details: ${e.message}" }
     }
     val m = full ?: item
     val record = state.server?.let { s -> records.firstOrNull { it.id == DownloadRecord.makeId(s.id, item.ratingKey) } }
     Column(Modifier.fillMaxSize()) {
         TopBar(if (m.type == "episode") m.grandparentTitle ?: m.title else m.title, onBack = { nav.pop() })
         Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp).widthIn(max = 900.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            if (m.type == "episode") ShowBreadcrumb(nav, m)
             Hero(if (m.type == "episode") m.thumb ?: m.grandparentArt else m.art, if (m.type == "episode") m.grandparentThumb ?: m.parentThumb else m.thumb,
                 m.title, listOfNotNull(m.episodeLabel, if (m.type != "episode") m.year?.toString() else null, m.contentRating,
                     m.duration?.let { Format.duration(it) }, if (m.isWatched) "Watched" else null), m.summary)
@@ -860,9 +971,19 @@ fun DownloadDetailScreen(nav: Nav, id: String) {
         TopBar(r?.let { if (it.isEpisode) it.showTitle ?: it.title else it.title } ?: "Removed", onBack = { nav.pop() })
         if (r == null) { EmptyState("Removed", "This download is gone."); return@Column }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            // Online, the library's own entry: a way to the show and season, and to the full page.
+            val state by SiphonApp.instance.session.state.collectAsState()
+            var meta by remember(r.ratingKey) { mutableStateOf<PlexMetadata?>(null) }
+            LaunchedEffect(r.ratingKey, state.client?.base) {
+                val c = state.client ?: return@LaunchedEffect
+                if (state.server?.id != r.serverId) return@LaunchedEffect
+                runCatching { cacheFirst(c, { metadata(r.ratingKey) }) { meta = it } }
+            }
+            meta?.let { if (it.type == "episode") ShowBreadcrumb(nav, it) }
             Hero(null, null, r.title, listOfNotNull(r.showTitle, r.episodeLabel, r.year?.toString(), r.contentRating, Format.duration(r.source.durationMs)), r.summary,
                 r.backdropFile?.let { File(engine.dir(r), it) }, r.posterFile?.let { File(engine.dir(r), it) })
             StatusCard(r) { nav.pop() }
+            meta?.let { m -> TextButton(onClick = { nav.push(Screen.Detail(m)) }) { Text("Open in library", color = t.accent, fontWeight = FontWeight.SemiBold) } }
             Column(Modifier.fillMaxWidth().card(t), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("File", color = t.text3, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Text(Format.detail(r.plan, r.source), color = t.text2, fontSize = 13.sp)

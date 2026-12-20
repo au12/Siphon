@@ -350,6 +350,12 @@ fun Poster(url: String?, file: File? = null, title: String = "", ratio: Float = 
         if (data != null) {
             val builder = ImageRequest.Builder(context).data(data).crossfade(true)
             if (data is String && token != null) builder.httpHeaders(NetworkHeaders.Builder().set("X-Plex-Token", token).build())
+            if (data is String) {
+                // Cache artwork by server and path, not address, so it stays cached between home and away connections.
+                val server = SiphonApp.instance.session.state.value.server?.id ?: ""
+                val key = server + "|" + data.substringAfter("://").substringAfter('/')
+                builder.diskCacheKey(key).memoryCacheKey(key)
+            }
             AsyncImage(builder.build(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
     }
