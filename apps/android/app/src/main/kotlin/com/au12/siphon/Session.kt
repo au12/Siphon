@@ -81,7 +81,11 @@ class Session(private val context: Context, private val prefs: Prefs) {
     }
 
     suspend fun createPin(strong: Boolean): PlexPin = tv.createPin(strong)
-    fun authUrl(pin: PlexPin) = tv.authUrl(pin, "siphon://signed-in")
+
+    /** Native sign-in: email or username and password, plus the authenticator code when Plex asks for one. */
+    suspend fun signIn(login: String, password: String, code: String?) {
+        complete(tv.signIn(login.trim(), password, code))
+    }
     suspend fun waitForToken(pin: PlexPin) = tv.waitForToken(pin)
 
     suspend fun complete(token: String) {
