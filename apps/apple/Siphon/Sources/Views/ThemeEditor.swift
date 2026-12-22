@@ -118,11 +118,11 @@ struct ThemePreview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                DropShape().fill(theme.brassGradient).frame(width: 22, height: 28)
+                DropShape().fill(theme.brandGradient).frame(width: 22, height: 28)
                 Text("Siphon").font(.display(20)).foregroundStyle(theme.text)
                 Spacer()
                 Text("Ready").font(.ui(.caption).weight(.semibold)).foregroundStyle(theme.onAccent)
-                    .padding(.horizontal, 10).padding(.vertical, 5).background(theme.brassGradient, in: Capsule())
+                    .padding(.horizontal, 10).padding(.vertical, 5).background(theme.accent, in: Capsule())
             }
             HStack(spacing: 12) {
                 RoundedRectangle(cornerRadius: 8).fill(theme.surface3).frame(width: 46, height: 66)

@@ -37,6 +37,18 @@ struct OpenDownloadsIntent: AppIntent {
     }
 }
 
+struct OpenQueueIntent: AppIntent {
+    static let title: LocalizedStringResource = "Open Queue"
+    static let description = IntentDescription("Opens Siphon on what's up next.")
+    static let openAppWhenRun = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        AppModel.shared.openTab = "queue"
+        return .result()
+    }
+}
+
 struct DownloadStatusIntent: AppIntent {
     static let title: LocalizedStringResource = "Downloads Status"
     static let description = IntentDescription("Says how many downloads are ready to watch offline and how far along the rest are.")
@@ -66,5 +78,7 @@ struct SiphonShortcuts: AppShortcutsProvider {
                     shortTitle: "Downloads Status", systemImageName: "arrow.down.circle")
         AppShortcut(intent: OpenDownloadsIntent(), phrases: ["Open my \(.applicationName) downloads"],
                     shortTitle: "Open Downloads", systemImageName: "tray.full")
+        AppShortcut(intent: OpenQueueIntent(), phrases: ["Open my \(.applicationName) queue"],
+                    shortTitle: "Open Queue", systemImageName: "list.bullet")
     }
 }

@@ -14,7 +14,7 @@ struct PlayerScreen: View {
 
     /// The playback queue comes first, then the next downloaded episode.
     private var upNext: UpNext? {
-        if let q = queue.items.first { return UpNext(queued: q) }
+        if let q = queue.next(for: app) { return UpNext(queued: q) }
         return downloads.nextEpisode(after: record).map(UpNext.init(record:))
     }
 
@@ -61,18 +61,19 @@ struct PlayerScreen: View {
         Task {
             await downloads.syncWatchState()
             await app.rules.refresh(force: true, reason: "player closed")
+            app.libraryVersion += 1
         }
     }
 
     private func playNext() {
-        if let q = queue.popFirst() {
+        if let q = queue.take(for: app) {
             if let r = downloads.record(serverId: q.serverId, ratingKey: q.ratingKey), r.state == .ready {
                 model?.close()
                 model = nil
                 record = r
                 makeModel()
-            } else if !app.play(q) {
-                playNext()
+            } else {
+                app.play(q)
             }
             return
         }
@@ -357,7 +358,7 @@ struct PlayerSurface: View {
                     } label: {
                         Text(marker.type == "intro" ? "Skip intro" : (next != nil && autoNext ? "Next episode" : "Skip credits"))
                             .font(.ui(.subheadline).weight(.semibold)).foregroundStyle(theme.onAccent)
-                            .padding(.horizontal, 18).padding(.vertical, 11).background(theme.brassGradient, in: Capsule())
+                            .padding(.horizontal, 18).padding(.vertical, 11).background(theme.accent, in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .transition(.move(edge: .trailing).combined(with: .opacity))

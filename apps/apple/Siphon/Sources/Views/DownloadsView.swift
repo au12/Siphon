@@ -1,6 +1,7 @@
 import SwiftUI
 import SiphonCore
 
+/// Everything on this device and on its way: what needs attention, what's downloading, what's ready.
 struct DownloadsView: View {
     @Environment(AppModel.self) private var app
     @Environment(DownloadManager.self) private var downloads
@@ -8,84 +9,94 @@ struct DownloadsView: View {
     @Environment(\.theme) private var theme
     @State private var showPreflight = false
     @State private var confirmDelete: DownloadRecord?
+    @State private var confirmShow: DownloadedShow?
     @State private var editing: KeepRule?
 
     var body: some View {
-        let inProgress = downloads.records.filter { [.downloading, .converting, .waitingForServer, .verifying].contains($0.state) }
-        let queue = downloads.records.filter { $0.state == .queued || $0.state == .paused }.sorted { $0.order < $1.order }
+        let working = downloads.records.filter { [.downloading, .converting, .waitingForServer, .verifying].contains($0.state) }
+        let waiting = downloads.records.filter { $0.state == .queued || $0.state == .paused }.sorted { $0.order < $1.order }
         let failed = downloads.failed
-        let ready = downloads.ready.filter { !$0.isTrack }
+        let shows = DownloadedShow.group(downloads.ready.filter { $0.type == "episode" })
+        let movies = downloads.ready.filter { !$0.isTrack && $0.type != "episode" }.sorted { ($0.completedAt ?? $0.addedAt) > ($1.completedAt ?? $1.addedAt) }
         let albums = OfflineAlbum.group(downloads.ready.filter(\.isTrack))
         List {
             Section {
-                StorageSummary(showPreflight: $showPreflight)
-                PlayQueueCard()
+                StorageMeter()
+                if !downloads.ready.isEmpty {
+                    Button { showPreflight = true } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "airplane.departure").foregroundStyle(theme.accent).frame(width: 24)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Going somewhere?").font(.ui(.subheadline).weight(.semibold)).foregroundStyle(theme.text)
+                                Text("Check that every download is complete and will play.").font(.ui(.footnote)).foregroundStyle(theme.text2)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(theme.text3)
+                        }
+                        .card(theme, padding: 13)
+                    }
+                    .buttonStyle(PressStyle())
+                }
             }
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
+            .listRowBackground(Color.clear).listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: 5, leading: Screen.margin, bottom: 5, trailing: Screen.margin))
 
-            if !app.rules.rules.isEmpty {
-                Section("Kept downloaded") {
-                    ForEach(app.rules.rules) { rule in
-                        Button { editing = rule } label: { KeepRow(rule: rule) }
-                            .buttonStyle(.plain)
-                            .listRowBackground(theme.surface)
-                            .listRowSeparatorTint(theme.line)
-                    }
-                }
-            }
             if downloads.records.isEmpty {
-                EmptyState(icon: "arrow.down.circle", title: "No downloads yet",
-                           message: "Pick a movie or episode and choose Download. Siphon checks every file plays before calling it ready.")
-                    .listRowBackground(Color.clear)
+                EmptyState(icon: "arrow.down.circle", title: "Take something with you",
+                           message: "Choose Download on any movie or episode. Siphon checks that every file really plays before it calls it ready.",
+                           button: session.sections.isEmpty ? nil : "Browse your library") { app.openTab = "library" }
+                    .listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
-            if !failed.isEmpty {
-                Section("Needs attention") { ForEach(failed) { row($0) } }
-            }
-            if !inProgress.isEmpty {
-                Section("In progress") { ForEach(inProgress) { row($0) } }
-            }
-            if !queue.isEmpty {
+            if !failed.isEmpty { Section { ForEach(failed) { row($0) } } header: { head("Needs attention", "\(failed.count)") } }
+            if !working.isEmpty { Section { ForEach(working) { row($0) } } header: { head("Downloading", "\(working.count)") } }
+            if !waiting.isEmpty {
                 Section {
-                    ForEach(queue) { row($0) }
-                        .onMove { from, to in downloads.move(queue, from: from, to: to) }
-                } header: {
-                    HStack {
-                        Text("Up next")
-                        Spacer()
-                        Text("Drag to reorder").font(.ui(.caption2)).foregroundStyle(theme.text3).textCase(nil)
+                    ForEach(waiting) { row($0) }.onMove { from, to in downloads.move(waiting, from: from, to: to) }
+                } header: { head("Waiting", waiting.count > 1 ? "Hold and drag to reorder" : "") }
+            }
+            if !app.rules.rules.isEmpty {
+                Section {
+                    ForEach(app.rules.rules) { rule in
+                        Button { editing = rule } label: { KeepRow(rule: rule) }.buttonStyle(PressStyle())
+                            .listRowBackground(theme.surface).listRowSeparatorTint(theme.line)
                     }
-                }
+                } header: { head("Kept downloaded", "Siphon keeps these topped up") }
             }
-            if !ready.isEmpty {
-                Section("Ready to watch · \(ready.count)") {
-                    ForEach(ready) { row($0) }
-                }
+            if !shows.isEmpty {
+                Section {
+                    ForEach(shows) { show in
+                        DisclosureGroup {
+                            if show.serverId == session.server?.id, let key = show.key {
+                                NavigationLink(value: ShowRoute(showKey: key)) { Label("Open \(show.title)", systemImage: "tv").font(.ui(.subheadline).weight(.semibold)).foregroundStyle(theme.accent) }
+                                    .listRowBackground(theme.surface)
+                            }
+                            ForEach(show.episodes) { row($0) }
+                        } label: { DownloadedShowRow(show: show) }
+                        .tint(theme.accent)
+                        .listRowBackground(theme.surface).listRowSeparatorTint(theme.line)
+                        .contextMenu { showMenu(show) }
+                    }
+                } header: { head("TV shows", "\(shows.count)") }
             }
+            if !movies.isEmpty { Section { ForEach(movies) { row($0) } } header: { head("Movies", "\(movies.count)") } }
             if !albums.isEmpty {
-                Section("Music · \(albums.count == 1 ? "1 album" : "\(albums.count) albums")") {
+                Section {
                     ForEach(albums) { album in
                         OfflineAlbumRow(album: album)
-                            .listRowBackground(theme.surface)
-                            .listRowSeparatorTint(theme.line)
+                            .listRowBackground(theme.surface).listRowSeparatorTint(theme.line)
                             .contextMenu {
                                 Button { MusicPlayer.shared.play(album.tracks.map { MusicTrack.make($0) }, from: 0) } label: { Label("Play", systemImage: "play") }
-                                Button { MusicPlayer.shared.play(album.tracks.map { MusicTrack.make($0) }, from: 0, shuffle: true) } label: {
-                                    Label("Shuffle", systemImage: "shuffle")
-                                }
-                                Button(role: .destructive) { Task { for t in album.tracks { await downloads.remove(t.id) } } } label: {
-                                    Label("Remove album", systemImage: "trash")
-                                }
+                                Button { MusicPlayer.shared.play(album.tracks.map { MusicTrack.make($0) }, from: 0, shuffle: true) } label: { Label("Shuffle", systemImage: "shuffle") }
+                                Button(role: .destructive) { Task { for t in album.tracks { await downloads.remove(t.id) } } } label: { Label("Remove album", systemImage: "trash") }
                             }
                     }
-                }
+                } header: { head("Music", albums.count == 1 ? "1 album" : "\(albums.count) albums") }
             }
         }
         .listStyle(.inset)
-        .scrollContentBackground(.hidden)
-        .background(theme.bg.ignoresSafeArea())
+        .screenBackground(theme)
         .navigationTitle("Downloads")
-        .animation(.snappy, value: downloads.records.map(\.state))
+        .animation(.snappy, value: downloads.marks)
         .sheet(isPresented: $showPreflight) { PreflightView() }
         .sheet(item: $editing) { rule in KeepSheet(showKey: rule.ratingKey, title: rule.title, thumb: rule.thumb) }
         .confirmationDialog("Remove this download?", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }),
@@ -94,10 +105,34 @@ struct DownloadsView: View {
         } message: { r in
             Text("\(Format.bytes(r.bytesDone)) will be freed. It stays on \(r.serverName).")
         }
+        .confirmationDialog("Remove these downloads?", isPresented: Binding(get: { confirmShow != nil }, set: { if !$0 { confirmShow = nil } }),
+                            titleVisibility: .visible, presenting: confirmShow) { show in
+            Button("Remove \(show.episodes.count) episodes", role: .destructive) { Task { for r in show.episodes { await downloads.remove(r.id) } } }
+        } message: { show in
+            Text("\(Format.bytes(show.bytes)) will be freed. \(show.title) stays on your server.")
+        }
         .refreshable {
             await downloads.syncWatchState()
             await app.rules.refresh(force: true, reason: "pulled to refresh")
         }
+    }
+
+    private func head(_ title: String, _ note: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(.display(19)).foregroundStyle(theme.text)
+            Spacer()
+            Text(note).font(.ui(.footnote)).foregroundStyle(theme.text3)
+        }
+        .textCase(nil).padding(.vertical, 4)
+    }
+
+    @ViewBuilder private func showMenu(_ show: DownloadedShow) -> some View {
+        let watched = show.episodes.filter(\.watched)
+        Button { for r in show.episodes where !r.watched { PlayQueue.shared.add(r) }; app.show("Added to your queue") } label: { Label("Add unwatched to queue", systemImage: "text.badge.plus") }
+        if !watched.isEmpty {
+            Button(role: .destructive) { Task { for r in watched { await downloads.remove(r.id) } } } label: { Label("Remove \(watched.count) watched", systemImage: "eye.slash") }
+        }
+        Button(role: .destructive) { confirmShow = show } label: { Label("Remove all episodes", systemImage: "trash") }
     }
 
     private func row(_ r: DownloadRecord) -> some View {
@@ -112,15 +147,52 @@ struct DownloadsView: View {
             }
             .swipeActions(edge: .leading) {
                 if let hold = downloads.holds[r.id], hold != .offline {
-                    Button { downloads.downloadNow(r.id) } label: { Label("Download now", systemImage: "arrow.down.circle") }.tint(theme.accent)
+                    Button { downloads.downloadNow(r.id) } label: { Label("Download now", systemImage: "arrow.down.circle") }.tint(theme.accentDeep)
                 }
                 if r.state == .ready {
                     Button { downloads.setWatched(r.id, !r.watched) } label: {
                         Label(r.watched ? "Unwatched" : "Watched", systemImage: r.watched ? "eye.slash" : "eye")
-                    }.tint(theme.accent)
+                    }.tint(theme.accentDeep)
                 }
             }
             .contextMenu { RecordActions(record: r, confirmDelete: $confirmDelete) }
+    }
+}
+
+/// The downloaded episodes of one show, together.
+struct DownloadedShow: Identifiable {
+    var serverId: String
+    var key: String?
+    var title: String
+    var episodes: [DownloadRecord]
+    var id: String { serverId + "/" + (key ?? title) }
+    var bytes: Int64 { episodes.reduce(0) { $0 + $1.bytesDone } }
+
+    static func group(_ records: [DownloadRecord]) -> [DownloadedShow] {
+        Dictionary(grouping: records) { $0.serverId + "/" + ($0.showRatingKey ?? $0.showTitle ?? $0.id) }.values.map { eps in
+            let sorted = eps.sorted { ($0.seasonIndex ?? 0, $0.episodeIndex ?? 0) < ($1.seasonIndex ?? 0, $1.episodeIndex ?? 0) }
+            return DownloadedShow(serverId: sorted[0].serverId, key: sorted[0].showRatingKey, title: sorted[0].showTitle ?? sorted[0].title, episodes: sorted)
+        }
+        .sorted { LibraryQuery.titleKey($0.title, titleSort: nil) < LibraryQuery.titleKey($1.title, titleSort: nil) }
+    }
+}
+
+struct DownloadedShowRow: View {
+    var show: DownloadedShow
+    @Environment(DownloadManager.self) private var downloads
+    @Environment(\.theme) private var theme
+    var body: some View {
+        let left = show.episodes.filter { !$0.watched }.count
+        let art = show.episodes.first { $0.posterFile != nil }
+        HStack(spacing: 12) {
+            PosterView(request: nil, file: art.flatMap { r in r.posterFile.map { downloads.directory(r).appendingPathComponent($0) } }, title: show.title, corner: 7).frame(width: 46)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(show.title).font(.ui(.subheadline).weight(.semibold)).foregroundStyle(theme.text).lineLimit(1)
+                Text("\(show.episodes.count) episode\(show.episodes.count == 1 ? "" : "s") · \(Format.bytes(show.bytes))").font(.ui(.caption)).foregroundStyle(theme.text2)
+                Text(left == 0 ? "All watched" : "\(left) to watch").font(.ui(.caption)).foregroundStyle(theme.text3)
+            }
+        }
+        .padding(.vertical, 4)
     }
 }
 
@@ -135,8 +207,8 @@ struct RecordActions: View {
         if record.state == .ready {
             Button { app.playing = record } label: { Label("Play", systemImage: "play") }
             if !record.isTrack {
-                Button { PlayQueue.shared.add(record, next: true); app.show("Plays next") } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
-                Button { PlayQueue.shared.add(record); app.show("Added to the queue") } label: { Label("Add to Queue", systemImage: "text.badge.plus") }
+                Button { PlayQueue.shared.add(record, next: true); app.show("Plays next") } label: { Label("Play next", systemImage: "text.line.first.and.arrowtriangle.forward") }
+                Button { PlayQueue.shared.add(record); app.show("Added to your queue") } label: { Label("Add to queue", systemImage: "text.badge.plus") }
             }
             Button { downloads.setWatched(record.id, !record.watched) } label: {
                 Label(record.watched ? "Mark unwatched" : "Mark watched", systemImage: record.watched ? "eye.slash" : "eye")
@@ -149,8 +221,8 @@ struct RecordActions: View {
         if record.state == .failed { Button { downloads.retry(record.id) } label: { Label("Retry", systemImage: "arrow.clockwise") } }
         if record.state == .paused { Button { downloads.resume(record.id) } label: { Label("Resume", systemImage: "play") } }
         if record.state.isActive && record.state != .verifying { Button { downloads.pause(record.id) } label: { Label("Pause", systemImage: "pause") } }
-        // To the title in the library, when the server it came from is the one connected.
-        if session.isOnline, session.server?.id == record.serverId, !record.isTrack {
+        // To the title in the library, when it came from the server in use. Works offline from the saved library.
+        if session.server?.id == record.serverId, !record.isTrack {
             Section {
                 if record.isEpisode, let show = record.showRatingKey {
                     Button { router?.push(ShowRoute(showKey: show, seasonIndex: record.seasonIndex)) } label: {
@@ -174,13 +246,12 @@ struct DownloadRow: View {
     @State private var justFinished = false
 
     var body: some View {
-        let fraction = downloads.fraction(record)
         HStack(spacing: 12) {
             PosterView(request: nil, file: record.posterFile.map { downloads.directory(record).appendingPathComponent($0) }, title: record.title)
                 .frame(width: 46)
                 .overlay(alignment: .bottomTrailing) {
                     if record.state == .ready {
-                        Image(systemName: "checkmark.circle.fill").font(.system(size: 16)).foregroundStyle(theme.accent)
+                        Image(systemName: "checkmark.circle.fill").font(.system(size: 16)).foregroundStyle(theme.success)
                             .background(Circle().fill(theme.bg)).offset(x: 5, y: 5)
                             .scaleEffect(justFinished ? 1.25 : 1)
                     }
@@ -191,12 +262,7 @@ struct DownloadRow: View {
                 if record.isEpisode {
                     Text([record.episodeLabel, record.title].compactMap { $0 }.joined(separator: " · ")).font(.ui(.caption)).foregroundStyle(theme.text2).lineLimit(1)
                 }
-                switch record.state {
-                case .converting, .waitingForServer: StripeBar(fraction: record.serverProgress.map { $0 / 100 }, height: 5)
-                case .verifying: SweepBar(height: 5)
-                case .downloading, .paused, .queued: LiquidBar(fraction: fraction, height: 5)
-                default: EmptyView()
-                }
+                DownloadBar(record: record, height: 5)
                 Text(downloads.status(record))
                     .font(.ui(.caption2)).foregroundStyle(record.state == .failed ? theme.danger : theme.text3).lineLimit(2)
             }
@@ -211,7 +277,7 @@ struct DownloadRow: View {
             } else if record.state == .ready {
                 Button { app.playing = record } label: {
                     Image(systemName: "play.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(theme.onAccent)
-                        .frame(width: 34, height: 34).background(theme.brassGradient, in: Circle())
+                        .frame(width: 34, height: 34).background(theme.accent, in: Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Play")
@@ -229,33 +295,6 @@ struct DownloadRow: View {
             withAnimation(.spring(response: 0.3, dampingFraction: 0.45)) { justFinished = true }
             Task { try? await Task.sleep(nanoseconds: 450_000_000); withAnimation(.spring) { justFinished = false } }
         }
-    }
-}
-
-struct StorageSummary: View {
-    @Binding var showPreflight: Bool
-    @Environment(DownloadManager.self) private var downloads
-    @Environment(Preferences.self) private var prefs
-    @Environment(\.theme) private var theme
-    var body: some View {
-        let free = DiskSpace.available(at: downloads.root) ?? 0
-        let used = downloads.usedBytes
-        let limit = prefs.storage.limitBytes
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(Format.bytes(used)).font(.display(22)).foregroundStyle(theme.text)
-                Text(limit.map { "used of \(Format.bytes($0)) · \(Format.bytes(free)) free" } ?? "used · \(Format.bytes(free)) free")
-                    .font(.ui(.caption)).foregroundStyle(theme.text3)
-                if let limit, limit > 0 {
-                    LiquidBar(fraction: min(1, Double(used) / Double(limit)), height: 4).frame(maxWidth: 180)
-                }
-            }
-            Spacer()
-            Button { showPreflight = true } label: { Label("Preflight", systemImage: "airplane.departure") }
-                .buttonStyle(SecondaryButtonStyle())
-                .disabled(downloads.ready.isEmpty)
-        }
-        .card(theme, padding: 14)
     }
 }
 
@@ -295,7 +334,7 @@ struct PreflightView: View {
             }
             .frame(maxWidth: .infinity)
             .background(theme.bg.ignoresSafeArea())
-            .navigationTitle("Preflight")
+            .navigationTitle("Trip check")
             .inlineTitle()
         }
         .frame(minWidth: 420, minHeight: 480)
@@ -306,7 +345,8 @@ struct PreflightView: View {
     }
 }
 
-/// A download's own page, which works offline.
+/// A download's own page, which works offline: the same page the title has in the library, or for a title from another
+/// server, what the download itself knows.
 struct DownloadDetailView: View {
     var id: String
     @Environment(AppModel.self) private var app
@@ -316,41 +356,50 @@ struct DownloadDetailView: View {
 
     var body: some View {
         if let r = downloads.record(id) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    if r.isEpisode, session.isOnline, session.server?.id == r.serverId {
-                        ShowBreadcrumb(showTitle: r.showTitle, showKey: r.showRatingKey, seasonIndex: r.seasonIndex)
-                    }
-                    Hero(art: nil, poster: nil, title: r.isEpisode ? r.title : r.title,
-                         meta: [r.showTitle, r.episodeLabel, r.year.map(String.init), r.contentRating, Format.duration(ms: r.source.durationMs)].compactMap { $0 },
-                         summary: r.summary,
-                         localBackdrop: r.backdropFile.map { downloads.directory(r).appendingPathComponent($0) },
-                         localPoster: r.posterFile.map { downloads.directory(r).appendingPathComponent($0) })
-                    DownloadStatusCard(record: r)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("File").font(.ui(.caption).weight(.semibold)).foregroundStyle(theme.text3)
-                        Text(Format.detail(r.plan, source: r.source)).font(.ui(.footnote)).foregroundStyle(theme.text2)
-                        Text("Plays in \(r.engine == "native" ? "the built-in player" : "mpv")").font(.ui(.footnote)).foregroundStyle(theme.text2)
-                        if let v = r.verify {
-                            Label(v.detail, systemImage: v.ok ? "checkmark.seal" : "xmark.seal")
-                                .font(.ui(.footnote)).foregroundStyle(v.ok ? theme.accent : theme.danger)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .card(theme)
-                }
-                .padding(20)
-                .frame(maxWidth: 900, alignment: .leading)
-            }
-            .screenBackground(theme)
-            .navigationTitle(r.isEpisode ? (r.showTitle ?? r.title) : r.title)
-            .inlineTitle()
+            if r.serverId == session.server?.id, !r.isTrack { DetailView(item: DeviceLibrary.item(for: r)) } else { own(r) }
         } else {
-            EmptyState(icon: "trash", title: "Removed", message: "This download is gone.")
+            EmptyState(icon: "trash", title: "Removed", message: "This download is gone.").screenBackground(theme)
         }
+    }
+
+    private func own(_ r: DownloadRecord) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Hero(art: nil, title: r.title, meta: [r.showTitle, r.episodeLabel, r.year.map(String.init), r.contentRating, Format.duration(ms: r.source.durationMs)].compactMap { $0 },
+                     file: r.backdropFile.map { downloads.directory(r).appendingPathComponent($0) })
+                VStack(alignment: .leading, spacing: 18) {
+                    if r.state == .ready {
+                        Button { app.playing = r } label: { Label(r.viewOffsetMs > 0 ? "Resume" : "Play", systemImage: "play.fill") }.buttonStyle(PrimaryButtonStyle(wide: Device.isPhone))
+                    }
+                    DownloadStatusCard(record: r)
+                    Text("From \(r.serverName)").font(.ui(.footnote)).foregroundStyle(theme.text3)
+                    if let summary = r.summary { Text(summary).font(.ui(.body)).foregroundStyle(theme.text2).lineSpacing(4) }
+                }
+                .padding(.horizontal, Screen.margin).frame(maxWidth: 900, alignment: .leading)
+            }
+            .padding(.bottom, 30)
+        }
+        .heroPage(r.title, theme: theme)
     }
 }
 
+/// What a download is made of: the file, the player it's for and how its check went.
+struct FileCard: View {
+    var record: DownloadRecord
+    @Environment(\.theme) private var theme
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Downloaded file").font(.ui(.caption).weight(.semibold)).foregroundStyle(theme.text3)
+            Text(Format.detail(record.plan, source: record.source)).font(.ui(.footnote)).foregroundStyle(theme.text2)
+            Text("Plays in \(record.engine == "native" ? "the built-in player" : "mpv")").font(.ui(.footnote)).foregroundStyle(theme.text2)
+            if let v = record.verify {
+                Label(v.detail, systemImage: v.ok ? "checkmark.seal" : "xmark.seal").font(.ui(.footnote)).foregroundStyle(v.ok ? theme.success : theme.danger)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(theme, padding: 14)
+    }
+}
 
 /// One keep-downloaded show in the Downloads list.
 struct KeepRow: View {

@@ -25,12 +25,24 @@ struct Theme: Equatable, Identifiable {
     var danger: Color
     var success: Color
     var isLight = false
+    /// How round cards and buttons are.
+    var radius: CGFloat = 14
 
-    static let forest = Theme(id: "forest", name: "Forest", bg: Color(hex: "#0B1612")!, surface: Color(hex: "#0F1E18")!,
-                              surface2: Color(hex: "#142720")!, surface3: Color(hex: "#1B3229")!, line: Color(hex: "#25392F")!,
-                              text: Color(hex: "#F1ECDD")!, text2: Color(hex: "#A9B2A7")!, text3: Color(hex: "#8B958A")!,
-                              accent: Color(hex: "#C9A35B")!, accentLight: Color(hex: "#EEDBA4")!, accentDeep: Color(hex: "#8A6528")!,
-                              onAccent: Color(hex: "#1A1408")!, danger: Color(hex: "#E8735F")!, success: Color(hex: "#8FC79A")!)
+    static let forest = Theme(id: "forest", name: "Forest", bg: Color(hex: "#0C1A15")!, surface: Color(hex: "#13261F")!,
+                              surface2: Color(hex: "#1C352B")!, surface3: Color(hex: "#244237")!, line: Color(hex: "#2A4A3D")!,
+                              text: Color(hex: "#F5F0E1")!, text2: Color(hex: "#B7C3B8")!, text3: Color(hex: "#8FA095")!,
+                              accent: Color(hex: "#E2B45C")!, accentLight: Color(hex: "#F3D699")!, accentDeep: Color(hex: "#A87A2C")!,
+                              onAccent: Color(hex: "#1D1403")!, danger: Color(hex: "#F08A74")!, success: Color(hex: "#86D6A0")!, radius: 14)
+    static let marquee = Theme(id: "marquee", name: "Marquee", bg: Color(hex: "#0F1014")!, surface: Color(hex: "#181A20")!,
+                              surface2: Color(hex: "#23262E")!, surface3: Color(hex: "#2C303A")!, line: Color(hex: "#2D313B")!,
+                              text: Color(hex: "#F6F4EF")!, text2: Color(hex: "#B4B6BF")!, text3: Color(hex: "#8B8E99")!,
+                              accent: Color(hex: "#FF8A4C")!, accentLight: Color(hex: "#FFB88F")!, accentDeep: Color(hex: "#C75A22")!,
+                              onAccent: Color(hex: "#1F0D03")!, danger: Color(hex: "#FF7A6B")!, success: Color(hex: "#6FD39B")!, radius: 12)
+    static let daylight = Theme(id: "daylight", name: "Daylight", bg: Color(hex: "#FAF7F2")!, surface: Color(hex: "#FFFFFF")!,
+                              surface2: Color(hex: "#EFE9DF")!, surface3: Color(hex: "#E6DED1")!, line: Color(hex: "#E4DCCF")!,
+                              text: Color(hex: "#1D1A2B")!, text2: Color(hex: "#5B566B")!, text3: Color(hex: "#716C81")!,
+                              accent: Color(hex: "#5B3FD6")!, accentLight: Color(hex: "#8A74E8")!, accentDeep: Color(hex: "#432BA8")!,
+                              onAccent: Color(hex: "#FFFFFF")!, danger: Color(hex: "#C23B2A")!, success: Color(hex: "#1A7A4C")!, isLight: true, radius: 18)
     static let ink = Theme(id: "ink", name: "Ink", bg: Color(hex: "#0E0F12")!, surface: Color(hex: "#15171B")!,
                            surface2: Color(hex: "#1C1F24")!, surface3: Color(hex: "#252931")!, line: Color(hex: "#2C3038")!,
                            text: Color(hex: "#F3EEE7")!, text2: Color(hex: "#B1ADA7")!, text3: Color(hex: "#8E8A85")!,
@@ -52,7 +64,7 @@ struct Theme: Equatable, Identifiable {
                              accent: Color(hex: "#9A7430")!, accentLight: Color(hex: "#C9A35B")!, accentDeep: Color(hex: "#6E5120")!,
                              onAccent: Color(hex: "#FFFDF8")!, danger: Color(hex: "#B8442F")!, success: Color(hex: "#3E7D4C")!, isLight: true)
 
-    static let all: [Theme] = [.forest, .ink, .harbor, .midnight, .paper]
+    static let all: [Theme] = [.forest, .marquee, .daylight, .ink, .harbor, .midnight, .paper]
     static func named(_ id: String) -> Theme { all.first { $0.id == id } ?? .forest }
 
     func withAccent(_ c: Color) -> Theme {
@@ -64,7 +76,8 @@ struct Theme: Equatable, Identifiable {
         return t
     }
 
-    var brassGradient: LinearGradient {
+    /// The icon's own shading, for the drop itself. Buttons and bars are a flat `accent`.
+    var brandGradient: LinearGradient {
         LinearGradient(colors: [accentLight, accent, accentDeep], startPoint: UnitPoint(x: 0.2, y: 0), endPoint: UnitPoint(x: 0.8, y: 1))
     }
     var colorScheme: ColorScheme { isLight ? .light : .dark }

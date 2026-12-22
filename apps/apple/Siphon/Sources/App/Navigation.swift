@@ -7,13 +7,20 @@ import SiphonCore
 final class Router {
     var path = NavigationPath()
     func push<V: Hashable>(_ value: V) { path.append(value) }
+    /// Back to the start of the stack, as tapping a tab again does.
+    func home() { path = NavigationPath() }
 }
 
 /// A navigation stack with its own router and every browse screen registered. Recreate it (with `.id`) to start a
 /// section again from the top.
 struct RoutedStack<Root: View>: View {
-    @ViewBuilder var root: () -> Root
-    @State private var router = Router()
+    @State private var router: Router
+    var root: () -> Root
+
+    init(router: Router? = nil, @ViewBuilder root: @escaping () -> Root) {
+        _router = State(initialValue: router ?? Router())
+        self.root = root
+    }
 
     var body: some View {
         NavigationStack(path: $router.path) {
@@ -36,10 +43,19 @@ struct ItemRoute: Hashable {
     var ratingKey: String
 }
 
+/// Everything on this device, as a grid.
+struct OnDeviceRoute: Hashable {}
+/// Settings, pushed from the profile button on iPhone.
+struct SettingsRoute: Hashable {}
+/// Every playlist on the server.
+struct PlaylistsRoute: Hashable {}
+
 /// Loads an item for an `ItemRoute` (saved copy first) and shows its page.
 struct ItemRouteView: View {
     var route: ItemRoute
+    @Environment(AppModel.self) private var app
     @Environment(Session.self) private var session
+    @Environment(DownloadManager.self) private var downloads
     @Environment(\.theme) private var theme
     @State private var item: PlexMetadata?
     @State private var error: String?
@@ -55,40 +71,21 @@ struct ItemRouteView: View {
             }
         }
         .screenBackground(theme)
-        .task(id: route) {
-            guard let client = session.client else { error = "The server isn't reachable right now."; return }
-            if let e = await CacheFirst.load({ try await client.metadata(route.ratingKey) }, apply: { item = $0 }) {
-                error = e.localizedDescription
-            }
+        .task(id: "\(route.ratingKey)|\(session.readKey)") {
+            guard item == nil, let library = session.library else { return }
+            let failed = await CacheFirst.load({ try await library.metadata(route.ratingKey) }, apply: { item = $0 })
+            // Never opened with a connection: what the download itself knows is enough for a page.
+            if item == nil, let server = session.server, let r = downloads.record(serverId: server.id, ratingKey: route.ratingKey) { item = DeviceLibrary.item(for: r) }
+            if item == nil, let failed { error = failed.localizedDescription }
         }
     }
 }
 
-/// Loads the show for a `ShowRoute` (from the device first when it's saved) and shows it.
+/// A show opened by key. The page itself reads the saved copy and the server.
 struct ShowRouteView: View {
     var route: ShowRoute
-    @Environment(Session.self) private var session
-    @Environment(\.theme) private var theme
-    @State private var show: PlexMetadata?
-    @State private var error: String?
-
     var body: some View {
-        Group {
-            if let show {
-                ShowView(show: show, initialSeason: route.seasonKey, initialSeasonIndex: route.seasonIndex)
-            } else if let error {
-                EmptyState(icon: "exclamationmark.triangle", title: "Couldn't open the show", message: error)
-            } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-        .screenBackground(theme)
-        .task(id: route) {
-            guard let client = session.client else { error = "The server isn't reachable right now."; return }
-            if let e = await CacheFirst.load({ try await client.metadata(route.showKey) }, apply: { show = $0 }) {
-                error = e.localizedDescription
-            }
-        }
+        ShowView(show: PlexMetadata(ratingKey: route.showKey, type: "show", title: ""), initialSeason: route.seasonKey, initialSeasonIndex: route.seasonIndex)
     }
 }
 

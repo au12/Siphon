@@ -10,7 +10,15 @@ import UIKit
 @MainActor
 @Observable
 final class DownloadManager {
-    private(set) var records: [DownloadRecord] = []
+    private(set) var records: [DownloadRecord] = [] {
+        didSet {
+            let next = DeviceMarks(records)
+            if next != marks { marks = next }
+        }
+    }
+    /// What's on this device, by title. Changes only when a download's state does, so a grid of posters isn't redrawn
+    /// for every chunk that arrives.
+    private(set) var marks = DeviceMarks()
     /// Bytes of chunks still on their way, per download, so progress moves smoothly between chunks.
     private(set) var live: [String: Int64] = [:]
     private(set) var unreadable: [String] = []
@@ -937,4 +945,38 @@ enum DownloadEvent {
     case failed(DownloadRecord)
     /// The watched state changed (here, on another device, or on the server).
     case watched(DownloadRecord)
+}
+
+/// Which titles are on this device or on their way, for posters and lists.
+struct DeviceMarks: Equatable {
+    enum Mark: Equatable { case ready, working, paused, failed }
+    private(set) var items: [String: Mark] = [:]
+    /// Downloads under way or waiting their turn.
+    private(set) var workingCount = 0
+    private(set) var failedCount = 0
+    private var shows: [String: Int] = [:]
+
+    init() {}
+
+    init(_ records: [DownloadRecord]) {
+        for r in records {
+            switch r.state {
+            case .ready: items[r.id] = .ready
+            case .failed: items[r.id] = .failed; failedCount += 1
+            case .paused: items[r.id] = .paused
+            default: items[r.id] = .working; workingCount += 1
+            }
+            if r.state == .ready, r.type == "episode", let show = r.showRatingKey { shows[r.serverId + "/" + show, default: 0] += 1 }
+        }
+    }
+
+    /// Episodes of a show ready on this device.
+    func ready(server: String, show: String) -> Int { shows[server + "/" + show] ?? 0 }
+
+    /// Rating keys of the movies and shows with something ready here, for the Downloaded filter.
+    func available(server: String) -> Set<String> {
+        let titles = DownloadRecord.makeId(serverId: server, ratingKey: ""), whole = server + "/"
+        return Set(items.filter { $0.value == .ready && $0.key.hasPrefix(titles) }.keys.map { String($0.dropFirst(titles.count)) }
+            + shows.keys.filter { $0.hasPrefix(whole) }.map { String($0.dropFirst(whole.count)) })
+    }
 }

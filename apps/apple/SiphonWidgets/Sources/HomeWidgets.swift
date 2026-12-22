@@ -2,10 +2,10 @@ import SwiftUI
 import UIKit
 import WidgetKit
 
-private let brass = Color(red: 0.79, green: 0.64, blue: 0.36)
-private let forest = Color(red: 0.04, green: 0.09, blue: 0.07)
-private let forest2 = Color(red: 0.08, green: 0.15, blue: 0.12)
-private let cream = Color(red: 0.95, green: 0.93, blue: 0.87)
+private let brass = Color(red: 0.89, green: 0.71, blue: 0.36)
+private let forest = Color(red: 0.05, green: 0.10, blue: 0.08)
+private let forest2 = Color(red: 0.11, green: 0.21, blue: 0.17)
+private let cream = Color(red: 0.96, green: 0.94, blue: 0.88)
 
 struct SnapshotEntry: TimelineEntry {
     var date: Date

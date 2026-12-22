@@ -11,7 +11,7 @@ struct MusicLibraryView: View {
     @Environment(\.theme) private var theme
     @State private var mode = "artists"
     @State private var items: [PlexMetadata] = []
-    @State private var total = 0
+    @State private var shownKey = ""
     @State private var loading = false
     @State private var error: String?
 
@@ -28,49 +28,41 @@ struct MusicLibraryView: View {
                     ForEach(items) { item in
                         NavigationLink(value: item) { SquareCell(item: item, round: item.type == "artist") }
                             .buttonStyle(.plain)
-                            .onAppear { if item.id == items.last?.id { Task { await loadMore() } } }
                     }
                 }
-                if loading { ProgressView().frame(maxWidth: .infinity).padding(30) }
+                if loading && items.isEmpty { ProgressView().frame(maxWidth: .infinity).padding(30) }
                 if let error { Banner(kind: .error, icon: "exclamationmark.triangle", text: error) }
                 if !loading && items.isEmpty && error == nil {
                     EmptyState(icon: "music.note", title: "Nothing here", message: mode == "playlists" ? "No music playlists on this server." : "This library is empty.")
                 }
             }
-            .padding(20)
+            .padding(Screen.margin)
         }
         .screenBackground(theme)
         .navigationTitle(section.title)
-        .task(id: "\(section.key)|\(mode)|\(session.client?.base.absoluteString ?? "")") { await reload() }
+        .task(id: "\(section.key)|\(mode)|\(session.readKey)") { await reload() }
     }
 
+    /// The whole list, saved copy first. Artists and albums come a few hundred at a time.
     private func reload() async {
-        items = []; total = 0; error = nil
-        await loadMore()
-    }
-
-    private func loadMore() async {
-        guard let client = session.client, !loading, items.isEmpty || items.count < total else { return }
+        guard let library = session.library else { return }
+        if shownKey != "\(section.key)|\(mode)" { items = []; shownKey = "\(section.key)|\(mode)" }
+        error = nil
         loading = true
         defer { loading = false }
-        do {
-            switch mode {
-            case "playlists":
-                guard items.isEmpty else { return }
-                items = try await client.playlists(type: "audio")
-                total = items.count
-            case "albums":
-                let page = try await client.music(section: section.key, type: 9, start: items.count, size: 60)
-                items += page.items.filter { new in !items.contains { $0.id == new.id } }
-                total = page.total
-            default:
-                let page = try await client.items(section: section.key, start: items.count, size: 60)
-                items += page.items.filter { new in !items.contains { $0.id == new.id } }
-                total = page.total
+        let key = section.key, mode = mode
+        let failed = await CacheFirst.load({ () async throws -> [PlexMetadata] in
+            if mode == "playlists" { return try await library.playlists(type: "audio") }
+            var all: [PlexMetadata] = [], seen = Set<String>()
+            while true {
+                let page = mode == "albums" ? try await library.music(section: key, type: 9, start: all.count, size: 300)
+                    : try await library.items(section: key, start: all.count, size: 300)
+                let fresh = page.items.filter { seen.insert($0.ratingKey).inserted }
+                all += fresh
+                if fresh.isEmpty || all.count >= page.total { return all }
             }
-        } catch {
-            self.error = "Couldn't load \(section.title): \(error.localizedDescription)"
-        }
+        }, apply: { items = $0 })
+        if let failed { session.readFailed(failed); error = session.isOnline ? "Couldn't load \(section.title): \(failed.localizedDescription)" : "\(section.title) hasn't been saved on this \(Device.model) yet. Downloaded albums are in Downloads." }
     }
 }
 
@@ -82,7 +74,7 @@ struct SquareCell: View {
     @Environment(\.theme) private var theme
     var body: some View {
         VStack(alignment: round ? .center : .leading, spacing: 6) {
-            PosterView(request: session.imageRequest(item.composite ?? item.thumb, width: 400, height: 400), title: item.title, ratio: 1,
+            PosterView(request: session.cover(item.composite ?? item.thumb), title: item.title, ratio: 1,
                        corner: round ? 200 : 10)
             Text(item.title).font(.ui(.footnote).weight(.medium)).foregroundStyle(theme.text).lineLimit(1)
             Text(subtitle).font(.ui(.caption2)).foregroundStyle(theme.text3).lineLimit(1)
@@ -113,7 +105,7 @@ struct ArtistView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 HStack(spacing: 16) {
-                    PosterView(request: session.imageRequest(artist.thumb, width: 400, height: 400), title: artist.title, ratio: 1, corner: 200)
+                    PosterView(request: session.cover(artist.thumb), title: artist.title, ratio: 1, corner: 200)
                         .frame(width: Device.isPhone ? 110 : 150)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(artist.title).font(.display(Device.isPhone ? 26 : 34)).foregroundStyle(theme.text)
@@ -133,8 +125,8 @@ struct ArtistView: View {
         .screenBackground(theme)
         .navigationTitle(artist.title)
         .inlineTitle()
-        .task {
-            guard let client = session.client else { return }
+        .task(id: session.readKey) {
+            guard let client = session.library else { return }
             let key = artist.ratingKey
             if let failed = await CacheFirst.load({ try await client.children(key) }, apply: { albums = $0 }) { self.error = "Couldn't load albums: \(failed.localizedDescription)" }
         }
@@ -155,7 +147,7 @@ struct AlbumView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(alignment: .bottom, spacing: 16) {
-                    PosterView(request: session.imageRequest(album.thumb, width: 500, height: 500), title: album.title, ratio: 1)
+                    PosterView(request: session.cover(album.thumb), title: album.title, ratio: 1)
                         .frame(width: Device.isPhone ? 140 : 200)
                         .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
                     VStack(alignment: .leading, spacing: 6) {
@@ -165,7 +157,7 @@ struct AlbumView: View {
                     }
                 }
                 HStack(spacing: 10) {
-                    Button { play(from: 0) } label: { Label("Play", systemImage: "play.fill") }.buttonStyle(PrimaryButtonStyle())
+                    Button { play(from: 0) } label: { Label("Play", systemImage: "play.fill") }.buttonStyle(PrimaryButtonStyle(wide: false))
                     Button { play(from: 0, shuffle: true) } label: { Label("Shuffle", systemImage: "shuffle") }.buttonStyle(SecondaryButtonStyle())
                     Button { Task { await downloadAll() } } label: {
                         Label(allDownloaded ? "Downloaded" : "Download", systemImage: allDownloaded ? "checkmark.circle" : "arrow.down.circle")
@@ -188,8 +180,8 @@ struct AlbumView: View {
         .screenBackground(theme)
         .navigationTitle(album.title)
         .inlineTitle()
-        .task {
-            guard let client = session.client else { return }
+        .task(id: session.readKey) {
+            guard let client = session.library else { return }
             let key = album.ratingKey
             if let failed = await CacheFirst.load({ try await client.children(key) }, apply: { tracks = $0 }) { self.error = "Couldn't load tracks: \(failed.localizedDescription)" }
         }
@@ -224,7 +216,6 @@ struct TrackRow: View {
     @Environment(DownloadManager.self) private var downloads
     @Environment(\.theme) private var theme
     var body: some View {
-        let record = session.server.flatMap { downloads.record(serverId: $0.id, ratingKey: track.ratingKey) }
         Button(action: action) {
             HStack(spacing: 12) {
                 Group {
@@ -240,7 +231,7 @@ struct TrackRow: View {
                 }
                 Spacer()
                 if track.lyricsKey != nil { Image(systemName: "quote.bubble").font(.ui(.caption)).foregroundStyle(theme.text3) }
-                DownloadBadge(record: record, fraction: record.map { downloads.fraction($0) } ?? 0)
+                DeviceBadge(serverId: session.server?.id, ratingKey: track.ratingKey, size: 20)
                 Text(Format.clock(seconds: Double(track.duration ?? 0) / 1000)).font(.ui(.caption).monospacedDigit()).foregroundStyle(theme.text3)
             }
             .padding(.vertical, 10)
@@ -265,17 +256,18 @@ struct CollectionView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Hero(art: collection.art, poster: collection.thumb, title: collection.title,
-                     meta: [items.isEmpty ? nil : "\(items.count) titles"].compactMap { $0 }, summary: collection.summary)
+                HStack(alignment: .bottom, spacing: 16) {
+                    PosterView(request: session.poster(collection.thumb), title: collection.title).frame(width: Device.isPhone ? 110 : 150)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(collection.title).font(.display(Device.isPhone ? 26 : 34)).foregroundStyle(theme.text)
+                        if !items.isEmpty { Text("\(items.count) titles").font(.ui(.subheadline)).foregroundStyle(theme.text2) }
+                    }
+                }
+                if let summary = collection.summary, !summary.isEmpty { Text(summary).font(.ui(.subheadline)).foregroundStyle(theme.text2) }
                 let playable = items.filter(\.isPlayable)
                 if !playable.isEmpty {
                     HStack(spacing: 10) {
-                        if session.isOnline, let server = session.server {
-                            Button {
-                                app.streaming = StreamRequest(serverId: server.id, ratingKey: playable[0].ratingKey, title: playable[0].title, queue: playable.map(\.ratingKey))
-                            } label: { Label("Play all", systemImage: "play.fill") }
-                            .buttonStyle(PrimaryButtonStyle())
-                        }
+                        Button { app.playAll(playable) } label: { Label("Play all", systemImage: "play.fill") }.buttonStyle(PrimaryButtonStyle(wide: false))
                         Button { sheetItems = playable } label: { Label("Download all", systemImage: "arrow.down.circle") }
                             .buttonStyle(SecondaryButtonStyle())
                             .disabled(!session.downloadsAllowed)
@@ -292,8 +284,8 @@ struct CollectionView: View {
         .navigationTitle(collection.title)
         .inlineTitle()
         .sheet(item: Binding(get: { sheetItems.map(ItemBatch.init) }, set: { sheetItems = $0?.items })) { QualitySheet(items: $0.items) }
-        .task {
-            guard let client = session.client else { return }
+        .task(id: session.readKey) {
+            guard let client = session.library else { return }
             let key = collection.ratingKey
             if let failed = await CacheFirst.load({ try await client.collectionItems(key) }, apply: { items = $0 }) { self.error = "Couldn't load the collection: \(failed.localizedDescription)" }
         }
@@ -316,7 +308,7 @@ struct PlaylistView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(alignment: .bottom, spacing: 16) {
-                    PosterView(request: session.imageRequest(playlist.composite ?? playlist.thumb, width: 500, height: 500), title: playlist.title, ratio: 1)
+                    PosterView(request: session.cover(playlist.composite ?? playlist.thumb), title: playlist.title, ratio: 1)
                         .frame(width: Device.isPhone ? 130 : 180)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(playlist.title).font(.display(Device.isPhone ? 24 : 32)).foregroundStyle(theme.text)
@@ -325,7 +317,7 @@ struct PlaylistView: View {
                 }
                 if !items.isEmpty {
                     HStack(spacing: 10) {
-                        Button { playAll(shuffle: false) } label: { Label("Play", systemImage: "play.fill") }.buttonStyle(PrimaryButtonStyle())
+                        Button { playAll(shuffle: false) } label: { Label("Play", systemImage: "play.fill") }.buttonStyle(PrimaryButtonStyle(wide: false))
                         if isAudio { Button { playAll(shuffle: true) } label: { Label("Shuffle", systemImage: "shuffle") }.buttonStyle(SecondaryButtonStyle()) }
                         Button {
                             if isAudio {
@@ -358,8 +350,8 @@ struct PlaylistView: View {
         .navigationTitle(playlist.title)
         .inlineTitle()
         .sheet(item: Binding(get: { sheetItems.map(ItemBatch.init) }, set: { sheetItems = $0?.items })) { QualitySheet(items: $0.items) }
-        .task {
-            guard let client = session.client else { return }
+        .task(id: session.readKey) {
+            guard let client = session.library else { return }
             let key = playlist.ratingKey
             if let failed = await CacheFirst.load({ try await client.playlistItems(key) }, apply: { items = $0 }) { self.error = "Couldn't load the playlist: \(failed.localizedDescription)" }
         }
@@ -367,8 +359,7 @@ struct PlaylistView: View {
 
     private func playAll(shuffle: Bool) {
         if isAudio { play(from: 0, shuffle: shuffle); return }
-        guard let server = session.server, let first = items.first(where: \.isPlayable) else { return }
-        app.streaming = StreamRequest(serverId: server.id, ratingKey: first.ratingKey, title: first.title, queue: items.filter(\.isPlayable).map(\.ratingKey))
+        app.playAll(items)
     }
 
     private func play(from i: Int, shuffle: Bool = false) {
@@ -383,7 +374,7 @@ struct PlaylistRow: View {
     @Environment(\.theme) private var theme
     var body: some View {
         HStack(spacing: 12) {
-            PosterView(request: session.imageRequest(item.type == "episode" ? (item.thumb ?? item.grandparentThumb) : item.art ?? item.thumb, width: 320, height: 180),
+            PosterView(request: session.still(item.type == "episode" ? (item.thumb ?? item.grandparentThumb) : item.art ?? item.thumb),
                        title: item.title, ratio: 16 / 9, corner: 8)
                 .frame(width: Device.isPhone ? 112 : 150)
             VStack(alignment: .leading, spacing: 3) {
@@ -409,7 +400,7 @@ struct NowPlayingBar: View {
         let player = MusicPlayer.shared
         if let track = player.current {
             HStack(spacing: 12) {
-                PosterView(request: session.imageRequest(track.thumb, width: 120, height: 120), file: track.artworkFile, title: track.album ?? track.title,
+                PosterView(request: session.cover(track.thumb), file: track.artworkFile, title: track.album ?? track.title,
                            ratio: 1, corner: 6)
                     .frame(width: 42)
                 VStack(alignment: .leading, spacing: 2) {
@@ -453,7 +444,7 @@ struct NowPlayingView: View {
             VStack(spacing: 18) {
                 if let track = player.current {
                     HStack(spacing: 14) {
-                        PosterView(request: session.imageRequest(track.thumb, width: 600, height: 600), file: track.artworkFile,
+                        PosterView(request: session.cover(track.thumb), file: track.artworkFile,
                                    title: track.album ?? track.title, ratio: 1, corner: 12)
                             .frame(width: Device.isPhone ? 96 : 140)
                         VStack(alignment: .leading, spacing: 4) {

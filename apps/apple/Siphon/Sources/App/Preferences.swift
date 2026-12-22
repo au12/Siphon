@@ -38,11 +38,20 @@ final class Preferences {
     var showContinueWatching: Bool { didSet { d.set(showContinueWatching, forKey: "showContinueWatching") } }
     /// A custom accent colour as hex, or empty for the theme's own.
     var accentHex: String { didSet { d.set(accentHex, forKey: "accentHex") } }
-    var debugLog: Bool { didSet { d.set(debugLog, forKey: "debugLog"); Log.shared.enabled = debugLog } }
+    /// Debug mode: a detailed log on this device, off again by itself after a week.
+    var debugLog: Bool {
+        didSet {
+            d.set(debugLog, forKey: "debugLog")
+            d.set(debugLog ? Date().timeIntervalSince1970 : 0, forKey: "debugSince")
+            Log.shared.enabled = debugLog
+        }
+    }
     /// Streaming quality on the home network, away from home, and on mobile data (an id from `Spec.streaming`).
     var streamQualityHome: String { didSet { d.set(streamQualityHome, forKey: "streamQualityHome") } }
     var streamQualityAway: String { didSet { d.set(streamQualityAway, forKey: "streamQualityAway") } }
     var streamQualityCellular: String { didSet { d.set(streamQualityCellular, forKey: "streamQualityCellular") } }
+    /// Save the posters of the whole library on Wi-Fi, so it looks complete offline and never waits for a picture.
+    var saveArtwork: Bool { didSet { d.set(saveArtwork, forKey: "saveArtwork") } }
     /// Start each episode with the audio and subtitle language last chosen for its show.
     var rememberTracks: Bool { didSet { d.set(rememberTracks, forKey: "rememberTracks") } }
 
@@ -52,7 +61,7 @@ final class Preferences {
                               "showSkipButtons": true, "subtitleScale": 1.0, "themeId": "forest", "accentHex": "", "debugLog": false,
                               "chargingOnly": false, "storageLimitGB": 0, "keepFreeGB": 2, "makeRoom": true, "notify": true,
                               "posterSize": "medium", "showContinueWatching": true, "streamQualityHome": "original",
-                              "streamQualityAway": "12m", "streamQualityCellular": "4m", "rememberTracks": true, "videoScaling": "fit"])
+                              "streamQualityAway": "12m", "streamQualityCellular": "4m", "rememberTracks": true, "saveArtwork": true, "videoScaling": "fit"])
         defaultPreset = d.string(forKey: "defaultPreset") ?? "original"
         allowCellular = d.bool(forKey: "allowCellular")
         simultaneousDownloads = min(4, max(1, d.integer(forKey: "simultaneousDownloads")))
@@ -74,11 +83,13 @@ final class Preferences {
         posterSize = d.string(forKey: "posterSize") ?? "medium"
         showContinueWatching = d.bool(forKey: "showContinueWatching")
         accentHex = d.string(forKey: "accentHex") ?? ""
-        debugLog = d.bool(forKey: "debugLog")
+        let since = d.double(forKey: "debugSince")
+        debugLog = d.bool(forKey: "debugLog") && (since == 0 || Date().timeIntervalSince1970 - since < 7 * 86_400)
         streamQualityHome = d.string(forKey: "streamQualityHome") ?? "original"
         streamQualityAway = d.string(forKey: "streamQualityAway") ?? "12m"
         streamQualityCellular = d.string(forKey: "streamQualityCellular") ?? "4m"
         rememberTracks = d.bool(forKey: "rememberTracks")
+        saveArtwork = d.bool(forKey: "saveArtwork")
         Log.shared.enabled = debugLog
     }
 
@@ -169,15 +180,12 @@ final class Log: @unchecked Sendable {
         }
     }
 
-    /// The log file with a header describing the device, ready to share.
-    func export() -> URL {
-        var text = "Siphon \(Device.appVersion) on \(Device.platform) \(Device.osVersion) (\(Device.model))\n\n"
+    /// What's been recorded: the file in debug mode, otherwise the newest lines.
+    func text() -> String {
         queue.sync {
-            if let saved = try? String(contentsOf: fileURL, encoding: .utf8), !saved.isEmpty { text += saved } else { text += recent.joined(separator: "\n") }
+            if let saved = try? String(contentsOf: fileURL, encoding: .utf8), !saved.isEmpty { return saved }
+            return recent.joined(separator: "\n")
         }
-        let out = FileManager.default.temporaryDirectory.appendingPathComponent("Siphon log.txt")
-        try? text.write(to: out, atomically: true, encoding: .utf8)
-        return out
     }
 
     func clear() {
@@ -187,9 +195,17 @@ final class Log: @unchecked Sendable {
         }
     }
 
-    /// Tokens never reach the log.
+    private static let private_: [(NSRegularExpression, String)] = [
+        ("(X-Plex-Token=|token=|\"authToken\":\")[A-Za-z0-9_\\-]+", "$1•••"),
+        ("[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}", "•email•"),
+        ("[A-Za-z0-9.\\-]+\\.plex\\.direct", "•server•"),
+        ("\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b", "•address•"),
+    ].compactMap { p, t in (try? NSRegularExpression(pattern: p, options: [.caseInsensitive])).map { ($0, t) } }
+
+    /// Sign-ins, email addresses and server addresses never reach the log.
     static func redact(_ s: String) -> String {
-        guard let regex = try? NSRegularExpression(pattern: "(X-Plex-Token=|token=|\"authToken\":\")[A-Za-z0-9_\\-]+", options: [.caseInsensitive]) else { return s }
-        return regex.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "$1•••")
+        private_.reduce(s) { text, rule in
+            rule.0.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: rule.1)
+        }
     }
 }

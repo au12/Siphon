@@ -153,7 +153,7 @@ struct DropFill: View {
             ZStack {
                 DropShape().fill(theme.surface3)
                 Wave(level: fraction, phase: phase * 2.2)
-                    .fill(theme.brassGradient)
+                    .fill(theme.accent)
                     .clipShape(DropShape())
                 DropShape().stroke(theme.accent.opacity(0.7), lineWidth: 1.5)
             }

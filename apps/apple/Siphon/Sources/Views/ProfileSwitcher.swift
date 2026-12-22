@@ -89,6 +89,7 @@ struct ProfileSwitcher: View {
             defer { working = nil }
             do {
                 try await session.switchUser(user, pin: pin)
+                AppModel.shared.libraryVersion += 1
                 dismiss()
             } catch PlexError.wrongPin {
                 error = "That PIN isn't right."

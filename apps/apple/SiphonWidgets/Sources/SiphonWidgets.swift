@@ -13,9 +13,9 @@ struct SiphonWidgets: WidgetBundle {
 
 /// Download progress on the Lock Screen and in the Dynamic Island.
 struct DownloadLiveActivity: Widget {
-    private let brass = Color(red: 0.79, green: 0.64, blue: 0.36)
-    private let forest = Color(red: 0.04, green: 0.09, blue: 0.07)
-    private let cream = Color(red: 0.95, green: 0.93, blue: 0.87)
+    private let brass = Color(red: 0.89, green: 0.71, blue: 0.36)
+    private let forest = Color(red: 0.05, green: 0.10, blue: 0.08)
+    private let cream = Color(red: 0.96, green: 0.94, blue: 0.88)
 
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: DownloadActivityAttributes.self) { context in

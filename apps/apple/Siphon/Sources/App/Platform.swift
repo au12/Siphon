@@ -29,6 +29,15 @@ enum Device {
         #endif
     }
 
+    /// Whether mobile data settings make sense here.
+    static var hasCellular: Bool {
+        #if os(iOS)
+        return true
+        #else
+        return false
+        #endif
+    }
+
     static var deviceClass: String {
         #if os(iOS)
         return UIDevice.current.userInterfaceIdiom == .pad ? "tablet" : "phone"

@@ -185,6 +185,8 @@ public struct PlexAccount: Codable, Sendable, Hashable {
         self.thumb = thumb; self.hasPlexPass = hasPlexPass
     }
 
+    /// plex.tv's answer. Only what's needed, and a field in an unexpected shape is left out rather than failing the
+    /// whole sign-in.
     struct Wire: Decodable {
         var id: Int?
         var uuid: String?
@@ -192,9 +194,23 @@ public struct PlexAccount: Codable, Sendable, Hashable {
         var title: String?
         var email: String?
         var thumb: String?
-        var subscription: Sub?
-        var roles: [String]?
-        struct Sub: Decodable { var active: Bool? }
+        var subscribed = false
+        var roles: [String] = []
+
+        enum CodingKeys: String, CodingKey { case id, uuid, username, title, email, thumb, subscription, roles }
+        enum SubKeys: String, CodingKey { case active }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = c.flexInt(.id)
+            uuid = c.flexString(.uuid)
+            username = c.flexString(.username)
+            title = c.flexString(.title)
+            email = c.flexString(.email)
+            thumb = c.flexString(.thumb)
+            subscribed = (try? c.nestedContainer(keyedBy: SubKeys.self, forKey: .subscription))?.flexBool(.active) ?? false
+            roles = (try? c.decodeIfPresent([String].self, forKey: .roles)) ?? []
+        }
     }
 }
 
@@ -287,7 +303,7 @@ public struct PlexTV: Sendable {
 
     public func account(token: String) async throws -> PlexAccount {
         let w = try await http.json(PlexAccount.Wire.self, PlexHTTP.url(base, "/api/v2/user"), token: token)
-        let pass = (w.subscription?.active ?? false) || (w.roles ?? []).contains("plexpass")
+        let pass = w.subscribed || w.roles.contains("plexpass")
         return PlexAccount(id: w.id ?? 0, uuid: w.uuid, username: w.username ?? w.title ?? "Plex user", title: w.title,
                            email: w.email, thumb: w.thumb, hasPlexPass: pass)
     }
@@ -641,6 +657,16 @@ public struct PlexServerClient: Sendable {
     /// A library's own rows (recently added, unwatched, and so on).
     public func sectionHubs(_ section: String) async throws -> [PlexHub] {
         try await container("/hubs/sections/\(section)", [("count", "16")]).hubs
+    }
+
+    /// Everything in a row that shows only its first few ("See all"), by the row's own key.
+    public func hubItems(_ key: String) async throws -> [PlexMetadata] {
+        let parts = key.split(separator: "?", maxSplits: 1).map(String.init)
+        let query: [(String, String)] = parts.count < 2 ? [] : parts[1].split(separator: "&").map {
+            let kv = $0.split(separator: "=", maxSplits: 1).map(String.init)
+            return (kv[0].removingPercentEncoding ?? kv[0], kv.count > 1 ? (kv[1].removingPercentEncoding ?? kv[1]) : "")
+        }
+        return try await container(parts.first ?? key, query, headers: ["X-Plex-Container-Start": "0", "X-Plex-Container-Size": "200"]).metadata
     }
 
     /// Search across the server: one row per kind (movies, shows, episodes, collections, artists, albums, tracks).

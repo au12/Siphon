@@ -17,6 +17,7 @@ final class AppModel {
     let conditions = ConditionsMonitor()
     let downloads: DownloadManager
     let rules: RuleEngine
+    let library: LibraryModel
     private let reporter: ProgressReporter
     var playing: DownloadRecord?
     /// A title playing straight from the server.
@@ -26,7 +27,9 @@ final class AppModel {
     var themeLink: String?
     /// The Watch Together sheet (join someone nearby).
     var showTogether = false
-    /// A tab to switch to, from a widget, a shortcut or a link ("home", "downloads", "search").
+    /// Signing in again over the app, when Plex no longer accepts the saved sign-in.
+    var showSignIn = false
+    /// A tab to switch to, from a widget, a shortcut or a link ("home", "library", "search", "downloads", "queue").
     var openTab: String?
     /// Titles to download, from a context menu: the quality sheet opens for them.
     var downloadSheet: [PlexMetadata]?
@@ -35,11 +38,11 @@ final class AppModel {
     private var started = false
 
     init() {
-        // Library answers kept on the device, so screens open instantly and refresh behind.
-        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        PlexCache.store = FileResponseStore(directory: caches.appendingPathComponent("plex-responses", isDirectory: true))
+        // Library answers kept on the device, so screens open instantly (with or without a connection) and refresh behind.
+        PlexCache.store = FileResponseStore(directory: AppFolders.make("responses"))
         downloads = DownloadManager(session: session, prefs: prefs, conditions: conditions)
         rules = RuleEngine(session: session, downloads: downloads, prefs: prefs)
+        library = LibraryModel(session: session, downloads: downloads, prefs: prefs, conditions: conditions)
         reporter = ProgressReporter(downloads: downloads)
     }
 
@@ -47,14 +50,22 @@ final class AppModel {
         guard !started else { return }
         started = true
         URLCache.shared = URLCache(memoryCapacity: 16 << 20, diskCapacity: 100 << 20)
-        Task.detached(priority: .background) { ImageCache.shared.prune() }
+        Task.detached(priority: .background) { ImageCache.shared.prune(); AppFolders.removeOld() }
         if Demo.server != nil { Log.shared.enabled = true }
-        conditions.onChange = { [weak self] in self?.downloads.pump() }
+        conditions.onChange = { [weak self] in
+            guard let self else { return }
+            downloads.pump()
+            networkChanged()
+        }
+        session.onConnect = { [weak self] in self?.connected() }
         conditions.start()
         downloads.events = { [weak self] event in self?.handle(event) }
         rules.playingId = { [weak self] in self?.playing?.id }
-        await session.start()
+        // Downloads first: they're what works everywhere. Neither waits for a server.
         await downloads.start()
+        await session.start()
+        Task { await library.open() }
+        keepTrying()
         await rules.start()
         reporter.start()
         Log.info("Siphon \(Device.appVersion) started on \(Device.platform) \(Device.osVersion)")
@@ -75,8 +86,46 @@ final class AppModel {
         return session.client != nil
     }
 
+    /// A server answered: bring what's saved up to date, most useful first.
+    private func connected() {
+        Task {
+            await library.loadHome()
+            await library.open(maxAge: 300)
+            await library.keepShows()
+            library.saveArtwork()
+        }
+    }
+
+    private var lastNetwork: DeviceConditions?
+    private func networkChanged() {
+        let now = conditions.current
+        defer { lastNetwork = now }
+        guard let last = lastNetwork, last.online != now.online || last.metered != now.metered else { return }
+        // Home to away, or signal gone: find out now which address works, if any.
+        Task { try? await Task.sleep(nanoseconds: 500_000_000); await session.connect() }
+    }
+
+    /// While the app is open without a connection, tries the server again every 20 seconds.
+    private func keepTrying() {
+        Task { [weak self] in
+            while true {
+                try? await Task.sleep(nanoseconds: 20_000_000_000)
+                guard let self else { return }
+                guard downloads.appActive, session.phase == .signedIn, !session.isOnline, conditions.current.online else { continue }
+                if session.servers.isEmpty { await session.refresh(force: true) } else { await session.connect() }
+            }
+        }
+    }
+
+    func signOut() {
+        session.signOut()
+        PlayQueue.shared.clear()
+        Task { await library.signedOut() }
+    }
+
     private func handle(_ event: DownloadEvent) {
         Notifier.post(event, appActive: downloads.appActive, enabled: prefs.notify)
+        if case .ready(let r) = event, r.type == "episode" { Task { await library.keepShows() } }
         if case .watched(let r) = event, r.ruleId != nil || rules.rule(serverId: r.serverId, showKey: r.showRatingKey ?? "") != nil {
             Task { await rules.refresh(force: true, reason: "\(r.displayTitle) \(r.watched ? "watched" : "unwatched")") }
         }
@@ -218,6 +267,7 @@ struct SiphonApp: App {
                 .environment(model.session)
                 .environment(model.downloads)
                 .environment(model.prefs)
+                .environment(model.library)
                 .environment(\.theme, model.prefs.theme)
                 .tint(model.prefs.theme.accent)
                 .font(.ui(.body))
@@ -229,6 +279,8 @@ struct SiphonApp: App {
                         model.downloads.appDidBecomeActive()
                         Task {
                             await model.session.refresh()
+                            await model.library.loadHome()
+                            await model.library.open(maxAge: 600)
                             await model.rules.refresh(reason: "app opened")
                         }
                     case .background:

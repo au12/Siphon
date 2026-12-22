@@ -5,8 +5,6 @@ struct RootView: View {
     @Environment(AppModel.self) private var app
     @Environment(Session.self) private var session
     @Environment(\.theme) private var theme
-    /// Screenshot runs open one of the v0.2 screens over the app ("theme", "subtitles", "keep").
-    @State private var demoSheet: String?
     @State private var together = WatchTogether.shared
 
     var body: some View {
@@ -31,49 +29,6 @@ struct RootView: View {
             #endif
         }
         .animation(.easeInOut(duration: 0.3), value: session.phase)
-        .task {
-            // End-to-end runs: open a ready download in the player ("native", "mpv" or "any").
-            guard Demo.server != nil, let which = UserDefaults.standard.string(forKey: "demoPlay") else { return }
-            for _ in 0..<60 where !app.downloads.ready.contains(where: { which == "any" || $0.engine == which }) {
-                try? await Task.sleep(nanoseconds: 500_000_000)
-            }
-            app.playing = app.downloads.ready.first { which == "any" || $0.engine == which }
-        }
-        .task {
-            // End-to-end runs: connect every tracker to the mock (device codes, a pasted token, MyAnimeList's exchange).
-            guard Demo.server != nil, UserDefaults.standard.bool(forKey: "demoTrackers") else { return }
-            let sync = TrackerSync.shared
-            for kind in [TrackerKind.trakt, .simkl] {
-                if let code = try? await sync.client.startDevice(kind) { try? await sync.waitForApproval(kind, code: code) }
-            }
-            sync.save(TrackerToken(access: "anilist-token"), for: .anilist)
-            if let token = try? await sync.client.malExchange(code: "mock-code", verifier: "demo") { sync.save(token, for: .mal) }
-            Log.info("Demo: trackers connected: \(TrackerKind.allCases.filter(sync.connected).map(\.name).joined(separator: ", "))")
-        }
-        .task {
-            // End-to-end runs: play (and download) the first album of the mock music library.
-            guard Demo.server != nil, UserDefaults.standard.bool(forKey: "demoMusic") else { return }
-            guard await app.waitForConnection(), let client = app.session.client, let server = app.session.server,
-                  let album = try? await client.music(section: "3", type: 9, start: 0, size: 5).items.first,
-                  let tracks = try? await client.children(album.ratingKey), !tracks.isEmpty else {
-                Log.error("Demo: no music to play")
-                return
-            }
-            let added = await MusicDownloads.add(tracks)
-            Log.info("Demo: playing \(album.title) (\(added) tracks queued for download)")
-            MusicPlayer.shared.play(tracks.compactMap { MusicTrack.make($0, serverId: server.id, client: client) }, from: 0)
-        }
-        .task {
-            // End-to-end runs: stream a mock movie, at a quality that makes the server convert it ("4m") or as it is.
-            guard Demo.server != nil, let title = UserDefaults.standard.string(forKey: "demoStream") else { return }
-            guard await app.waitForConnection(), let client = app.session.client, let server = app.session.server,
-                  let movie = try? await client.items(section: "1", start: 0, size: 20).items.first(where: { $0.title == title }) else {
-                Log.error("Demo: nothing to stream")
-                return
-            }
-            app.streaming = StreamRequest(serverId: server.id, ratingKey: movie.ratingKey, title: movie.title,
-                                          quality: UserDefaults.standard.string(forKey: "demoStreamQuality"))
-        }
         .overlay(alignment: .bottom) {
             if let toast = app.toast {
                 Text(toast).font(.ui(.subheadline).weight(.medium)).foregroundStyle(theme.text)
@@ -85,35 +40,24 @@ struct RootView: View {
             }
         }
         .animation(.spring(duration: 0.35), value: app.toast)
-        .task(id: session.phase) {
-            guard session.phase == .signedIn, let screen = Demo.screen, ["theme", "subtitles", "keep"].contains(screen) else { return }
-            if screen == "keep" { for _ in 0..<40 where app.rules.rules.isEmpty { try? await Task.sleep(nanoseconds: 500_000_000) } }
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-            demoSheet = screen
-        }
-        .sheet(item: Binding(get: { demoSheet.map(DemoSheet.init) }, set: { demoSheet = $0?.id })) { sheet in
-            switch sheet.id {
-            case "theme": NavigationStack { ThemeEditor() }
-            case "subtitles": NavigationStack { SubtitleStyleView() }
-            default:
-                if let rule = app.rules.rules.first { KeepSheet(showKey: rule.ratingKey, title: rule.title, thumb: rule.thumb) }
-            }
-        }
         .onOpenURL { url in
             // A shared theme: siphon://theme/…
             if url.absoluteString.hasPrefix(ThemeMath.linkPrefix) { app.themeLink = url.absoluteString }
             // MyAnimeList's sign-in coming back: siphon://mal?code=…
             if url.host == "mal" { Task { await TrackerSync.shared.handleCallback(url) } }
-            // Widgets and shortcuts: siphon://play/<download>, siphon://downloads, siphon://home, siphon://search.
+            // Widgets and shortcuts: siphon://play/<download>, siphon://downloads, siphon://queue, and the other tabs.
             switch url.host {
             case "play":
                 let id = url.path.removingPercentEncoding.map { String($0.drop(while: { $0 == "/" })) } ?? ""
                 if let r = app.downloads.record(id), r.state == .ready { app.streaming = nil; app.playing = r } else { app.openTab = "downloads" }
-            case "downloads", "home", "search": app.openTab = url.host
+            case "downloads", "home", "search", "library", "queue": app.openTab = url.host
             default: break
             }
         }
+        .modifier(DemoHooks())
         .sheet(isPresented: $app.showTogether) { WatchTogetherView() }
+        .sheet(isPresented: $app.showSignIn) { SignInView(again: true) }
+        .onChange(of: session.needsSignIn) { _, needed in if !needed { app.showSignIn = false } }
         .sheet(item: Binding(get: { app.downloadSheet.map(ItemBatch.init) }, set: { app.downloadSheet = $0?.items })) { batch in
             QualitySheet(items: batch.items)
         }
@@ -131,49 +75,6 @@ struct RootView: View {
             }
             }
         }
-        .task {
-            // End-to-end runs: queue two movies and a shuffled season, show the queue, then play it.
-            guard Demo.server != nil, UserDefaults.standard.bool(forKey: "demoPlayQueue") else { return }
-            guard await app.waitForConnection(), let client = app.session.client,
-                  let movies = try? await client.items(section: "1", start: 0, size: 5).items,
-                  let show = try? await client.items(section: "2", start: 0, size: 20).items.first(where: { $0.title == "Kitchen Physics" }),
-                  let season = try? await client.children(show.ratingKey).first(where: { $0.type == "season" }) else {
-                Log.error("Demo: nothing to queue")
-                return
-            }
-            let q = PlayQueue.shared
-            q.clear()
-            for m in movies.prefix(2) { _ = await q.add(m, scope: .items, session: app.session) }
-            let n = await q.add(season, scope: .season, shuffle: true, session: app.session)
-            _ = await q.add(movies[2], scope: .items, next: true, session: app.session)
-            Log.info("Demo: queue has \(q.items.count) (\(n) shuffled episodes): \(q.items.map(\.displayTitle).joined(separator: " | "))")
-            app.openTab = "downloads"
-            try? await Task.sleep(nanoseconds: 8_000_000_000)
-            app.playQueue()
-            Log.info("Demo: playing the queue, \(q.items.count) left")
-        }
-        .task {
-            // End-to-end runs: host Watch Together from the player, join it from a second session on this device over
-            // the loopback address, pause from the guest and check that the host's player paused.
-            guard Demo.server != nil, UserDefaults.standard.bool(forKey: "demoTogether") else { return }
-            for _ in 0..<80 where together.player == nil {
-                try? await Task.sleep(nanoseconds: 500_000_000)
-                if let p = together.lastOpened, together.role == .off, p.duration > 0 { together.startHosting(p.item, player: p) }
-            }
-            guard let host = together.player else { Log.error("Demo: Watch Together had no player to host"); return }
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
-            let guest = WatchTogether()
-            guest.join(address: "127.0.0.1")
-            for _ in 0..<20 where guest.hostItem == nil { try? await Task.sleep(nanoseconds: 500_000_000) }
-            guard guest.hostItem != nil else { Log.error("Demo: Watch Together guest couldn't join"); guest.stop(); return }
-            guest.command("pause")
-            for _ in 0..<20 where !host.paused { try? await Task.sleep(nanoseconds: 250_000_000) }
-            Log.info("Demo: Watch Together guest saw \(guest.hostItem?.title ?? "?"), \(together.people.count) joined, host \(host.paused ? "paused" : "still playing") after the guest paused")
-            guest.command("play")
-            try? await Task.sleep(nanoseconds: 4_000_000_000)
-            Log.info("Demo: Watch Together guest got \(guest.received) messages; host \(host.paused ? "paused" : "playing")")
-            guest.stop()
-        }
         .sheet(isPresented: Binding(get: { app.themeLink != nil }, set: { if !$0 { app.themeLink = nil } })) {
             ThemeImportView(initialText: app.themeLink ?? "")
         }
@@ -188,12 +89,21 @@ struct RootView: View {
     }
 }
 
+/// The app's places. iPhone shows five as tabs; iPad and Mac show them all in the sidebar.
 enum NavItem: Hashable {
-    case home
-    case search
+    case home, search, collections, playlists, queue, downloads, settings
     case library(PlexDirectory)
-    case downloads
-    case settings
+
+    init?(tab: String) {
+        switch tab {
+        case "home": self = .home
+        case "search": self = .search
+        case "downloads": self = .downloads
+        case "queue": self = .queue
+        case "settings": self = .settings
+        default: return nil
+        }
+    }
 }
 
 extension PlexDirectory {
@@ -215,48 +125,97 @@ struct MainView: View {
     }
 }
 
+// MARK: - iPhone
+
 struct PhoneTabs: View {
     @Environment(AppModel.self) private var app
-    @Environment(DownloadManager.self) private var downloads
-    @Environment(Session.self) private var session
     @Environment(\.theme) private var theme
-    @State private var tab = 0
+    @State private var tab: String = Demo.screen.flatMap { ["home", "library", "search", "downloads", "queue"].contains($0) ? $0 : nil } ?? "home"
+    @State private var routers: [String: Router] = ["home": Router(), "library": Router(), "search": Router(), "downloads": Router(), "queue": Router()]
+    @State private var queue = PlayQueue.shared
+
+    /// Tapping the tab you're on goes back to its start.
+    private var selection: Binding<String> {
+        Binding(get: { tab }, set: { t in if t == tab { routers[t]?.home() } else { tab = t } })
+    }
+
     var body: some View {
-        TabView(selection: $tab) {
-            RoutedStack { HomeView() }
-                .safeAreaInset(edge: .bottom) { if Features.music { NowPlayingBar() } }
-                .tabItem { Label("Browse", systemImage: "rectangle.stack") }.tag(0)
-            RoutedStack { SearchView() }
-                .safeAreaInset(edge: .bottom) { if Features.music { NowPlayingBar() } }
-                .tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(3)
-            RoutedStack { DownloadsView() }
-                .safeAreaInset(edge: .bottom) { if Features.music { NowPlayingBar() } }
-                .tabItem { Label("Downloads", systemImage: "arrow.down.circle") }.tag(1)
-                .badge(downloads.records.filter { $0.state.isActive }.count)
-            NavigationStack { SettingsView() }
-                .tabItem { Label("Settings", systemImage: "gearshape") }.tag(2)
+        TabView(selection: selection) {
+            page("home", "Home", "house") { HomeView() }
+            page("library", "Library", "books.vertical") { LibraryHome() }
+            page("search", "Search", "magnifyingglass") { SearchView() }
+            page("downloads", "Downloads", "arrow.down.circle") { DownloadsView() }
+                .badge(app.downloads.marks.workingCount)
+            page("queue", "Queue", "list.bullet") { QueueView() }
+                .badge(queue.items.count)
         }
-        .onAppear {
-            // Open on Downloads when there's no connection: that's what can be watched.
-            if case .offline = session.link, !downloads.ready.isEmpty { tab = 1 }
-            switch Demo.screen { case "downloads": tab = 1; case "settings": tab = 2; case "search": tab = 3; default: break }
-        }
+        .onAppear { if Demo.screen == "settings" { routers["home"]?.push(SettingsRoute()) } }
         .onChange(of: app.openTab) { _, t in
             guard let t else { return }
-            switch t { case "downloads": tab = 1; case "search": tab = 3; case "queue": tab = 1; default: tab = 0 }
+            if routers[t] != nil { tab = t; routers[t]?.home() }
             app.openTab = nil
         }
     }
+
+    private func page<V: View>(_ id: String, _ title: String, _ icon: String, @ViewBuilder _ root: @escaping () -> V) -> some View {
+        RoutedStack(router: routers[id]) { root().phoneToolbar() }
+            .safeAreaInset(edge: .bottom) { if Features.music { NowPlayingBar() } }
+            .tabItem { Label(title, systemImage: icon) }
+            .tag(id)
+            .toolbarBackground(theme.surface, for: .tabBar)
+    }
 }
+
+extension View {
+    /// Watch Together and your profile (Settings), at the top right of every tab on iPhone.
+    @ViewBuilder func phoneToolbar() -> some View {
+        #if os(iOS)
+        self.toolbar {
+            ToolbarItem(placement: .topBarTrailing) { ProfileButton() }
+        }
+        #else
+        self
+        #endif
+    }
+}
+
+struct ProfileButton: View {
+    @Environment(Session.self) private var session
+    @Environment(\.theme) private var theme
+    var body: some View {
+        NavigationLink(value: SettingsRoute()) {
+            Avatar(size: 30).overlay(alignment: .topTrailing) {
+                if session.needsSignIn { Circle().fill(theme.danger).frame(width: 10, height: 10) }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Settings and profile")
+    }
+}
+
+/// The signed-in person's picture, or their initial.
+struct Avatar: View {
+    var size: CGFloat = 34
+    @Environment(Session.self) private var session
+    @Environment(\.theme) private var theme
+    var body: some View {
+        let name = session.account?.title ?? session.account?.username ?? "?"
+        ZStack {
+            Circle().fill(theme.accent)
+            Text(String(name.prefix(1)).uppercased()).font(.ui(size: size * 0.44, weight: .bold)).foregroundStyle(theme.onAccent)
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+// MARK: - iPad and Mac
 
 struct SplitNav: View {
     @Environment(AppModel.self) private var app
     @Environment(Session.self) private var session
-    @Environment(DownloadManager.self) private var downloads
+    @Environment(LibraryModel.self) private var library
     @Environment(\.theme) private var theme
-    @State private var selection: NavItem? = {
-        switch Demo.screen { case "downloads": return .downloads; case "settings": return .settings; case "search": return .search; default: return .home }
-    }()
+    @State private var selection: NavItem? = Demo.screen.flatMap(NavItem.init(tab:)) ?? .home
 
     var body: some View {
         NavigationSplitView {
@@ -264,20 +223,35 @@ struct SplitNav: View {
                 Section {
                     Label("Home", systemImage: "house").tag(NavItem.home)
                     Label("Search", systemImage: "magnifyingglass").tag(NavItem.search)
-                    ForEach(session.sections) { s in
-                        Label(s.title, systemImage: s.symbol).tag(NavItem.library(s))
-                    }
                 } header: {
-                    Text(session.server?.name ?? "Plex")
+                    HStack(spacing: 9) {
+                        BrandMark(size: 26)
+                        Text("Siphon").font(.display(24)).foregroundStyle(theme.text)
+                    }
+                    .textCase(nil).padding(.bottom, 8)
+                }
+                Section("Library") {
+                    ForEach(session.sections) { s in
+                        LibrarySidebarRow(section: s).tag(NavItem.library(s))
+                    }
+                    Label("Collections", systemImage: "square.stack").tag(NavItem.collections)
+                    Label("Playlists", systemImage: "music.note.list").tag(NavItem.playlists)
+                }
+                Section("Watch") {
+                    QueueSidebarRow().tag(NavItem.queue)
+                    DownloadsSidebarRow().tag(NavItem.downloads)
+                    Button { app.showTogether = true } label: { Label("Watch Together", systemImage: "person.2") }
+                        .buttonStyle(.plain)
                 }
                 Section {
-                    DownloadsSidebarRow().tag(NavItem.downloads)
                     Label("Settings", systemImage: "gearshape").tag(NavItem.settings)
                 }
             }
-            .navigationSplitViewColumnWidth(min: 200, ideal: 230)
+            .font(.ui(.body))
+            .navigationSplitViewColumnWidth(min: 220, ideal: 250)
             .scrollContentBackground(.hidden)
             .background(theme.surface)
+            .safeAreaInset(edge: .bottom) { SidebarFooter(open: { selection = $0 }) }
         } detail: {
             RoutedStack {
                 Group {
@@ -285,6 +259,9 @@ struct SplitNav: View {
                     case .home: HomeView()
                     case .search: SearchView()
                     case .library(let s): LibraryView(section: s)
+                    case .collections: CollectionsView()
+                    case .playlists: PlaylistsView()
+                    case .queue: QueueView()
                     case .downloads: DownloadsView()
                     case .settings: SettingsView()
                     }
@@ -295,21 +272,124 @@ struct SplitNav: View {
         }
         .onChange(of: app.openTab) { _, t in
             guard let t else { return }
-            switch t { case "downloads", "queue": selection = .downloads; case "search": selection = .search; default: selection = .home }
+            if t == "library" { selection = session.sections.first.map(NavItem.library) ?? .home } else if let item = NavItem(tab: t) { selection = item }
             app.openTab = nil
+        }
+        .onChange(of: session.sections) { _, now in
+            // Another server: its libraries are different ones.
+            if case .library(let s) = selection, !now.isEmpty, !now.contains(s) { selection = .home }
         }
     }
 }
 
-/// The sidebar's Downloads row. Its badge (downloads in progress) lives in its own view, so the count changing as
-/// downloads move redraws only this row, not the whole sidebar list, and the row's selection tag stays outermost.
-/// In 0.3.0 the badge sat after the tag and was worked out in the sidebar itself, and tapping Downloads on iPad did
-/// nothing. SidebarTests checks that every sidebar item opens.
+struct LibrarySidebarRow: View {
+    var section: PlexDirectory
+    @Environment(LibraryModel.self) private var library
+    @Environment(\.theme) private var theme
+    var body: some View {
+        HStack {
+            Label(section.title, systemImage: section.symbol)
+            Spacer()
+            if let n = library.lists[section.key]?.count {
+                Text("\(n)").font(.ui(.footnote)).foregroundStyle(theme.text3)
+            }
+        }
+    }
+}
+
+/// The sidebar's Downloads row. Its badge (downloads in progress) lives in its own view, so the count changing redraws
+/// only this row, not the whole sidebar list, and the row's selection tag stays outermost. In 0.3.0 the badge sat after
+/// the tag and was worked out in the sidebar itself, and tapping Downloads on iPad did nothing. SidebarTests checks
+/// that every sidebar item opens.
 struct DownloadsSidebarRow: View {
     @Environment(DownloadManager.self) private var downloads
     var body: some View {
-        Label("Downloads", systemImage: "arrow.down.circle")
-            .badge(downloads.records.filter { $0.state.isActive }.count)
+        Label("Downloads", systemImage: "arrow.down.circle").badge(downloads.marks.workingCount)
+    }
+}
+
+struct QueueSidebarRow: View {
+    @State private var queue = PlayQueue.shared
+    var body: some View {
+        Label("Queue", systemImage: "list.bullet").badge(queue.items.count)
+    }
+}
+
+/// Space used by downloads, and the server with how it's doing.
+struct SidebarFooter: View {
+    var open: (NavItem) -> Void
+    @Environment(DownloadManager.self) private var downloads
+    @Environment(Session.self) private var session
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Button { open(.downloads) } label: { StorageMeter() }.buttonStyle(PressStyle())
+            HStack(spacing: 10) {
+                Button { open(.settings) } label: { Avatar(size: 34) }.buttonStyle(PressStyle()).accessibilityLabel("Profile and settings")
+                ServerMenu()
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(14)
+        .background(theme.surface)
+    }
+}
+
+/// How much of this device Siphon's downloads take.
+struct StorageMeter: View {
+    @Environment(DownloadManager.self) private var downloads
+    @Environment(Preferences.self) private var prefs
+    @Environment(\.theme) private var theme
+    var body: some View {
+        let used = downloads.usedBytes, free = DiskSpace.available(at: downloads.root) ?? 0
+        let room = prefs.storage.limitBytes.map { max(0, min($0 - used, free)) } ?? free
+        VStack(alignment: .leading, spacing: 7) {
+            Text("\(Format.bytes(used)) on this \(Device.model)").font(.ui(.subheadline).weight(.semibold)).foregroundStyle(theme.text)
+            ThinBar(fraction: used + room > 0 ? Double(used) / Double(used + room) : 0)
+            Text("\(Format.bytes(room)) \(prefs.storage.limitBytes == nil ? "free" : "left of your limit")").font(.ui(.caption)).foregroundStyle(theme.text3)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(theme.surface2, in: RoundedRectangle(cornerRadius: theme.radius, style: .continuous))
+    }
+}
+
+/// The server in use and whether it answers; other servers are one tap away.
+struct ServerMenu: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Session.self) private var session
+    @Environment(\.theme) private var theme
+    var body: some View {
+        Menu {
+            ForEach(session.servers) { s in
+                Button { Task { await session.select(s.id); await app.library.open(); await app.library.loadHome() } } label: {
+                    if s.id == session.server?.id { Label(s.name, systemImage: "checkmark") } else { Text(s.name) }
+                }
+            }
+            Divider()
+            Button { session.retry() } label: { Label("Check the connection", systemImage: "arrow.clockwise") }
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(session.server?.name ?? "Your server").font(.ui(.subheadline).weight(.semibold)).foregroundStyle(theme.text).lineLimit(1)
+                HStack(spacing: 5) {
+                    Circle().fill(color).frame(width: 7, height: 7)
+                    Text(status).font(.ui(.caption)).foregroundStyle(theme.text2)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(session.server?.name ?? "Server"), \(status)")
+    }
+
+    private var color: Color {
+        switch session.link { case .online: theme.success; case .connecting, .idle: theme.accent; case .offline: theme.text3 }
+    }
+
+    private var status: String {
+        switch session.link { case .online: "Connected"; case .connecting, .idle: "Connecting…"; case .offline: "Offline" }
     }
 }
 
@@ -317,220 +397,16 @@ extension View {
     func withBrowseDestinations() -> some View {
         self.navigationDestination(for: PlexMetadata.self) { ItemRouter(item: $0) }
             .navigationDestination(for: PlexDirectory.self) { LibraryView(section: $0) }
+            .navigationDestination(for: PlexHub.self) { HubGrid(hub: $0) }
             .navigationDestination(for: DownloadRecord.self) { DownloadDetailView(id: $0.id) }
             .navigationDestination(for: ShowRoute.self) { ShowRouteView(route: $0) }
             .navigationDestination(for: ItemRoute.self) { ItemRouteView(route: $0) }
+            .navigationDestination(for: OnDeviceRoute.self) { _ in OnDeviceView() }
+            .navigationDestination(for: PlaylistsRoute.self) { _ in PlaylistsView() }
+            .navigationDestination(for: SettingsRoute.self) { _ in SettingsView() }
     }
 
     func screenBackground(_ theme: Theme) -> some View {
         self.scrollContentBackground(.hidden).background(theme.bg.ignoresSafeArea())
     }
 }
-
-// MARK: - Home
-
-struct HomeView: View {
-    @Environment(AppModel.self) private var app
-    @Environment(Session.self) private var session
-    @Environment(Preferences.self) private var prefs
-    @Environment(DownloadManager.self) private var downloads
-    @Environment(\.theme) private var theme
-    @State private var hubs: [PlexHub] = []
-    @State private var playlists: [PlexMetadata] = []
-    @State private var loadError: String?
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 26) {
-                header
-                if case .offline(let why) = session.link {
-                    Banner(kind: .warning, icon: "wifi.slash", text: why + (downloads.ready.isEmpty ? "" : " Everything in Downloads plays without a connection."))
-                }
-                if !session.canConvert && session.account != nil {
-                    Banner(icon: "sparkles", text: "Converting downloads to smaller sizes needs Plex Pass. You can still download originals.")
-                }
-                let resuming = downloads.ready.filter { $0.viewOffsetMs > 0 && !$0.watched }.sorted { ($0.lastPlayedAt ?? .distantPast) > ($1.lastPlayedAt ?? .distantPast) }
-                if !resuming.isEmpty {
-                    VStack(alignment: .leading, spacing: 12) {
-                        SectionTitle(text: "Keep watching offline")
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            LazyHStack(spacing: 14) {
-                                ForEach(resuming) { r in OfflineCard(record: r).frame(width: 260) }
-                            }
-                        }
-                    }
-                }
-                if session.isOnline {
-                    ForEach(hubs.filter { !$0.metadata.isEmpty && (prefs.showContinueWatching || !Self.isContinue($0)) }, id: \.title) { hub in
-                        HubRow(hub: hub)
-                    }
-                    if hubs.isEmpty && loadError == nil {
-                        ProgressView().frame(maxWidth: .infinity).padding(40)
-                    }
-                    if !playlists.isEmpty {
-                        HubRow(hub: PlexHub(title: "Playlists", type: "playlist", metadata: playlists))
-                    }
-                    if !session.sections.isEmpty && Device.isPhone {
-                        VStack(alignment: .leading, spacing: 12) {
-                            SectionTitle(text: "Libraries")
-                            ForEach(session.sections) { s in
-                                NavigationLink(value: s) {
-                                    HStack {
-                                        Image(systemName: s.symbol).foregroundStyle(theme.accent).frame(width: 28)
-                                        Text(s.title).foregroundStyle(theme.text)
-                                        Spacer()
-                                        Image(systemName: "chevron.right").font(.ui(.caption)).foregroundStyle(theme.text3)
-                                    }
-                                    .card(theme, padding: 14)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                } else if downloads.ready.isEmpty, session.link != .connecting {
-                    EmptyState(icon: "arrow.down.circle", title: "Nothing downloaded yet",
-                               message: "Connect to your Plex server to pick movies and shows to take with you.")
-                }
-                if let loadError { Banner(kind: .error, icon: "exclamationmark.triangle", text: loadError) }
-            }
-            .padding(20)
-        }
-        .screenBackground(theme)
-        .navigationTitle("Home")
-        .inlineTitle()
-        .refreshable { await session.refresh(); await load() }
-        .task(id: "\(session.client?.base.absoluteString ?? "")|\(app.libraryVersion)") { await load() }
-    }
-
-    static func isContinue(_ hub: PlexHub) -> Bool {
-        let id = hub.hubIdentifier ?? ""
-        return id.contains("continue") || id.contains("onDeck") || id.contains("ondeck")
-    }
-
-    private var header: some View {
-        HStack(spacing: 12) {
-            BrandMark(size: 34)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Siphon").font(.display(26)).foregroundStyle(theme.text)
-                HStack(spacing: 6) {
-                    Circle().fill(statusColor).frame(width: 7, height: 7)
-                    Text(statusText).font(.ui(.caption)).foregroundStyle(theme.text2)
-                }
-            }
-            Spacer()
-            Button { app.showTogether = true } label: { Image(systemName: "person.2") }
-                .buttonStyle(SecondaryButtonStyle())
-                .accessibilityLabel("Watch together")
-            if session.servers.count > 1 {
-                Menu {
-                    ForEach(session.servers) { s in
-                        Button { Task { await session.select(s.id) } } label: {
-                            if s.id == session.server?.id { Label(s.name, systemImage: "checkmark") } else { Text(s.name) }
-                        }
-                    }
-                } label: {
-                    Label(session.server?.name ?? "Server", systemImage: "server.rack").labelStyle(.titleAndIcon)
-                }
-                .buttonStyle(SecondaryButtonStyle())
-            }
-        }
-    }
-
-    private var statusColor: Color {
-        switch session.link { case .online: theme.success; case .connecting, .idle: theme.accentLight; case .offline: theme.danger }
-    }
-
-    private var statusText: String {
-        switch session.link {
-        case .online: return "Connected to \(session.server?.name ?? "Plex")"
-        case .connecting: return "Connecting to \(session.server?.name ?? "Plex")…"
-        case .idle: return "Starting…"
-        case .offline: return "Offline"
-        }
-    }
-
-    private func load() async {
-        guard let client = session.client else { return }
-        if let failed = await CacheFirst.load({ try await client.hubs() }, apply: { hubs = $0; loadError = nil }) {
-            loadError = "Couldn't load your server's home screen: \(failed.localizedDescription)"
-        }
-        await CacheFirst.load({ try await client.playlists(type: "video") }) { playlists = $0 }
-    }
-}
-
-struct HubRow: View {
-    var hub: PlexHub
-    @Environment(Session.self) private var session
-    @Environment(DownloadManager.self) private var downloads
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionTitle(text: hub.title)
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 14) {
-                    ForEach(hub.metadata) { item in
-                        NavigationLink(value: item) { PosterCell(item: item).frame(width: Device.isPhone ? 118 : 150) }
-                            .buttonStyle(.plain)
-                    }
-                }
-            }
-        }
-    }
-}
-
-struct PosterCell: View {
-    var item: PlexMetadata
-    @Environment(Session.self) private var session
-    @Environment(DownloadManager.self) private var downloads
-    @Environment(\.theme) private var theme
-    var body: some View {
-        let poster = item.type == "episode" ? (item.grandparentThumb ?? item.thumb) : (item.type == "playlist" ? item.composite ?? item.thumb : item.thumb)
-        let record = session.server.flatMap { downloads.record(serverId: $0.id, ratingKey: item.ratingKey) }
-        VStack(alignment: .leading, spacing: 6) {
-            PosterView(request: session.imageRequest(poster, width: 300, height: 450), title: item.title)
-                .overlay(alignment: .topTrailing) {
-                    DownloadBadge(record: record, fraction: record.map { downloads.fraction($0) } ?? 0).padding(6)
-                }
-                .overlay(alignment: .bottom) {
-                    if let offset = item.viewOffset, let d = item.duration, d > 0, offset > 0 {
-                        GeometryReader { g in
-                            Capsule().fill(theme.accent).frame(width: g.size.width * Double(offset) / Double(d), height: 3)
-                        }
-                        .frame(height: 3).padding(.horizontal, 8).padding(.bottom, 6)
-                    }
-                }
-            Text(item.type == "episode" ? (item.grandparentTitle ?? item.title) : item.title)
-                .font(.ui(.footnote).weight(.medium)).foregroundStyle(theme.text).lineLimit(1)
-            Text(item.type == "episode" ? (item.episodeLabel ?? "") : item.year.map(String.init) ?? "")
-                .font(.ui(.caption2)).foregroundStyle(theme.text3).lineLimit(1)
-        }
-        .contentShape(Rectangle())
-        .contextMenu { ItemMenu(item: item) }
-    }
-}
-
-struct OfflineCard: View {
-    var record: DownloadRecord
-    @Environment(AppModel.self) private var app
-    @Environment(DownloadManager.self) private var downloads
-    @Environment(\.theme) private var theme
-    var body: some View {
-        Button { app.playing = record } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                PosterView(request: nil, file: record.backdropFile.map { downloads.directory(record).appendingPathComponent($0) },
-                           title: record.title, ratio: 16 / 9)
-                    .overlay {
-                        Image(systemName: "play.circle.fill").font(.system(size: 40)).foregroundStyle(theme.accentLight)
-                            .shadow(radius: 6)
-                    }
-                    .overlay(alignment: .bottom) {
-                        GeometryReader { g in Capsule().fill(theme.accent).frame(width: g.size.width * record.resumeFraction, height: 3) }
-                            .frame(height: 3).padding(.horizontal, 8).padding(.bottom, 6)
-                    }
-                Text(record.displayTitle).font(.ui(.footnote).weight(.medium)).foregroundStyle(theme.text).lineLimit(1)
-            }
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-struct DemoSheet: Identifiable { var id: String }

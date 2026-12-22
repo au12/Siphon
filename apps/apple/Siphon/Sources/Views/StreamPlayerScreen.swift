@@ -127,14 +127,16 @@ struct StreamPlayerScreen: View {
         WatchTogether.shared.stop()
         teardown()
         app.streaming = nil
+        // Give the server a moment to take in where this stopped, then show it.
+        Task { try? await Task.sleep(nanoseconds: 800_000_000); app.libraryVersion += 1 }
     }
 
     /// The playback queue comes first, unless this stream is playing its own list (a playlist or collection).
-    private var usesQueue: Bool { active.queue.isEmpty && !queue.isEmpty }
-    private var upNext: UpNext? { usesQueue ? queue.items.first.map(UpNext.init(queued:)) : next.map(UpNext.init(item:)) }
+    private var usesQueue: Bool { active.queue.isEmpty && queue.next(for: app) != nil }
+    private var upNext: UpNext? { usesQueue ? queue.next(for: app).map(UpNext.init(queued:)) : next.map(UpNext.init(item:)) }
 
     private func playNext() {
-        if usesQueue, let q = queue.popFirst() {
+        if usesQueue, let q = queue.take(for: app) {
             if let r = app.downloads.record(serverId: q.serverId, ratingKey: q.ratingKey), r.state == .ready {
                 teardown()
                 app.play(q)

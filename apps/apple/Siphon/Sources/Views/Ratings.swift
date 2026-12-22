@@ -5,6 +5,7 @@ import SiphonCore
 struct RatingRow: View {
     var item: PlexMetadata
     @Environment(Session.self) private var session
+    @Environment(LibraryModel.self) private var library
     @Environment(\.theme) private var theme
     /// 0 to 10 in Plex's terms; five stars are 10. Local, so a tap shows at once.
     @State private var mine: Double?
@@ -37,7 +38,10 @@ struct RatingRow: View {
         failed = false
         Task {
             guard let client = session.client else { return }
-            do { try await client.rate(ratingKey: item.ratingKey, rating: value) } catch { mine = before; failed = true }
+            do {
+                try await client.rate(ratingKey: item.ratingKey, rating: value)
+                await library.change(item.ratingKey) { $0.userRating = value }
+            } catch { mine = before; failed = true }
         }
     }
 }

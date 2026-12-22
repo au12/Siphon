@@ -82,7 +82,7 @@ struct QualitySheet: View {
     private var header: some View {
         HStack(spacing: 12) {
             if let m = items.first {
-                PosterView(request: session.imageRequest(m.type == "episode" ? (m.grandparentThumb ?? m.thumb) : m.thumb, width: 200, height: 300), title: m.title)
+                PosterView(request: session.poster(m.type == "episode" ? (m.grandparentThumb ?? m.thumb) : m.thumb), title: m.title)
                     .frame(width: 54)
             }
             VStack(alignment: .leading, spacing: 3) {

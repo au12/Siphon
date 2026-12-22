@@ -243,9 +243,12 @@ final class MusicPlayer {
     }
 
     private func loadArtwork(_ track: MusicTrack) async {
-        var data = track.artworkFile.flatMap { try? Data(contentsOf: $0) }
-        if data == nil, let thumb = track.thumb, let request = AppModel.shared.session.imageRequest(thumb, width: 600, height: 600) {
-            data = try? await URLSession.shared.data(for: request).0
+        let data = track.artworkFile.flatMap { try? Data(contentsOf: $0) }
+        if data == nil, let thumb = track.thumb, let request = AppModel.shared.session.cover(thumb), let image = await ImageCache.shared.load(request) {
+            guard current == track else { return }
+            artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+            updateNowPlaying()
+            return
         }
         guard let data else { return }
         #if os(iOS)

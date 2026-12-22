@@ -31,48 +31,90 @@ struct BrandMark: View {
     var size: CGFloat = 64
     @Environment(\.theme) private var theme
     var body: some View {
-        DropShape().fill(theme.brassGradient).frame(width: size, height: size)
-            .shadow(color: theme.accentDeep.opacity(0.35), radius: size / 10, y: size / 20)
+        DropShape().fill(theme.brandGradient).frame(width: size, height: size)
             .accessibilityLabel("Siphon")
     }
 }
 
 // MARK: - Buttons and surfaces
 
+/// The one thing most people came to do on a screen. `wide` fills the width; otherwise it hugs its label.
 struct PrimaryButtonStyle: ButtonStyle {
+    var wide = true
     @Environment(\.theme) private var theme
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.ui(.headline))
+            .font(.ui(.headline)).lineLimit(1)
             .foregroundStyle(theme.onAccent)
-            .padding(.horizontal, 22).padding(.vertical, 13)
-            .frame(maxWidth: .infinity)
-            .background(theme.brassGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .opacity(enabled ? (configuration.isPressed ? 0.85 : 1) : 0.45)
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(.spring(duration: 0.2), value: configuration.isPressed)
+            .padding(.horizontal, 20).frame(minHeight: 48)
+            .frame(maxWidth: wide ? .infinity : nil)
+            .background(theme.accent, in: RoundedRectangle(cornerRadius: theme.radius, style: .continuous))
+            .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
+            .contentShape(Rectangle())
     }
 }
 
 struct SecondaryButtonStyle: ButtonStyle {
     @Environment(\.theme) private var theme
+    @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.ui(.subheadline).weight(.semibold))
+            .font(.ui(.subheadline).weight(.semibold)).lineLimit(1)
             .foregroundStyle(theme.text)
-            .padding(.horizontal, 16).padding(.vertical, 11)
-            .background(theme.surface3, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(theme.line))
-            .opacity(configuration.isPressed ? 0.8 : 1)
+            .padding(.horizontal, 15).frame(minHeight: 48)
+            .background(theme.surface2, in: RoundedRectangle(cornerRadius: theme.radius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: theme.radius, style: .continuous).stroke(theme.line))
+            .opacity(enabled ? (configuration.isPressed ? 0.75 : 1) : 0.4)
+            .contentShape(Rectangle())
+    }
+}
+
+/// A small choice in a row of choices: a filter, a library, a season.
+struct ChipStyle: ButtonStyle {
+    var on = false
+    @Environment(\.theme) private var theme
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.ui(.subheadline).weight(.semibold)).lineLimit(1)
+            .foregroundStyle(on ? theme.onAccent : theme.text)
+            .padding(.horizontal, 14).frame(minHeight: 38)
+            .background(on ? theme.accent : theme.surface2, in: Capsule())
+            .overlay(Capsule().stroke(on ? .clear : theme.line))
+            .opacity(configuration.isPressed ? 0.75 : 1)
+            .contentShape(Capsule())
+    }
+}
+
+/// Cards and rows that lead somewhere: a slight dim while pressed, nothing else.
+struct PressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.65 : 1).contentShape(Rectangle())
+    }
+}
+
+/// A round button for a single symbol, big enough to hit.
+struct RoundButtonStyle: ButtonStyle {
+    var prominent = false
+    var size: CGFloat = 40
+    @Environment(\.theme) private var theme
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: size * 0.38, weight: .semibold))
+            .foregroundStyle(prominent ? theme.onAccent : theme.text)
+            .frame(width: size, height: size)
+            .background(prominent ? theme.accent : theme.surface2, in: Circle())
+            .opacity(enabled ? (configuration.isPressed ? 0.7 : 1) : 0.35)
+            .contentShape(Circle())
     }
 }
 
 extension View {
     func card(_ theme: Theme, padding: CGFloat = 16) -> some View {
         self.padding(padding)
-            .background(theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(theme.line, lineWidth: 1))
+            .background(theme.surface, in: RoundedRectangle(cornerRadius: theme.radius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: theme.radius, style: .continuous).stroke(theme.line, lineWidth: 1))
     }
 }
 
@@ -97,16 +139,67 @@ struct Banner: View {
     }
 }
 
+/// Something that needs doing, with the button that does it.
+struct Notice: View {
+    var kind: Banner.Kind = .info
+    var icon: String
+    var title: String
+    var text: String
+    var button: String
+    var action: () -> Void
+    @Environment(\.theme) private var theme
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundStyle(kind == .error ? theme.danger : theme.accent).frame(width: 26)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.ui(.subheadline).weight(.semibold)).foregroundStyle(theme.text)
+                Text(text).font(.ui(.footnote)).foregroundStyle(theme.text2).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 4)
+            Button(button, action: action).buttonStyle(ChipStyle())
+        }
+        .card(theme, padding: 12)
+    }
+}
+
 struct SectionTitle: View {
     var text: String
     var trailing: String? = nil
     @Environment(\.theme) private var theme
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(text).font(.display(20)).foregroundStyle(theme.text)
+            Text(text).font(.display(21)).foregroundStyle(theme.text)
             Spacer()
             if let trailing { Text(trailing).font(.ui(.footnote)).foregroundStyle(theme.text3) }
         }
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// A heading whose right side goes to all of it ("See all").
+struct SectionLink<V: Hashable>: View {
+    var text: String
+    var link: String = "See all"
+    var value: V
+    @Environment(\.theme) private var theme
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(text).font(.display(21)).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
+            Spacer()
+            NavigationLink(value: value) { SeeAll(text: link) }.buttonStyle(PressStyle())
+        }
+    }
+}
+
+struct SeeAll: View {
+    var text: String
+    @Environment(\.theme) private var theme
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(text)
+            Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
+        }
+        .font(.ui(.footnote).weight(.semibold)).foregroundStyle(theme.text2).padding(.vertical, 6)
     }
 }
 
@@ -114,55 +207,49 @@ struct EmptyState: View {
     var icon: String
     var title: String
     var message: String
+    var button: String? = nil
+    var action: (() -> Void)? = nil
     @Environment(\.theme) private var theme
     var body: some View {
         VStack(spacing: 12) {
-            Image(systemName: icon).font(.system(size: 38, weight: .light)).foregroundStyle(theme.accent)
-            Text(title).font(.display(20)).foregroundStyle(theme.text)
-            Text(message).font(.ui(.subheadline)).foregroundStyle(theme.text2).multilineTextAlignment(.center).frame(maxWidth: 340)
+            Image(systemName: icon).font(.system(size: 34, weight: .regular)).foregroundStyle(theme.accent)
+                .frame(width: 84, height: 84).background(theme.surface2, in: Circle())
+            Text(title).font(.display(22)).foregroundStyle(theme.text).multilineTextAlignment(.center)
+            Text(message).font(.ui(.subheadline)).foregroundStyle(theme.text2).multilineTextAlignment(.center).frame(maxWidth: 360)
+            if let button, let action { Button(button, action: action).buttonStyle(PrimaryButtonStyle(wide: false)).padding(.top, 6) }
         }
-        .padding(40)
+        .padding(36)
         .frame(maxWidth: .infinity)
     }
 }
 
-// MARK: - Progress, with a little life in it
-
-/// Download progress as brass liquid with a moving surface.
-struct LiquidBar: View {
+/// A small thin bar: how far someone got, or how full something is.
+struct ThinBar: View {
     var fraction: Double
-    var height: CGFloat = 8
+    var height: CGFloat = 4
+    var tint: Color? = nil
     @Environment(\.theme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width * max(0, min(1, fraction))
+        GeometryReader { g in
             ZStack(alignment: .leading) {
                 Capsule().fill(theme.surface3)
-                TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || fraction >= 1)) { context in
-                    let t = context.date.timeIntervalSinceReferenceDate
-                    Canvas { ctx, size in
-                        guard w > 0 else { return }
-                        var path = Path()
-                        path.move(to: .zero)
-                        let amp = min(2.5, size.height / 3)
-                        path.addLine(to: CGPoint(x: max(0, w - amp * 2), y: 0))
-                        for y in stride(from: 0.0, through: size.height, by: 1) {
-                            let x = w - amp + amp * sin(y / size.height * .pi * 2 + t * 5)
-                            path.addLine(to: CGPoint(x: x, y: y))
-                        }
-                        path.addLine(to: CGPoint(x: 0, y: size.height))
-                        path.closeSubpath()
-                        ctx.fill(path, with: .linearGradient(Gradient(colors: [theme.accentDeep, theme.accent, theme.accentLight]),
-                                                             startPoint: .zero, endPoint: CGPoint(x: max(w, 1), y: 0)))
-                    }
-                }
-                .clipShape(Capsule())
+                Capsule().fill(tint ?? theme.accent).frame(width: g.size.width * max(0, min(1, fraction)))
             }
         }
         .frame(height: height)
-        .animation(.easeOut(duration: 0.4), value: fraction)
-        .accessibilityValue("\(Int(fraction * 100)) percent")
+    }
+}
+
+// MARK: - Progress
+
+/// Download progress.
+struct LiquidBar: View {
+    var fraction: Double
+    var height: CGFloat = 8
+    var body: some View {
+        ThinBar(fraction: fraction, height: height)
+            .animation(.easeOut(duration: 0.4), value: fraction)
+            .accessibilityValue("\(Int(fraction * 100)) percent")
     }
 }
 
@@ -245,30 +332,75 @@ struct PosterView: View {
     }
 }
 
-/// The small badge on a poster that says where its download stands.
-struct DownloadBadge: View {
-    var record: DownloadRecord?
-    var fraction: Double = 0
+/// Where a title's download stands: a green check once it's on this device, a ring while it's on its way.
+struct DeviceBadge: View {
+    var serverId: String?
+    var ratingKey: String
+    var size: CGFloat = 24
+    @Environment(DownloadManager.self) private var downloads
     @Environment(\.theme) private var theme
     var body: some View {
-        if let record {
-            ZStack {
-                Circle().fill(theme.bg.opacity(0.85))
-                switch record.state {
-                case .ready:
-                    Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(theme.accent)
-                case .failed:
-                    Image(systemName: "exclamationmark").font(.system(size: 11, weight: .bold)).foregroundStyle(theme.danger)
-                case .paused:
-                    Image(systemName: "pause.fill").font(.system(size: 9)).foregroundStyle(theme.text2)
-                default:
-                    Circle().trim(from: 0, to: max(0.04, record.state == .converting ? (record.serverProgress ?? 0) / 100 : fraction))
-                        .stroke(theme.accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                        .rotationEffect(.degrees(-90)).padding(4)
+        if let serverId {
+            let id = DownloadRecord.makeId(serverId: serverId, ratingKey: ratingKey)
+            if let mark = downloads.marks.items[id] {
+                Group {
+                    switch mark {
+                    case .ready: symbol("checkmark", theme.success, theme.bg)
+                    case .failed: symbol("exclamationmark", theme.danger, theme.bg)
+                    case .paused: symbol("pause.fill", theme.surface3, theme.text)
+                    case .working: DownloadRing(id: id, size: size)
+                    }
                 }
+                .accessibilityLabel(label(mark))
             }
-            .frame(width: 24, height: 24)
-            .transition(.scale.combined(with: .opacity))
+        }
+    }
+
+    private func symbol(_ name: String, _ fill: Color, _ ink: Color) -> some View {
+        Image(systemName: name).font(.system(size: size * 0.46, weight: .bold)).foregroundStyle(ink)
+            .frame(width: size, height: size).background(fill, in: Circle())
+    }
+
+    private func label(_ mark: DeviceMarks.Mark) -> String {
+        switch mark { case .ready: "Downloaded"; case .failed: "Download failed"; case .paused: "Download paused"; case .working: "Downloading" }
+    }
+}
+
+/// The ring for a download under way, on its own so only it redraws as bytes arrive.
+struct DownloadRing: View {
+    var id: String
+    var size: CGFloat = 24
+    @Environment(DownloadManager.self) private var downloads
+    @Environment(\.theme) private var theme
+    var body: some View {
+        let r = downloads.record(id)
+        let f = r.map { $0.state == .converting ? ($0.serverProgress ?? 0) / 100 : downloads.fraction($0) } ?? 0
+        ZStack {
+            Circle().fill(theme.bg.opacity(0.88))
+            Circle().stroke(theme.surface3, lineWidth: 2.5).padding(3)
+            Circle().trim(from: 0, to: max(0.05, f)).stroke(theme.accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .rotationEffect(.degrees(-90)).padding(3)
+            Image(systemName: "arrow.down").font(.system(size: size * 0.34, weight: .bold)).foregroundStyle(theme.text)
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// How many of a show's episodes are on this device.
+struct ShowBadge: View {
+    var serverId: String?
+    var show: PlexMetadata
+    @Environment(DownloadManager.self) private var downloads
+    @Environment(\.theme) private var theme
+    var body: some View {
+        let n = serverId.map { downloads.marks.ready(server: $0, show: show.ratingKey) } ?? 0
+        if n > 0 {
+            HStack(spacing: 3) {
+                Image(systemName: n >= (show.leafCount ?? .max) ? "checkmark" : "arrow.down").font(.system(size: 9, weight: .heavy))
+                Text("\(n)").font(.ui(size: 12, weight: .bold))
+            }
+            .foregroundStyle(theme.bg).padding(.horizontal, 7).frame(height: 22).background(theme.success, in: Capsule())
+            .accessibilityLabel("\(n) episodes downloaded")
         }
     }
 }

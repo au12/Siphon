@@ -5,7 +5,13 @@ import SiphonCore
 /// Sign in with Plex, natively: email or username and password (and the authenticator code when the account uses
 /// two-step verification). Accounts made with Google, Apple or Facebook have no Plex password, so they use a code at
 /// plex.tv/link instead, which continues by itself once approved. No web views.
+///
+/// Once Plex accepts the details, everything after that (servers, connecting, the library) is the session's job: this
+/// screen closing doesn't stop it.
 struct SignInView: View {
+    /// Signing in again over the app, because Plex stopped accepting the saved sign-in.
+    var again = false
+    @Environment(\.dismiss) private var dismiss
     @Environment(Session.self) private var session
     @Environment(\.theme) private var theme
     @Environment(\.openURL) private var openURL
@@ -20,6 +26,7 @@ struct SignInView: View {
     @State private var error: String?
     @State private var linkCode: String?
     @State private var copied = false
+    @State private var gettingCode = false
     @State private var task: Task<Void, Never>?
     @State private var appear = false
     @FocusState private var focus: Field?
@@ -32,7 +39,8 @@ struct SignInView: View {
                         .scaleEffect(appear ? 1 : 0.7)
                         .opacity(appear ? 1 : 0)
                     Text("Siphon").font(.display(42)).foregroundStyle(theme.text)
-                    Text("Your Plex library, downloaded and checked to play anywhere.")
+                    Text(again ? "Sign in to Plex again to reach your server. Your downloads and settings stay as they are."
+                               : "Your movies, shows and music from Plex, on or off the network.")
                         .font(.ui(.body)).foregroundStyle(theme.text2).multilineTextAlignment(.center)
                 }
                 .padding(.top, 36)
@@ -49,14 +57,18 @@ struct SignInView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(
-            RadialGradient(colors: [theme.surface3, theme.bg], center: UnitPoint(x: 0.5, y: 0.2), startRadius: 10, endRadius: 640)
-                .ignoresSafeArea()
+            theme.bg.ignoresSafeArea()
         )
         .onAppear {
             withAnimation(.spring(response: 0.7, dampingFraction: 0.7).delay(0.1)) { appear = true }
             focus = .login
         }
-        .onDisappear { task?.cancel() }
+        .onDisappear { if linkCode != nil { task?.cancel() } }
+        .overlay(alignment: .topTrailing) {
+            if again {
+                Button { dismiss() } label: { Image(systemName: "xmark") }.buttonStyle(RoundButtonStyle(size: 34)).padding(16).accessibilityLabel("Close")
+            }
+        }
         .animation(.easeInOut(duration: 0.2), value: needsCode)
         .animation(.easeInOut(duration: 0.2), value: linkCode)
     }
@@ -122,8 +134,8 @@ struct SignInView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }
-            .background(theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(theme.line))
+            .background(theme.surface, in: RoundedRectangle(cornerRadius: theme.radius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: theme.radius, style: .continuous).stroke(theme.line))
 
             if let error {
                 Banner(kind: .error, icon: "exclamationmark.triangle", text: error)
@@ -140,12 +152,22 @@ struct SignInView: View {
             .buttonStyle(PrimaryButtonStyle())
             .accessibilityIdentifier("signin-submit")
 
-            VStack(spacing: 6) {
-                Text("Signed up with Google, Apple or Facebook?").font(.ui(.footnote)).foregroundStyle(theme.text3)
-                Button("Sign in with a code instead") { startCode() }
-                    .font(.ui(.footnote).weight(.semibold)).foregroundStyle(theme.accent).buttonStyle(.plain)
+            HStack(spacing: 12) {
+                Rectangle().fill(theme.line).frame(height: 1)
+                Text("or").font(.ui(.footnote)).foregroundStyle(theme.text3)
+                Rectangle().fill(theme.line).frame(height: 1)
             }
-            .padding(.top, 4)
+            Button { startCode() } label: {
+                HStack(spacing: 8) {
+                    if gettingCode { ProgressView() } else { Image(systemName: "number.square") }
+                    Text("Sign in with a code")
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(SecondaryButtonStyle()).disabled(gettingCode)
+            .accessibilityIdentifier("signin-code-start")
+            Text("Use a code if you sign in to Plex with Google, Apple or Facebook, or if you'd rather not type your password here.")
+                .font(.ui(.footnote)).foregroundStyle(theme.text3).multilineTextAlignment(.center)
         }
     }
 
@@ -227,19 +249,23 @@ struct SignInView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(20)
-        .background(theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(theme.line))
+        .background(theme.surface, in: RoundedRectangle(cornerRadius: theme.radius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: theme.radius, style: .continuous).stroke(theme.line))
     }
 
     private func startCode() {
         error = nil
         focus = nil
         task?.cancel()
+        gettingCode = true
         task = Task {
+            defer { gettingCode = false }
             while !Task.isCancelled {
                 do {
                     let pin = try await session.createPin(strong: false)
                     linkCode = pin.code
+                    gettingCode = false
+                    error = nil
                     let token = try await session.waitForToken(pin)
                     try await session.complete(token: token)
                     return
@@ -250,6 +276,8 @@ struct SignInView: View {
                     return
                 } catch {
                     self.error = error.localizedDescription
+                    // No code to show: back to the buttons, so trying again is up to the person.
+                    if linkCode == nil { return }
                     try? await Task.sleep(nanoseconds: 3_000_000_000)
                 }
             }

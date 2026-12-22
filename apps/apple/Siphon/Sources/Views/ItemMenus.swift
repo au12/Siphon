@@ -13,35 +13,37 @@ struct ItemMenu: View {
     @Environment(Router.self) private var router: Router?
 
     var body: some View {
-        let record = session.server.flatMap { downloads.record(serverId: $0.id, ratingKey: item.ratingKey) }
+        let mark = app.mark(item), near = app.isWithinReach(item)
         if item.isPlayable {
             Section {
-                if let record, record.state == .ready {
-                    Button { app.playing = record } label: { Label("Play download", systemImage: "play.fill") }
+                if near {
+                    Button { app.play(item) } label: { Label(item.progress != nil && !item.isWatched ? "Resume" : "Play", systemImage: "play.fill") }
                 }
-                if session.isOnline, let server = session.server {
+                if mark == .ready, session.isOnline, let server = session.server {
                     Button { app.streaming = StreamRequest(serverId: server.id, ratingKey: item.ratingKey, title: ItemMenu.title(item)) } label: {
-                        Label((item.viewOffset ?? 0) > 20_000 ? "Resume" : (record?.state == .ready ? "Stream" : "Play"), systemImage: "play")
+                        Label("Stream from the server", systemImage: "antenna.radiowaves.left.and.right")
                     }
                 }
                 QueueMenuItems(item: item)
             }
             Section {
-                if record == nil, session.isOnline, session.downloadsAllowed {
-                    Button { app.downloadSheet = [item] } label: { Label("Download…", systemImage: "arrow.down.circle") }
-                } else if let record {
-                    Button { router?.push(record) } label: { Label("Show download", systemImage: "arrow.down.circle.fill") }
+                if mark == nil {
+                    if session.isOnline, session.downloadsAllowed {
+                        Button { app.downloadSheet = [item] } label: { Label("Download…", systemImage: "arrow.down.to.line") }
+                    }
+                } else if let record = app.record(for: item) {
+                    Button { router?.push(record) } label: { Label("Show download", systemImage: "arrow.down.circle") }
+                    Button(role: .destructive) { Task { await downloads.remove(record.id) } } label: { Label("Remove download", systemImage: "trash") }
                 }
                 watchedButton
             }
         }
         if item.type == "show" || item.type == "season" {
+            let scope: PlayQueue.Scope = item.type == "show" ? .show : .season
             Section {
-                Button { queue(item.type == "show" ? .show : .season, shuffle: true) } label: {
-                    Label(item.type == "show" ? "Shuffle show" : "Shuffle season", systemImage: "shuffle")
-                }
-                Button { queue(item.type == "show" ? .show : .season, shuffle: false) } label: {
-                    Label("Add to queue", systemImage: "text.badge.plus")
+                Button { app.addToQueue(item, scope: scope) } label: { Label("Add to queue", systemImage: "text.badge.plus") }
+                Button { app.addToQueue(item, scope: scope, shuffle: true) } label: {
+                    Label(item.type == "show" ? "Shuffle show into queue" : "Shuffle season into queue", systemImage: "shuffle")
                 }
                 watchedButton
             }
@@ -49,7 +51,7 @@ struct ItemMenu: View {
         if showNavigation, let route = ItemMenu.route(for: item) {
             Section {
                 if item.type == "episode", let season = item.parentRatingKey {
-                    Button { router?.push(ShowRoute(showKey: route.showKey, seasonKey: season)) } label: {
+                    Button { router?.push(ShowRoute(showKey: route.showKey, seasonKey: season, seasonIndex: item.parentIndex)) } label: {
                         Label(item.parentIndex.map { "Go to season \($0)" } ?? "Go to season", systemImage: "rectangle.stack")
                     }
                 }
@@ -61,34 +63,10 @@ struct ItemMenu: View {
     }
 
     @ViewBuilder private var watchedButton: some View {
-        if session.isOnline {
-            let watched = item.type == "show" || item.type == "season"
-                ? (item.leafCount ?? 0) > 0 && item.viewedLeafCount == item.leafCount
-                : item.isWatched
-            Button { setWatched(!watched) } label: {
+        if session.isOnline || app.mark(item) == .ready {
+            let watched = item.isFullyWatched
+            Button { app.setWatched(item, !watched) } label: {
                 Label(watched ? "Mark as unwatched" : "Mark as watched", systemImage: watched ? "eye.slash" : "eye")
-            }
-        }
-    }
-
-    private func queue(_ scope: PlayQueue.Scope, shuffle: Bool) {
-        Task {
-            let n = await PlayQueue.shared.add(item, scope: scope, shuffle: shuffle, session: session)
-            app.show(n == 0 ? "Couldn't load the episodes" : "\(shuffle ? "Shuffled" : "Added") \(n) episode\(n == 1 ? "" : "s")")
-        }
-    }
-
-    private func setWatched(_ watched: Bool) {
-        guard let client = session.client else { return }
-        let key = item.ratingKey
-        Task {
-            do {
-                if watched { try await client.scrobble(ratingKey: key) } else { try await client.unscrobble(ratingKey: key) }
-                if let server = session.server, let r = downloads.record(serverId: server.id, ratingKey: key) { downloads.setWatched(r.id, watched) }
-                app.libraryVersion += 1
-                app.show(watched ? "Marked as watched" : "Marked as unwatched")
-            } catch {
-                app.show(error.localizedDescription)
             }
         }
     }
@@ -96,8 +74,8 @@ struct ItemMenu: View {
     /// The show an episode or season belongs to.
     static func route(for item: PlexMetadata) -> ShowRoute? {
         switch item.type {
-        case "episode": return item.grandparentRatingKey.map { ShowRoute(showKey: $0, seasonKey: item.parentRatingKey) }
-        case "season": return item.parentRatingKey.map { ShowRoute(showKey: $0, seasonKey: item.ratingKey) }
+        case "episode": return item.grandparentRatingKey.map { ShowRoute(showKey: $0, seasonKey: item.parentRatingKey, seasonIndex: item.parentIndex) }
+        case "season": return item.parentRatingKey.map { ShowRoute(showKey: $0, seasonKey: item.ratingKey, seasonIndex: item.index) }
         default: return nil
         }
     }
