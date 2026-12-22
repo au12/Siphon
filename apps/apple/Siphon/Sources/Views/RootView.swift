@@ -236,6 +236,8 @@ struct SplitNav: View {
     private func sidebar<Rows: View>(@ViewBuilder _ rows: () -> Rows) -> some View {
         #if os(iOS)
         List(content: rows).listStyle(.sidebar).labelStyle(SidebarLabelStyle())
+            // The keyboard covers the lower rows while searching; pulling the sidebar puts it away.
+            .scrollDismissesKeyboard(.immediately)
         #else
         List(selection: $selection, content: rows)
         #endif

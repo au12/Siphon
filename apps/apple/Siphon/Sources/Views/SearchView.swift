@@ -54,6 +54,7 @@ struct SearchView: View {
             }
             .padding(.vertical, 16)
         }
+        .scrollDismissesKeyboard(.immediately)
         .screenBackground(theme)
         .navigationTitle("Search")
         .searchable(text: $query, placement: Self.place, prompt: Features.music ? "Movies, shows, episodes, music" : "Movies, shows, episodes")

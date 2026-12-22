@@ -42,7 +42,7 @@ More in [docs/features.md](docs/features.md).
 | iPad | Android tablet |
 |---|---|
 | <img src="docs/screenshots/desktop-show.jpg" width="420" alt="A show on iPad"> | <img src="docs/screenshots/tablet-home.jpg" width="420" alt="Home on an Android tablet"> |
-| <img src="docs/screenshots/desktop-offline.jpg" width="420" alt="Movies on iPad with no connection"> | <img src="docs/screenshots/desktop-settings.jpg" width="420" alt="Settings on iPad"> |
+| <img src="docs/screenshots/desktop-offline.jpg" width="420" alt="A show on iPad with no connection"> | <img src="docs/screenshots/desktop-settings.jpg" width="420" alt="Settings on iPad"> |
 
 The screenshots come from the iPhone and iPad simulators and an Android emulator against the [mock Plex server](mock/server.py); every title is made up.
 

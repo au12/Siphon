@@ -160,6 +160,9 @@ final class TourTests: XCTestCase {
         see(element("Harbor Lights"), "a search result")
         sleep(2)
         shot("14-search")
+        // The keyboard's search key puts it away; on iPad it covers the lower half of the sidebar.
+        field.typeText("\n")
+        sleep(1)
 
         go("Downloads")
         see(element("Harbor Lights"), "the new download in Downloads")

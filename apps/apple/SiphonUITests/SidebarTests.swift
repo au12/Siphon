@@ -204,8 +204,9 @@ final class SignInTests: XCTestCase {
         XCTAssertTrue(libraryIsThere(), "the library should open by itself after a slow sign-in")
     }
 
-    /// A title from the library: the account, the server and its lists have all arrived.
+    /// A title from the library: the account, the server and its lists have all arrived. A slow Intel runner has taken
+    /// 42 s where an Apple silicon one takes 8.
     private func libraryIsThere() -> Bool {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Northbound'")).firstMatch.waitForExistence(timeout: 40)
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Northbound'")).firstMatch.waitForExistence(timeout: 90)
     }
 }
