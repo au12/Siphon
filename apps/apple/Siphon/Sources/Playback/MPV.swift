@@ -21,6 +21,9 @@ final class MPVHandle: @unchecked Sendable {
         if let gpu = MTLCreateSystemDefaultDevice(), gpu.name.localizedCaseInsensitiveContains("paravirtual") {
             setenv("MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS", "0", 0)
         }
+        #elseif targetEnvironment(simulator) && arch(x86_64)
+        // The simulator on a virtual Intel Mac draws through the same driver.
+        setenv("MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS", "0", 0)
         #endif
     }()
 

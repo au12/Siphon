@@ -185,6 +185,7 @@ jobs:
             xcrun simctl shutdown "$dev" || true
           }
           cp "$RUNNER_TEMP/mock.log" "$out/$kind-mock.log"
+          for f in ~/Library/Logs/DiagnosticReports/Siphon*.ips; do [ -f "$f" ] && cp "$f" "$out/$kind-crash-$(basename "$f" .ips | tr -c 'A-Za-z0-9\n' '-').txt"; done || true
           ls -la "$out"
 
       - uses: actions/upload-artifact@v4
