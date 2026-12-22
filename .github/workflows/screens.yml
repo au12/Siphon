@@ -54,7 +54,7 @@ jobs:
           set -o pipefail
           mkdir -p "$RUNNER_TEMP/out"
           xcodegen generate
-          name=${{ matrix.kind == 'iphone' && 'iPhone 17 Pro' || 'iPad Pro 13' }}
+          name="${{ matrix.kind == 'iphone' && 'iPhone 17 Pro' || 'iPad Pro 13' }}"
           dev=$(xcrun simctl list devices available -j | NAME="$name" KIND=${{ matrix.kind == 'iphone' && 'iPhone' || 'iPad' }} python3 -c "import json,os,sys; d=json.load(sys.stdin)['devices']; a=[x for r,l in sorted(d.items()) if 'iOS' in r for x in l]; c=[x for x in a if x['name'].startswith(os.environ['NAME'])] or [x for x in a if os.environ['KIND'] in x['name']]; print(c[-1]['udid'])")
           xcrun simctl boot "$dev" || true
           xcrun simctl bootstatus "$dev" -b > /dev/null
@@ -296,8 +296,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -la out
+          # Pictures from devices this run didn't cover stay as they were.
+          url="https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
+          git clone -q --depth 1 --branch app-screens "$url" before || mkdir before
+          for kind in iphone ipad android; do
+            compgen -G "out/$kind-*" > /dev/null || cp before/$kind-* out/ 2>/dev/null || true
+          done
+          compgen -G "out/mobile-*" > /dev/null || cp before/mobile-* out/ 2>/dev/null || true
+          compgen -G "out/desktop-*" > /dev/null || cp before/desktop-* out/ 2>/dev/null || true
           cd out
           git init -q -b app-screens
           git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" add -A
           git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "Screenshots and logs from run ${{ github.run_id }}"
-          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" app-screens
+          git push -qf "$url" app-screens
