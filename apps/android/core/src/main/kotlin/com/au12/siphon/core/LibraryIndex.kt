@@ -1,8 +1,13 @@
 package com.au12.siphon.core
 
+import java.io.File
+import java.text.Normalizer
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -10,10 +15,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
-import java.io.File
-import java.text.Normalizer
-import java.util.concurrent.ConcurrentHashMap
 
 // The library as this device knows it, the same as SiphonCore's LibraryIndex.swift. Whole libraries and whole shows are
 // kept on the device, so every screen opens from here at once, with or without a server, and is brought up to date
@@ -241,16 +245,51 @@ class LibraryIndex(private val root: File) {
         return withContext(Dispatchers.IO) { read(ShowPack.serializer(), file("show", scope, key)) }?.also { packs.putIfAbsent(id, it) }
     }
 
-    /** Reads a show with all its seasons and episodes from the server and saves it. */
-    suspend fun syncShow(client: PlexServerClient, scope: String, key: String): ShowPack = coroutineScope {
+    /** Reads a show with all its seasons and episodes from the server and saves it. [open] keeps it in memory too, for a show on screen. */
+    suspend fun syncShow(client: PlexServerClient, scope: String, key: String, open: Boolean = true): ShowPack = coroutineScope {
         val started = generation
         val show = async { client.metadata(key) }
         val seasons = async { client.children(key) }
         val episodes = async { client.allLeaves(key) }
         val pack = ShowPack(show.await().forList(), seasons.await().filter { it.type == "season" }.map { it.forList() }, episodes.await().map { it.forList() })
-        if (generation == started) packs["$scope/$key"] = pack
+        if (generation == started && (open || packs.containsKey("$scope/$key"))) packs["$scope/$key"] = pack
         withContext(Dispatchers.IO) { write(ShowPack.serializer(), pack, file("show", scope, key), started) }
         pack
+    }
+
+    /**
+     * Saves every show of a library with all its episodes, so any of them opens without a server. Only shows that are new
+     * or changed since they were saved are read, one after another; [may] is asked before each. Returns how many were read.
+     */
+    suspend fun saveShows(client: PlexServerClient, scope: String, section: String, shows: List<PlexMetadata>, may: () -> Boolean): Int {
+        val started = generation
+        val f = file("saved", scope, section)
+        val serializer = MapSerializer(String.serializer(), String.serializer())
+        val saved = HashMap(withContext(Dispatchers.IO) { read(serializer, f) } ?: emptyMap())
+        var count = 0
+        var failures = 0
+        try {
+            for (show in shows) {
+                val state = listOf(show.leafCount, show.viewedLeafCount, show.childCount, show.lastViewedAt).joinToString("/")
+                if (saved[show.ratingKey] == state) continue
+                if (!may() || generation != started) break
+                try {
+                    syncShow(client, scope, show.ratingKey, open = false)
+                    saved[show.ratingKey] = state
+                    failures = 0
+                    count++
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // One show can fail on its own; three in a row means the server has gone.
+                    if (++failures == 3) break
+                }
+                if (count % 50 == 49) withContext(Dispatchers.IO) { write(serializer, saved, f, started) }
+            }
+        } finally {
+            if (count > 0) withContext(NonCancellable + Dispatchers.IO) { write(serializer, saved, f, started) }
+        }
+        return count
     }
 
     /** Changes one item everywhere it's held (marked watched, rated), so every screen agrees at once. */

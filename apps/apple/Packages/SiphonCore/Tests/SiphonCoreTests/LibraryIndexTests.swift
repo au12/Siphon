@@ -107,6 +107,17 @@ extension MockServerTests {
         let pack = await later.show(scope: "mock|1", key: show.ratingKey)
         XCTAssertEqual(pack?.seasons.count, show.childCount)
         XCTAssertEqual(pack?.episodes.count, show.leafCount)
+        // Every show can be saved, and only what has changed is read again.
+        let first = await saving.saveShows(client, scope: "mock|1", section: "2", shows: synced.items) { true }
+        XCTAssertEqual(first, synced.items.count)
+        let again = await LibraryIndex(root: dir).saveShows(client, scope: "mock|1", section: "2", shows: synced.items) { true }
+        XCTAssertEqual(again, 0)
+        var watched = synced.items
+        watched[watched.count - 1].viewedLeafCount = 99
+        let changed = await saving.saveShows(client, scope: "mock|1", section: "2", shows: watched) { true }
+        XCTAssertEqual(changed, 1)
+        let last = await LibraryIndex(root: dir).show(scope: "mock|1", key: watched[watched.count - 1].ratingKey)
+        XCTAssertEqual(last?.episodes.count, watched.last?.leafCount)
         // Another profile doesn't see it, and signing out removes it.
         let other = await later.library(scope: "mock|2", section: "2")
         XCTAssertNil(other)

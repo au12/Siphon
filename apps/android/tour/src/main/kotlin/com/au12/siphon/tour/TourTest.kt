@@ -69,6 +69,8 @@ class TourTest {
     }
 
     private fun find(label: String, exact: Boolean = false): AccessibilityNodeInfo? {
+        // Without this the test sees a remembered copy of the screen, sometimes a whole page behind.
+        ui.clearCache()
         val found = mutableListOf<AccessibilityNodeInfo>()
         ui.windows.sortedByDescending { it.layer }.forEach { w ->
             walk(w.root) { n ->
@@ -110,6 +112,8 @@ class TourTest {
 
     private fun back() { shell("input keyevent 4"); Thread.sleep(700) }
 
+    private fun hideKeyboard() { if ("mInputShown=true" in shell("dumpsys input_method")) back() }
+
     /** Opens one of the app's places: a tab on a phone, a sidebar row on a tablet. */
     private fun go(place: String) {
         if (wide) return tap(place)
@@ -127,6 +131,7 @@ class TourTest {
     /** A tab's label can also be a title on the page; the tab is the lowest one on the screen. */
     private fun tapTab(name: String) {
         see(name)
+        ui.clearCache()
         val tabs = mutableListOf<Pair<Int, AccessibilityNodeInfo>>()
         ui.windows.forEach { w -> walk(w.root) { n ->
             if (n.isVisibleToUser && (n.text?.toString()?.startsWith(name) == true || n.contentDescription?.toString()?.startsWith(name) == true)) tabs += Rect().also { n.getBoundsInScreen(it) }.centerY() to n
@@ -142,7 +147,7 @@ class TourTest {
 
     @Test fun t1_onlineTour() {
         launch()
-        see("Northbound", 60_000); wait(3)
+        see("Paper Comets", 60_000); wait(3)
         shot("01-home")
         go("Movies")
         see("Paper Comets"); wait(2)
@@ -185,7 +190,7 @@ class TourTest {
 
     @Test fun t3_queue() {
         launch()
-        see("Northbound", 60_000)
+        see("Paper Comets", 60_000)
         go("Movies")
         tap("Paper Comets")
         see("Play"); wait(1)
@@ -203,7 +208,7 @@ class TourTest {
         see("Paper Comets"); wait(1)
         shot("21-queue")
         launch()
-        see("Northbound", 60_000)
+        see("Paper Comets", 60_000)
         go("Queue")
         see("Paper Comets")
     }
@@ -211,6 +216,7 @@ class TourTest {
     /** The button called [label] on the page itself, above the tab bar and right of the sidebar. */
     private fun highest(label: String): AccessibilityNodeInfo {
         see(label)
+        ui.clearCache()
         val all = mutableListOf<Pair<Rect, AccessibilityNodeInfo>>()
         ui.windows.forEach { w -> walk(w.root) { n -> if (n.isVisibleToUser && n.text?.toString()?.startsWith(label) == true) all += Rect().also { n.getBoundsInScreen(it) } to n } }
         return all.filter { !wide || it.first.left > 250 * metrics.density }.minBy { it.first.top }.second
@@ -218,7 +224,7 @@ class TourTest {
 
     @Test fun t4_settings() {
         launch()
-        see("Northbound", 60_000)
+        see("Paper Comets", 60_000)
         go("Settings")
         see("Plex account"); wait(1)
         shot("30-settings")
@@ -234,6 +240,7 @@ class TourTest {
 
     private fun lastOnPage(label: String): AccessibilityNodeInfo {
         see(label)
+        ui.clearCache()
         val all = mutableListOf<Pair<Rect, AccessibilityNodeInfo>>()
         ui.windows.forEach { w -> walk(w.root) { n -> if (n.isVisibleToUser && n.text?.toString()?.startsWith(label) == true) all += Rect().also { n.getBoundsInScreen(it) } to n } }
         val bar = metrics.heightPixels - 80 * metrics.density
@@ -243,11 +250,11 @@ class TourTest {
     /** No connection at all: the same library, at once, with what isn't on the device greyed out. */
     @Test fun t5_offline() {
         launch()
-        see("Northbound", 60_000)
+        see("Paper Comets", 60_000)
         wait(20) // The library and its shows are saved in the background; a download from the tour finishes.
         mock("offline")
         launch()
-        see("Northbound", 6_000)
+        see("Paper Comets", 6_000)
         shot("40-offline-home-at-once")
         see("Offline", 60_000); wait(1)
         shot("41-offline-home")
@@ -287,21 +294,21 @@ class TourTest {
             tap("Password")
             shell("input text wrong")
             shot("50-sign-in")
-            back() // the keyboard
+            hideKeyboard()
             tap("Sign in", exact = true)
             see("That email, username or password isn't right.")
             shot("51-sign-in-wrong")
             tap("Password")
             shell("input keyevent 123"); repeat(20) { shell("input keyevent 67") }
             shell("input text siphon-demo")
-            back()
+            hideKeyboard()
             tap("Sign in", exact = true)
             tap("6-digit code")
             shell("input text 123456")
             shot("52-sign-in-code")
-            back()
+            hideKeyboard()
             tap("Sign in", exact = true)
-            see("Northbound", 60_000)
+            see("Paper Comets", 60_000)
             shot("53-signed-in")
         } finally { mock("latency?seconds=0") }
     }

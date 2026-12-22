@@ -193,7 +193,7 @@ fun StorageMeter(modifier: Modifier = Modifier) {
     val whole = if (limitGB > 0) limitGB * 1_000_000_000L else used + free
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row {
-            Text("${Format.bytes(used)} downloaded", color = t.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(if (used == 0L) "No downloads yet" else "${Format.bytes(used)} downloaded", color = t.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             Text(if (limitGB > 0) "of $limitGB GB" else "${Format.bytes(free)} free", color = t.text3, fontSize = 13.sp)
         }
         ThinBar(if (whole > 0) (used.toDouble() / whole).toFloat() else 0f, height = 6.dp)

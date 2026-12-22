@@ -146,6 +146,7 @@ class SiphonApp : Application(), coil3.SingletonImageLoader.Factory {
             library.open(maxAgeMs = 300_000)
             library.keepShows()
             library.saveArtwork()
+            library.saveShows()
         }
     }
 

@@ -1,5 +1,11 @@
 package com.au12.siphon.ui
 
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -142,6 +148,13 @@ fun SiphonTheme(content: @Composable () -> Unit) {
     else darkColorScheme(primary = colors.accent, onPrimary = colors.onAccent, background = colors.bg, surface = colors.surface,
         onSurface = colors.text, onBackground = colors.text, surfaceVariant = colors.surface2, onSurfaceVariant = colors.text2, outline = colors.line,
         error = colors.danger, secondaryContainer = colors.surface3, onSecondaryContainer = colors.text, surfaceContainer = colors.surface)
+    // The clock and the system's buttons follow Siphon's theme, not the phone's light or dark setting.
+    val view = LocalView.current
+    val window = (view.context as? android.app.Activity)?.window
+    if (window != null) SideEffect {
+        window.isNavigationBarContrastEnforced = false
+        WindowCompat.getInsetsController(window, view).run { isAppearanceLightStatusBars = colors.isLight; isAppearanceLightNavigationBars = colors.isLight }
+    }
     CompositionLocalProvider(LocalSiphon provides colors) {
         MaterialTheme(colorScheme = scheme, typography = SiphonTypography, content = content)
     }
@@ -286,15 +299,17 @@ private val grey = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx
 fun Poster(url: String?, file: File? = null, title: String = "", ratio: Float = 2f / 3f, modifier: Modifier = Modifier, corner: Dp = 10.dp, near: Boolean = true) {
     val t = LocalSiphon.current
     Box(modifier.aspectRatio(ratio).clip(RoundedCornerShape(corner)).background(t.surface2)) {
-        Text(title, color = t.text3, style = displayStyle(13), modifier = Modifier.align(Alignment.Center).padding(8.dp),
+        // Its title stands in for the picture until that's there (a greyed-out one would let it show through).
+        var loaded by remember(url, file) { mutableStateOf(false) }
+        if (!loaded) Text(title, color = t.text3, style = displayStyle(13), modifier = Modifier.align(Alignment.Center).padding(8.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 3)
-        Picture(url, file, Modifier.fillMaxSize(), near)
+        Picture(url, file, Modifier.fillMaxSize(), near) { loaded = true }
     }
 }
 
 /** The picture alone, filling its space. */
 @Composable
-fun Picture(url: String?, file: File? = null, modifier: Modifier = Modifier, near: Boolean = true) {
+fun Picture(url: String?, file: File? = null, modifier: Modifier = Modifier, near: Boolean = true, onLoaded: () -> Unit = {}) {
     val data: Any = file?.takeIf { it.exists() } ?: url ?: return
     val context = LocalContext.current
     val request = androidx.compose.runtime.remember(data) {
@@ -307,7 +322,7 @@ fun Picture(url: String?, file: File? = null, modifier: Modifier = Modifier, nea
         }
         builder.build()
     }
-    AsyncImage(request, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier,
+    AsyncImage(request, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier, onSuccess = { onLoaded() },
         alpha = if (near) 1f else 0.42f, colorFilter = if (near) null else grey)
 }
 

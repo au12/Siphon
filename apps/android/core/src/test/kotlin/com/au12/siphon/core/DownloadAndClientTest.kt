@@ -295,6 +295,12 @@ class MockServerTest {
         val pack = later.show("mock|1", show.ratingKey)!!
         assertEquals(show.childCount, pack.seasons.size)
         assertEquals(show.leafCount, pack.episodes.size)
+        // Every show can be saved, and only what has changed is read again.
+        assertEquals(synced.items.size, saving.saveShows(client, "mock|1", "2", synced.items) { true })
+        assertEquals(0, LibraryIndex(dir).saveShows(client, "mock|1", "2", synced.items) { true })
+        val last = synced.items.last()
+        assertEquals(1, saving.saveShows(client, "mock|1", "2", synced.items.map { if (it == last) it.copy(viewedLeafCount = 99) else it }) { true })
+        assertEquals(last.leafCount, LibraryIndex(dir).show("mock|1", last.ratingKey)!!.episodes.size)
         // Another profile doesn't see it, and signing out removes it.
         assertEquals(null, later.library("mock|2", "2"))
         later.removeAll()

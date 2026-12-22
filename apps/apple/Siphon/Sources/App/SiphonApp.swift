@@ -93,6 +93,7 @@ final class AppModel {
             await library.open(maxAge: 300)
             await library.keepShows()
             library.saveArtwork()
+            await library.saveShows()
         }
     }
 

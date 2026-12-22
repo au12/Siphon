@@ -1,6 +1,7 @@
 package com.au12.siphon.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,15 +103,23 @@ fun HomeScreen(nav: Nav) {
     val here = remember(library.lists, marks) { app.library.onDevice(library.lists) }
     val rows = library.hubs.filter { it.metadata.isNotEmpty() && !it.isContinue() }
     var joining by remember { mutableStateOf(false) }
+    val list = rememberLazyListState()
+    // Rows arrive one by one, and the list would hold on to the first that came; until someone scrolls, it stays at the top.
+    var moved by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(list) { list.interactionSource.interactions.collect { if (it is DragInteraction.Start) moved = true } }
+    LaunchedEffect(state.link, state.needsSignIn, marks.failedCount > 0, state.sections.isEmpty(), carryOn.isEmpty(), queue.isEmpty(), marks.workingCount > 0, rows.size) {
+        if (!moved) list.scrollToItem(0)
+    }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = m, end = 4.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             if (isWide()) Text("Home", style = displayStyle(28), color = t.text) else { BrandMark(28.dp); Spacer(Modifier.width(8.dp)); Text("Siphon", style = displayStyle(24), color = t.text) }
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = { joining = true }) { Icon(SiphonIcons.People, "Watch Together", tint = t.text) }
+            // The sidebar has it on a tablet.
+            if (!wide) IconButton(onClick = { joining = true }) { Icon(SiphonIcons.People, "Watch Together", tint = t.text) }
             ProfileButton(nav)
         }
         Refreshable({ app.session.refresh(force = true); app.library.loadHome(); app.library.open(maxAgeMs = 0) }) {
-            LazyColumn(Modifier.fillMaxSize(), state = rememberLazyListState(), contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(26.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(26.dp)) {
                 if (state.needsSignIn || state.link is Session.Link.Offline || marks.failedCount > 0) item(key = "notices") { StatusNotices(nav, Modifier.padding(horizontal = m)) }
                 if (!wide && state.sections.isNotEmpty()) item(key = "tiles") { LibraryTiles(nav, state.sections, Modifier.padding(horizontal = m)) }
                 if (carryOn.isNotEmpty()) item(key = "continue") {

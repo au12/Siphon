@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -100,6 +101,7 @@ class MainActivity : ComponentActivity() {
         val app = SiphonApp.instance
         if (Demo.fromIntent(intent, app.prefs)) {
             app.prefs.set("debugLog", true)
+            if (Demo.signInForm) app.signOut()
             app.scope.launch {
                 app.session.ensureDemoSignIn()
                 if (Demo.trackers) {
@@ -227,7 +229,7 @@ fun MainScreen(nav: Nav) {
         }
         if (isWide()) Row(Modifier.fillMaxSize()) {
             Sidebar(nav)
-            Column(Modifier.weight(1f)) { Box(Modifier.weight(1f)) { pages() }; NowPlayingBar() }
+            Column(Modifier.weight(1f).navigationBarsPadding()) { Box(Modifier.weight(1f)) { pages() }; NowPlayingBar() }
         } else Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f)) { pages() }
             NowPlayingBar()
@@ -321,11 +323,11 @@ private fun Sidebar(nav: Nav) {
     val library by app.library.state.collectAsState()
     var joining by remember { mutableStateOf(false) }
     @Composable fun head(text: String) = Text(text.uppercase(), color = t.text3, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp,
-        modifier = Modifier.padding(start = 12.dp, top = 18.dp, bottom = 5.dp).semantics { heading() })
+        modifier = Modifier.padding(start = 12.dp, top = 14.dp, bottom = 4.dp).semantics { heading() })
     Row {
         Column(Modifier.width(248.dp).fillMaxHeight().background(t.surface).statusBarsPadding().navigationBarsPadding()) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
-                Row(Modifier.padding(start = 10.dp, top = 14.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(start = 10.dp, top = 12.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     BrandMark(26.dp); Spacer(Modifier.width(9.dp)); Text("Siphon", style = displayStyle(23), color = t.text)
                 }
                 SideRow("Home", Icons.Filled.Home, nav.tab == "home") { nav.select("home") }
@@ -338,10 +340,12 @@ private fun Sidebar(nav: Nav) {
                 SideRow("Queue", SiphonIcons.Queue, nav.tab == "queue", badge("queue"), true) { nav.select("queue") }
                 SideRow("Downloads", SiphonIcons.Download, nav.tab == "downloads", badge("downloads"), true) { nav.select("downloads") }
                 SideRow("Watch Together", SiphonIcons.People, false) { joining = true }
-                Spacer(Modifier.height(18.dp))
-                SideRow("Settings", Icons.Filled.Settings, nav.tab == "settings") { nav.select("settings") }
+                Spacer(Modifier.height(8.dp))
             }
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Below the scrolling part, so it's in reach however many libraries there are.
+            HorizontalDivider(color = t.line)
+            Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)) { SideRow("Settings", Icons.Filled.Settings, nav.tab == "settings") { nav.select("settings") } }
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 StorageMeter()
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { nav.select("settings") }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Avatar(34.dp)
@@ -366,7 +370,7 @@ private fun Sidebar(nav: Nav) {
 private fun SideRow(label: String, icon: ImageVector, on: Boolean, count: Int = 0, strong: Boolean = false, onClick: () -> Unit) {
     val t = LocalSiphon.current
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (on) t.surface3 else Color.Transparent).clickable(role = Role.Tab, onClick = onClick)
-        .semantics { selected = on }.padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        .semantics { selected = on }.heightIn(min = 40.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = if (on) t.accent else t.text2, modifier = Modifier.size(21.dp))
         Spacer(Modifier.width(12.dp))
         Text(label, color = if (on) t.text else t.text2, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))

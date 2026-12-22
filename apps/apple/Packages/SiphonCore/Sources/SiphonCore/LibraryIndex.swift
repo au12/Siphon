@@ -342,18 +342,47 @@ public actor LibraryIndex {
         return p
     }
 
-    /// Reads a show with all its seasons and episodes from the server and saves it.
+    /// Reads a show with all its seasons and episodes from the server and saves it. `open` keeps it in memory too, for a
+    /// show on screen.
     @discardableResult
-    public func syncShow(_ client: PlexServerClient, scope: String, key: String) async throws -> ShowPack {
+    public func syncShow(_ client: PlexServerClient, scope: String, key: String, open: Bool = true) async throws -> ShowPack {
         let started = generation
         async let show = client.metadata(key)
         async let children = client.children(key)
         async let leaves = client.allLeaves(key)
         let pack = try await ShowPack(show: show, seasons: children.filter { $0.type == "season" }, episodes: leaves)
         guard generation == started else { return pack }
-        packs[scope + "/" + key] = pack
+        if open || packs[scope + "/" + key] != nil { packs[scope + "/" + key] = pack }
         write(pack, file("show", scope, key))
         return pack
+    }
+
+    /// Saves every show of a library with all its episodes, so any of them opens without a server. Only shows that are new
+    /// or changed since they were saved are read, one after another; `may` is asked before each. Returns how many were read.
+    @discardableResult
+    public func saveShows(_ client: PlexServerClient, scope: String, section: String, shows: [PlexMetadata],
+                          may: @Sendable () async -> Bool) async -> Int {
+        let started = generation, url = file("saved", scope, section)
+        var saved = read([String: String].self, url) ?? [:]
+        var count = 0, failures = 0
+        for show in shows {
+            let state = "\(show.leafCount ?? 0)/\(show.viewedLeafCount ?? 0)/\(show.childCount ?? 0)/\(show.lastViewedAt ?? 0)"
+            if saved[show.ratingKey] == state { continue }
+            guard await may(), generation == started, !Task.isCancelled else { break }
+            do {
+                try await syncShow(client, scope: scope, key: show.ratingKey, open: false)
+                saved[show.ratingKey] = state
+                failures = 0
+                count += 1
+            } catch {
+                // One show can fail on its own; three in a row means the server has gone.
+                failures += 1
+                if failures == 3 { break }
+            }
+            if count % 50 == 49, generation == started { write(saved, url) }
+        }
+        if count > 0, generation == started { write(saved, url) }
+        return count
     }
 
     /// Changes one item everywhere it's saved (marked watched, rated), so every screen agrees at once.

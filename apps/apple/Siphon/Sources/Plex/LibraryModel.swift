@@ -29,6 +29,7 @@ final class LibraryModel {
     private var scope = ""
     private var syncedAt: [String: Date] = [:]
     private var artwork: Task<Void, Never>?
+    private var savingShows = false
 
     init(session: Session, downloads: DownloadManager, prefs: Preferences, conditions: ConditionsMonitor) {
         self.session = session; self.downloads = downloads; self.prefs = prefs; self.conditions = conditions
@@ -218,6 +219,23 @@ final class LibraryModel {
             for ep in pack.episodes { if let r = session.still(ep.thumb) { await ImageCache.shared.prefetch(r) } }
         }
         version += 1
+    }
+
+    /// Every other show too, on Wi-Fi: the whole library opens with no connection, not only what was looked at.
+    func saveShows() async {
+        enter()
+        guard !savingShows, let client = session.client else { return }
+        savingShows = true
+        defer { savingShows = false }
+        let mine = scope
+        for section in videoSections where section.type == "show" {
+            let n = await index.saveShows(client, scope: mine, section: section.key, shows: lists[section.key] ?? []) { [weak self] in await self?.maySave(mine) ?? false }
+            if n > 0 { Log.info("Library: saved the episodes of \(n) shows") }
+        }
+    }
+
+    private func maySave(_ mine: String) -> Bool {
+        scope == mine && session.isOnline && !conditions.current.metered && !conditions.current.constrained
     }
 
     /// Posters for the whole library, a couple at a time and only on Wi-Fi, so browsing never waits for one and offline

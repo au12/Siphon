@@ -98,6 +98,7 @@ class LibraryModel(private val app: SiphonApp, private val scope: CoroutineScope
     private val syncedAt = HashMap<String, Long>()
     private val syncing = HashSet<String>()
     private var artwork: Job? = null
+    private var savingShows = false
 
     private val videoSections: List<PlexDirectory> get() = session.state.value.sections.filter { it.type == "movie" || it.type == "show" }
 
@@ -286,12 +287,28 @@ class LibraryModel(private val app: SiphonApp, private val scope: CoroutineScope
         changes.value += 1
     }
 
+    private fun maySave() = session.state.value.isOnline && app.conditions.current.value.let { !it.metered && !it.constrained }
+
+    /** Every other show too, on Wi-Fi: the whole library opens with no connection, not only what was looked at. */
+    suspend fun saveShows() {
+        enter()
+        val client = session.state.value.client ?: return
+        if (savingShows) return
+        savingShows = true
+        val mine = current
+        try {
+            for (section in videoSections.filter { it.type == "show" }) {
+                val n = withContext(Dispatchers.Default) { index.saveShows(client, mine, section.key, _state.value.lists[section.key] ?: emptyList()) { current == mine && maySave() } }
+                if (n > 0) AppLog.info("Library: saved the episodes of $n shows")
+            }
+        } finally { savingShows = false }
+    }
+
     /** Posters for the whole library, one at a time and only on Wi-Fi, so browsing never waits for one and offline has them all. */
     fun saveArtwork() {
-        fun may() = session.state.value.isOnline && app.conditions.current.value.let { !it.metered && !it.constrained }
-        if (!app.prefs.saveArtwork.value || artwork?.isActive == true || !may()) return
+        if (!app.prefs.saveArtwork.value || artwork?.isActive == true || !maySave()) return
         val urls = videoSections.flatMap { _state.value.lists[it.key] ?: emptyList() }.take(4000).mapNotNull { session.poster(it.thumb) }
-        artwork = scope.launch(Dispatchers.IO) { for (u in urls) { if (!may()) break; fetch(u) } }
+        artwork = scope.launch(Dispatchers.IO) { for (u in urls) { if (!maySave()) break; fetch(u) } }
     }
 
     /** Puts a picture in the saved artwork, unless it's there. */
