@@ -370,7 +370,7 @@ struct StorageMeter: View {
         let used = downloads.usedBytes, free = DiskSpace.available(at: downloads.root) ?? 0
         let room = prefs.storage.limitBytes.map { max(0, min($0 - used, free)) } ?? free
         VStack(alignment: .leading, spacing: 7) {
-            Text("\(Format.bytes(used)) on this \(Device.model)").font(.ui(.subheadline).weight(.semibold)).foregroundStyle(theme.text)
+            Text(used == 0 ? "No downloads yet" : "\(Format.bytes(used)) on this \(Device.model)").font(.ui(.subheadline).weight(.semibold)).foregroundStyle(theme.text)
             ThinBar(fraction: used + room > 0 ? Double(used) / Double(used + room) : 0)
             Text("\(Format.bytes(room)) \(prefs.storage.limitBytes == nil ? "free" : "left of your limit")").font(.ui(.caption)).foregroundStyle(theme.text3)
         }
