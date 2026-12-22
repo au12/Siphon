@@ -595,7 +595,7 @@ class PlayerActivity : ComponentActivity() {
                     key(m) {
                         val stream = m.item.stream
                         val queued by PlayQueue.items.collectAsState()
-                        val fromQueue = queued.firstOrNull()?.takeIf { m.record != null || request?.queue.isNullOrEmpty() }
+                        val fromQueue = queued.firstOrNull(PlayQueue::canPlay)?.takeIf { m.record != null || request?.queue.isNullOrEmpty() }
                         PlayerScreen(m,
                             next = fromQueue?.let { com.au12.siphon.ui.UpNext(if (it.type == "episode") it.showTitle ?: it.title else it.title, it.episodeLabel) }
                                 ?: m.record?.let { r -> SiphonApp.instance.downloads.nextEpisode(r)?.let { com.au12.siphon.ui.UpNext.of(it) } } ?: streamNext,
@@ -666,7 +666,7 @@ class PlayerActivity : ComponentActivity() {
         val r = current.record
         // The playback queue comes first, unless a stream is playing its own list (a playlist or collection).
         if (r != null || request?.queue.isNullOrEmpty()) {
-            val q = PlayQueue.popFirst()
+            val q = PlayQueue.take()
             if (q != null) {
                 val d = PlayQueue.download(q)
                 if (d != null) { open(d.id); return }

@@ -3,154 +3,172 @@ package com.au12.siphon.ui
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.browser.customtabs.CustomTabsIntent
+import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.ProcessLifecycleOwner
-import com.au12.siphon.SiphonApp
+import com.au12.siphon.AppLog
+import com.au12.siphon.Demo
 import com.au12.siphon.Session
+import com.au12.siphon.SiphonApp
 import com.au12.siphon.core.DownloadRecord
-import com.au12.siphon.core.PlexDirectory
+import com.au12.siphon.core.DownloadState
 import com.au12.siphon.core.PlexMetadata
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
+import com.au12.siphon.core.SubtitleStyle
+import com.au12.siphon.core.TrackerKind
+import com.au12.siphon.core.TrackerToken
+import com.au12.siphon.music.Music
+import com.au12.siphon.music.MusicDownloads
+import com.au12.siphon.music.MusicTrack
+import com.au12.siphon.player.PlayQueue
+import com.au12.siphon.player.PlayerActivity
+import com.au12.siphon.trackers.TrackerSync
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private val nav: Nav by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val app = SiphonApp.instance
-        if (com.au12.siphon.Demo.fromIntent(intent, app.prefs)) {
+        if (Demo.fromIntent(intent, app.prefs)) {
             app.prefs.set("debugLog", true)
             app.scope.launch {
                 app.session.ensureDemoSignIn()
-                if (com.au12.siphon.Demo.trackers) {
-                    val sync = com.au12.siphon.trackers.TrackerSync
-                    for (kind in listOf(com.au12.siphon.core.TrackerKind.TRAKT, com.au12.siphon.core.TrackerKind.SIMKL)) {
+                if (Demo.trackers) {
+                    val sync = TrackerSync
+                    for (kind in listOf(TrackerKind.TRAKT, TrackerKind.SIMKL)) {
                         runCatching { sync.waitForApproval(kind, sync.client.startDevice(kind)) }
                     }
-                    sync.save(com.au12.siphon.core.TrackerToken("anilist-token"), com.au12.siphon.core.TrackerKind.ANILIST)
-                    runCatching { sync.save(sync.client.malExchange("mock-code", "demo"), com.au12.siphon.core.TrackerKind.MAL) }
-                    com.au12.siphon.AppLog.info("Demo: trackers connected: ${com.au12.siphon.core.TrackerKind.entries.filter { sync.connected(it) }.joinToString { it.title }}")
+                    sync.save(com.au12.siphon.core.TrackerToken("anilist-token"), TrackerKind.ANILIST)
+                    runCatching { sync.save(sync.client.malExchange("mock-code", "demo"), TrackerKind.MAL) }
+                    AppLog.info("Demo: trackers connected: ${TrackerKind.entries.filter { sync.connected(it) }.joinToString { it.title }}")
                 }
-                if (com.au12.siphon.Demo.queue) com.au12.siphon.Demo.queueSamples(app)
-                if (com.au12.siphon.Demo.rule) com.au12.siphon.Demo.keepShow(app)
-                if (com.au12.siphon.Demo.music && app.waitForConnection()) {
+                if (Demo.queue) Demo.queueSamples(app)
+                if (Demo.rule) Demo.keepShow(app)
+                if (Demo.music && app.waitForConnection()) {
                     val st = app.session.state.value
                     val c = st.client
                     val album = runCatching { c?.music("3", 9, 0, 5)?.first?.firstOrNull() }.getOrNull()
                     val tracks = album?.let { a -> runCatching { c?.children(a.ratingKey) }.getOrNull() } ?: emptyList()
-                    if (tracks.isEmpty() || st.server == null) com.au12.siphon.AppLog.error("Demo: no music to play")
+                    if (tracks.isEmpty() || st.server == null) AppLog.error("Demo: no music to play")
                     else {
                         val added = com.au12.siphon.music.MusicDownloads.add(tracks)
-                        com.au12.siphon.AppLog.info("Demo: playing ${album?.title} ($added tracks queued for download)")
+                        AppLog.info("Demo: playing ${album?.title} ($added tracks queued for download)")
                         com.au12.siphon.music.Music.play(tracks.mapNotNull { com.au12.siphon.music.MusicTrack.make(it, st.server!!.id, c) })
                     }
                 }
-                if (com.au12.siphon.Demo.playQueue && app.waitForConnection()) {
+                if (Demo.playQueue && app.waitForConnection()) {
                     // End-to-end runs: queue two movies, one more to play next and a shuffled season; then play it.
                     val st = app.session.state.value
                     val c = st.client
                     val movies = runCatching { c?.items("1", 0, 5)?.first }.getOrNull() ?: emptyList()
                     val show = runCatching { c?.items("2", 0, 20)?.first }.getOrNull()?.firstOrNull { it.title == "Kitchen Physics" }
                     val season = show?.let { sh -> runCatching { c?.children(sh.ratingKey) }.getOrNull()?.firstOrNull { it.type == "season" } }
-                    if (movies.size < 3 || season == null) com.au12.siphon.AppLog.error("Demo: nothing to queue")
+                    if (movies.size < 3 || season == null) AppLog.error("Demo: nothing to queue")
                     else {
-                        val q = com.au12.siphon.player.PlayQueue
+                        val q = PlayQueue
                         q.clear()
-                        movies.take(2).forEach { q.add(it, com.au12.siphon.player.PlayQueue.Scope.ITEMS) }
-                        val n = q.add(season, com.au12.siphon.player.PlayQueue.Scope.SEASON, shuffle = true)
-                        q.add(movies[2], com.au12.siphon.player.PlayQueue.Scope.ITEMS, next = true)
-                        com.au12.siphon.AppLog.info("Demo: queue has ${q.items.value.size} ($n shuffled episodes): ${q.items.value.joinToString(" | ") { it.displayTitle }}")
+                        movies.take(2).forEach { q.add(it, PlayQueue.Scope.ITEMS) }
+                        val n = q.add(season, PlayQueue.Scope.SEASON, shuffle = true)
+                        q.add(movies[2], PlayQueue.Scope.ITEMS, next = true)
+                        AppLog.info("Demo: queue has ${q.items.value.size} ($n shuffled episodes): ${q.items.value.joinToString(" | ") { it.displayTitle }}")
                         kotlinx.coroutines.delay(8000)
                         q.playAll(this@MainActivity)
-                        com.au12.siphon.AppLog.info("Demo: playing the queue, ${q.items.value.size} left")
+                        AppLog.info("Demo: playing the queue, ${q.items.value.size} left")
                     }
                 }
-                com.au12.siphon.Demo.stream?.let { title ->
+                Demo.stream?.let { title ->
                     if (app.waitForConnection()) {
                         val st = app.session.state.value
                         val movie = runCatching { st.client?.items("1", 0, 20)?.first }.getOrNull()?.firstOrNull { it.title == title }
-                        if (movie != null && st.server != null) com.au12.siphon.player.PlayerActivity.stream(this@MainActivity, st.server!!.id, movie.ratingKey, quality = com.au12.siphon.Demo.streamQuality)
-                        else com.au12.siphon.AppLog.error("Demo: nothing to stream")
+                        if (movie != null && st.server != null) PlayerActivity.stream(this@MainActivity, st.server!!.id, movie.ratingKey, quality = Demo.streamQuality)
+                        else AppLog.error("Demo: nothing to stream")
                     }
                 }
-                com.au12.siphon.Demo.play?.let { which ->
+                Demo.play?.let { which ->
                     // End-to-end runs: open a ready download in the player ("native", "mpv", "any", or "episode": one
                     // with a downloaded next episode).
-                    fun pick(r: DownloadRecord) = r.state == com.au12.siphon.core.DownloadState.READY && when (which) {
+                    fun pick(r: DownloadRecord) = r.state == DownloadState.READY && when (which) {
                         "any" -> true
                         "episode" -> app.downloads.nextEpisode(r) != null
                         else -> r.engine == which
                     }
                     repeat(60) { if (app.downloads.records.value.none(::pick)) kotlinx.coroutines.delay(500) }
                     app.downloads.records.value.filter(::pick).minByOrNull { (it.seasonIndex ?: 0) * 10_000 + (it.episodeIndex ?: 0) }
-                        ?.let { com.au12.siphon.player.PlayerActivity.start(this@MainActivity, it.id) }
+                        ?.let { PlayerActivity.start(this@MainActivity, it.id) }
                 }
             }
         }
-        ThemeLinks.take(intent)
-        setContent { SiphonTheme { Root() } }
+        Links.take(intent)
+        setContent { SiphonTheme { Root(nav) } }
     }
 
     /** Ask once for notifications so the download progress shows (Android 13+). */
@@ -163,205 +181,198 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        ThemeLinks.take(intent)
+        Links.take(intent)
     }
 }
-
-/** A shared theme link (siphon://theme/…) waiting to be shown on the Add a theme screen. */
-object ThemeLinks {
-    val pending = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
-
-    fun take(intent: Intent?) {
-        val data = intent?.dataString ?: return
-        if (data.startsWith(com.au12.siphon.core.ThemeMath.LINK_PREFIX)) pending.value = data
-        // MyAnimeList's sign-in coming back: siphon://mal?code=…
-        if (data.startsWith("siphon://mal")) SiphonApp.instance.scope.launch { com.au12.siphon.trackers.TrackerSync.handleCallback(data) }
-        // Shortcuts and the widget: siphon://resume, siphon://play/<download>, siphon://downloads, …/search, …/queue.
-        val app = SiphonApp.instance
-        val uri = android.net.Uri.parse(data)
-        when (uri.host) {
-            "resume" -> {
-                val videos = app.downloads.records.value.filter { it.state == com.au12.siphon.core.DownloadState.READY && !it.isTrack && !it.watched }
-                val pick = videos.filter { it.viewOffsetMs > 0 }.maxByOrNull { it.lastPlayedAt ?: 0 } ?: videos.maxByOrNull { it.completedAt ?: it.addedAt }
-                if (pick != null) com.au12.siphon.player.PlayerActivity.start(app, pick.id) else pendingTab.value = "downloads"
-            }
-            "play" -> {
-                val id = uri.path?.trimStart('/').orEmpty()
-                val r = app.downloads.record(id)
-                if (r != null && r.state == com.au12.siphon.core.DownloadState.READY) com.au12.siphon.player.PlayerActivity.start(app, id) else pendingTab.value = "downloads"
-            }
-            "downloads", "search", "queue", "home" -> pendingTab.value = uri.host
-        }
-    }
-
-    /** A tab (or the queue) to open, from a shortcut or the widget. */
-    val pendingTab = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
-}
-
-sealed class Screen {
-    object Home : Screen()
-    object Search : Screen()
-    data class Collection(val item: PlexMetadata) : Screen()
-    data class Playlist(val item: PlexMetadata) : Screen()
-    data class Artist(val item: PlexMetadata) : Screen()
-    data class TrackList(val item: PlexMetadata) : Screen()
-    data class Library(val section: PlexDirectory) : Screen()
-    data class Show(val show: PlexMetadata, val season: String? = null) : Screen()
-    data class Detail(val item: PlexMetadata) : Screen()
-    object Downloads : Screen()
-    data class DownloadDetail(val id: String) : Screen()
-    object Settings : Screen()
-    object ThemeEditor : Screen()
-    data class ThemeImport(val text: String = "") : Screen()
-    object SubtitleStyle : Screen()
-    object Trackers : Screen()
-    object Queue : Screen()
-}
-
-/**
- * One back stack per tab. Each entry has its own id, so a screen's saved state (its scroll position) comes back when
- * you return to it and is dropped once the entry leaves the stack.
- */
-class Nav {
-    var tab by mutableStateOf(0)
-    val stacks = listOf(mutableStateListOf<Screen>(Screen.Home), mutableStateListOf<Screen>(Screen.Downloads), mutableStateListOf<Screen>(Screen.Settings),
-        mutableStateListOf<Screen>(Screen.Search))
-    private var nextId = 4L
-    val ids = listOf(mutableStateListOf(0L), mutableStateListOf(1L), mutableStateListOf(2L), mutableStateListOf(3L))
-    /** Called with each entry that leaves a stack, to forget its saved state. */
-    var onForget: (Long) -> Unit = {}
-    val current: Screen get() = stacks[tab].last()
-    val currentId: Long get() = ids[tab].last()
-    fun push(s: Screen) { stacks[tab].add(s); ids[tab].add(nextId++) }
-    fun pop(): Boolean = if (stacks[tab].size > 1) { stacks[tab].removeAt(stacks[tab].lastIndex); onForget(ids[tab].removeAt(ids[tab].lastIndex)); true } else false
-    /** Tapping the current tab again goes back to its top; another tab opens where it was. */
-    fun select(i: Int) {
-        if (tab == i) { while (stacks[i].size > 1) { stacks[i].removeAt(stacks[i].lastIndex); onForget(ids[i].removeAt(ids[i].lastIndex)) } } else tab = i
-    }
-}
-
-val LocalNav = androidx.compose.runtime.staticCompositionLocalOf<Nav?> { null }
 
 @Composable
-fun Root() {
+fun Root(nav: Nav) {
     val t = LocalSiphon.current
     val state by SiphonApp.instance.session.state.collectAsState()
+    LaunchedEffect(state.phase) { if (state.phase == Session.Phase.SIGNED_OUT) nav.reset() }
     Box(Modifier.fillMaxSize().background(t.bg)) {
         AnimatedContent(state.phase, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "phase") { phase ->
             when (phase) {
                 Session.Phase.LOADING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { BrandMark(72.dp) }
                 Session.Phase.SIGNED_OUT -> SignInScreen()
-                Session.Phase.SIGNED_IN -> MainScreen()
+                Session.Phase.SIGNED_IN -> MainScreen(nav)
+            }
+        }
+    }
+}
+
+/** The app's frame: five tabs along the foot of a phone, a sidebar that's always there on a tablet. */
+@Composable
+fun MainScreen(nav: Nav) {
+    val app = SiphonApp.instance
+    val state by app.session.state.collectAsState()
+    val marks by app.library.marks.collectAsState()
+    val sheet by DownloadSheet.items.collectAsState()
+    val saved = rememberSaveableStateHolder()
+    nav.onForget = { saved.removeState(it) }
+    var demoKeep by remember { mutableStateOf<PlexMetadata?>(null) }
+    val linkTab by Links.tab.collectAsState()
+    LaunchedEffect(linkTab) { linkTab?.let { nav.select(it); Links.tab.value = null } }
+    val linkTheme by Links.theme.collectAsState()
+    LaunchedEffect(linkTheme) { linkTheme?.let { nav.push(Screen.ThemeImport(it)); Links.theme.value = null } }
+    LaunchedEffect(Unit) { openDemoScreen(nav) { demoKeep = it } }
+    BackHandler(enabled = nav.canPop || nav.tab != "home") { nav.pop() }
+
+    val reach = remember(state.isOnline, state.server?.id, marks) { Reach(state.isOnline, state.server?.id, marks) }
+    CompositionLocalProvider(LocalNav provides nav, LocalReach provides reach) {
+        val pages: @Composable () -> Unit = {
+            AnimatedContent(nav.current, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "screen") { entry ->
+                saved.SaveableStateProvider(entry.id) { Page(nav, entry.screen) }
+            }
+        }
+        if (isWide()) Row(Modifier.fillMaxSize()) {
+            Sidebar(nav)
+            Column(Modifier.weight(1f)) { Box(Modifier.weight(1f)) { pages() }; NowPlayingBar() }
+        } else Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f)) { pages() }
+            NowPlayingBar()
+            TabBar(nav)
+        }
+        sheet?.let { QualitySheet(it) { DownloadSheet.items.value = null } }
+        demoKeep?.let { show -> KeepSheet(show.ratingKey, show.title, show.thumb) { demoKeep = null } }
+    }
+}
+
+@Composable
+private fun Page(nav: Nav, screen: Screen) {
+    when (screen) {
+        Screen.Home -> HomeScreen(nav)
+        Screen.LibraryHome -> LibraryHomeScreen(nav)
+        Screen.Search -> SearchScreen(nav)
+        Screen.Downloads -> DownloadsScreen(nav)
+        Screen.Queue -> QueueScreen(nav)
+        Screen.Settings -> SettingsScreen(nav)
+        is Screen.SettingsPage -> SettingsPageScreen(nav, screen.page)
+        Screen.SignInAgain -> SignInScreen { nav.pop() }
+        is Screen.Library -> LibraryScreen(nav, screen.section)
+        Screen.Collections -> CollectionsScreen(nav)
+        Screen.Playlists -> PlaylistsScreen(nav)
+        Screen.OnDevice -> OnDeviceScreen(nav)
+        is Screen.Hub -> HubScreen(nav, screen.hub)
+        is Screen.Collection -> TitlesScreen(nav, screen.item)
+        is Screen.Playlist -> TitlesScreen(nav, screen.item)
+        is Screen.Artist -> ArtistScreen(nav, screen.item)
+        is Screen.TrackList -> TrackListScreen(nav, screen.item)
+        is Screen.Show -> ShowScreen(nav, screen.show, screen.season, screen.seasonIndex)
+        is Screen.Detail -> DetailScreen(nav, screen.item)
+        is Screen.DownloadDetail -> DownloadDetailScreen(nav, screen.id)
+        Screen.ThemeEditor -> ThemeEditorScreen(nav)
+        is Screen.ThemeImport -> ThemeImportScreen(nav, screen.text)
+        Screen.SubtitleStyle -> SubtitleStyleScreen(nav)
+        Screen.Trackers -> TrackersScreen(nav)
+    }
+}
+
+/** Screenshots and end-to-end runs open a screen by name. */
+private suspend fun openDemoScreen(nav: Nav, keep: (PlexMetadata) -> Unit) {
+    val app = SiphonApp.instance
+    suspend fun show() = if (app.waitForConnection()) runCatching { app.session.state.value.client?.items("2", 0, 20)?.first }.getOrNull()?.firstOrNull { it.title == "Kitchen Physics" } else null
+    when (val screen = Demo.screen) {
+        "library", "queue", "search", "downloads" -> nav.select(screen)
+        "settings" -> nav.push(Screen.Settings)
+        "help" -> nav.push(Screen.SettingsPage(SettingsPageId.HELP))
+        "look" -> nav.push(Screen.SettingsPage(SettingsPageId.LOOK))
+        "theme" -> nav.push(Screen.ThemeEditor)
+        "subtitles" -> nav.push(Screen.SubtitleStyle)
+        "show" -> show()?.let { nav.push(Screen.Show(it)) }
+        "keep" -> show()?.let(keep)
+    }
+}
+
+/** How many wait in the queue and how many downloads are under way, for the tabs and the sidebar. */
+@Composable
+private fun badge(tab: String): Int {
+    val queue by PlayQueue.items.collectAsState()
+    val marks = LocalReach.current.marks
+    return when (tab) { "queue" -> queue.size; "downloads" -> marks.workingCount + marks.failedCount; else -> 0 }
+}
+
+@Composable
+private fun TabBar(nav: Nav) {
+    val t = LocalSiphon.current
+    val tabs = listOf(Triple("home", "Home", Icons.Filled.Home), Triple("library", "Library", SiphonIcons.Library), Triple("search", "Search", Icons.Filled.Search),
+        Triple("downloads", "Downloads", SiphonIcons.Download), Triple("queue", "Queue", SiphonIcons.Queue))
+    // A library opened from the sidebar belongs under Library once the window is narrow.
+    val current = when { nav.tab.startsWith("lib:") || nav.tab == "collections" || nav.tab == "playlists" -> "library"; else -> nav.tab }
+    Column {
+        HorizontalDivider(color = t.line)
+        NavigationBar(containerColor = t.surface) {
+            tabs.forEach { (key, label, icon) ->
+                val n = badge(key)
+                NavigationBarItem(selected = current == key, onClick = { nav.select(key) },
+                    icon = { BadgedBox(badge = { if (n > 0) Badge(containerColor = t.accent, contentColor = t.onAccent) { Text("$n") } }) { Icon(icon, null) } },
+                    label = { Text(label, fontSize = 11.sp, maxLines = 1) },
+                    colors = NavigationBarItemDefaults.colors(selectedIconColor = t.accent, indicatorColor = t.surface3, selectedTextColor = t.text, unselectedIconColor = t.text2, unselectedTextColor = t.text2))
             }
         }
     }
 }
 
 @Composable
-fun MainScreen() {
+private fun Sidebar(nav: Nav) {
     val t = LocalSiphon.current
-    val nav = remember { Nav() }
-    val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-    nav.onForget = { saved.removeState(it) }
-    val sheet by DownloadSheet.items.collectAsState()
-    val records by SiphonApp.instance.downloads.records.collectAsState()
-    val session by SiphonApp.instance.session.state.collectAsState()
-    val wide = LocalConfiguration.current.screenWidthDp >= 720
-    var demoKeep by remember { mutableStateOf<PlexMetadata?>(null) }
-    val linkTab by ThemeLinks.pendingTab.collectAsState()
-    LaunchedEffect(linkTab) {
-        when (linkTab ?: return@LaunchedEffect) {
-            "downloads" -> nav.tab = 1
-            "search" -> nav.tab = 3
-            "queue" -> { nav.tab = 1; nav.push(Screen.Queue) }
-            else -> nav.tab = 0
-        }
-        ThemeLinks.pendingTab.value = null
-    }
-    LaunchedEffect(Unit) {
-        if (session.link is Session.Link.Offline && records.any { it.state == com.au12.siphon.core.DownloadState.READY }) nav.tab = 1
-        when (com.au12.siphon.Demo.screen) {
-            "downloads" -> nav.tab = 1
-            "settings" -> nav.tab = 2
-            "search" -> nav.tab = 3
-            "theme" -> { nav.tab = 2; nav.push(Screen.ThemeEditor) }
-            "subtitles" -> { nav.tab = 2; nav.push(Screen.SubtitleStyle) }
-            "keep" -> {
-                val app = SiphonApp.instance
-                if (app.waitForConnection()) {
-                    demoKeep = runCatching { app.session.state.value.client?.items("2", 0, 20)?.first }.getOrNull()?.firstOrNull { it.title == "Kitchen Physics" }
+    val app = SiphonApp.instance
+    val state by app.session.state.collectAsState()
+    val library by app.library.state.collectAsState()
+    var joining by remember { mutableStateOf(false) }
+    @Composable fun head(text: String) = Text(text.uppercase(), color = t.text3, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp,
+        modifier = Modifier.padding(start = 12.dp, top = 18.dp, bottom = 5.dp).semantics { heading() })
+    Row {
+        Column(Modifier.width(248.dp).fillMaxHeight().background(t.surface).statusBarsPadding().navigationBarsPadding()) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+                Row(Modifier.padding(start = 10.dp, top = 14.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BrandMark(26.dp); Spacer(Modifier.width(9.dp)); Text("Siphon", style = displayStyle(23), color = t.text)
+                }
+                SideRow("Home", Icons.Filled.Home, nav.tab == "home") { nav.select("home") }
+                SideRow("Search", Icons.Filled.Search, nav.tab == "search") { nav.select("search") }
+                head("Library")
+                state.sections.forEach { s -> SideRow(s.title, s.icon, nav.tab == "lib:${s.key}" || (nav.tab == "library" && s == state.sections.first()), library.lists[s.key]?.size ?: 0) { nav.select("lib:${s.key}", Screen.Library(s)) } }
+                SideRow("Collections", SiphonIcons.Collections, nav.tab == "collections") { nav.select("collections") }
+                SideRow("Playlists", SiphonIcons.Queue, nav.tab == "playlists") { nav.select("playlists") }
+                head("Watch")
+                SideRow("Queue", SiphonIcons.Queue, nav.tab == "queue", badge("queue"), true) { nav.select("queue") }
+                SideRow("Downloads", SiphonIcons.Download, nav.tab == "downloads", badge("downloads"), true) { nav.select("downloads") }
+                SideRow("Watch Together", SiphonIcons.People, false) { joining = true }
+                Spacer(Modifier.height(18.dp))
+                SideRow("Settings", Icons.Filled.Settings, nav.tab == "settings") { nav.select("settings") }
+            }
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                StorageMeter()
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { nav.select("settings") }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(34.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(state.account?.title ?: state.account?.username ?: "", color = t.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(if (state.isOnline) t.success else t.text3))
+                            Spacer(Modifier.width(6.dp))
+                            Text(when (state.link) { Session.Link.Online -> state.server?.name ?: ""; is Session.Link.Offline -> "Offline"; else -> "Connecting…" }, color = t.text3, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 }
             }
         }
+        VerticalDivider(color = t.line)
     }
-    val themeLink by ThemeLinks.pending.collectAsState()
-    LaunchedEffect(themeLink) {
-        val link = themeLink ?: return@LaunchedEffect
-        ThemeLinks.pending.value = null
-        nav.tab = 2
-        nav.push(Screen.ThemeImport(link))
-    }
-    BackHandler(enabled = nav.stacks[nav.tab].size > 1) { nav.pop() }
-    val active = records.count { it.state.isActive }
-    val items = listOf(Triple("Browse", Icons.Filled.Home, 0), Triple("Search", Icons.Filled.Search, 3), Triple("Downloads", SiphonIcons.Download, 1),
-        Triple("Settings", Icons.Filled.Settings, 2))
-    val content: @Composable () -> Unit = {
-        Box(Modifier.fillMaxSize()) {
-            AnimatedContent(nav.currentId to nav.current, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "screen") { (entryId, screen) ->
-              androidx.compose.runtime.CompositionLocalProvider(LocalNav provides nav) {
-              saved.SaveableStateProvider(entryId) {
-                when (screen) {
-                    Screen.Home -> HomeScreen(nav)
-                    Screen.Search -> SearchScreen(nav)
-                    is Screen.Collection -> CollectionScreen(nav, screen.item)
-                    is Screen.Playlist -> PlaylistScreen(nav, screen.item)
-                    is Screen.Artist -> ArtistScreen(nav, screen.item)
-                    is Screen.TrackList -> TrackListScreen(nav, screen.item)
-                    is Screen.Library -> LibraryScreen(nav, screen.section)
-                    is Screen.Show -> ShowScreen(nav, screen.show, screen.season)
-                    is Screen.Detail -> DetailScreen(nav, screen.item)
-                    Screen.Downloads -> DownloadsScreen(nav)
-                    is Screen.DownloadDetail -> DownloadDetailScreen(nav, screen.id)
-                    Screen.Settings -> SettingsScreen(nav)
-                    Screen.ThemeEditor -> ThemeEditorScreen(nav)
-                    is Screen.ThemeImport -> ThemeImportScreen(nav, screen.text)
-                    Screen.SubtitleStyle -> SubtitleStyleScreen(nav)
-                    Screen.Trackers -> TrackersScreen(nav)
-                    Screen.Queue -> QueueScreen(nav)
-                }
-              }
-              }
-            }
-        }
-    }
-    sheet?.let { QualitySheet(it) { DownloadSheet.items.value = null } }
-    demoKeep?.let { show -> KeepSheet(show.ratingKey, show.title, show.thumb) { demoKeep = null } }
-    if (wide) {
-        Row(Modifier.fillMaxSize()) {
-            NavigationRail(containerColor = t.surface, modifier = Modifier.safeDrawingPadding()) {
-                Spacer(Modifier.height(12.dp))
-                BrandMark(32.dp)
-                Spacer(Modifier.height(20.dp))
-                for ((label, icon, i) in items) {
-                    NavigationRailItem(selected = nav.tab == i, onClick = { nav.select(i) }, icon = { Icon(icon, label) },
-                        label = { Text(if (i == 1 && active > 0) "$label ($active)" else label) },
-                        colors = NavigationRailItemDefaults.colors(selectedIconColor = t.onAccent, indicatorColor = t.accent, unselectedIconColor = t.text2, unselectedTextColor = t.text2, selectedTextColor = t.text))
-                }
-            }
-            Column(Modifier.weight(1f)) { Box(Modifier.weight(1f)) { content() }; NowPlayingBar() }
-        }
-    } else {
-        Column(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f)) { content() }
-            NowPlayingBar()
-            NavigationBar(containerColor = t.surface) {
-                for ((label, icon, i) in items) {
-                    NavigationBarItem(selected = nav.tab == i, onClick = { nav.select(i) }, icon = { Icon(icon, label) },
-                        label = { Text(if (i == 1 && active > 0) "$label ($active)" else label) },
-                        colors = NavigationBarItemDefaults.colors(selectedIconColor = t.onAccent, indicatorColor = t.accent, unselectedIconColor = t.text2, unselectedTextColor = t.text2, selectedTextColor = t.text))
-                }
-            }
+    if (joining) WatchTogetherDialog { joining = false }
+}
+
+@Composable
+private fun SideRow(label: String, icon: ImageVector, on: Boolean, count: Int = 0, strong: Boolean = false, onClick: () -> Unit) {
+    val t = LocalSiphon.current
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (on) t.surface3 else Color.Transparent).clickable(role = Role.Tab, onClick = onClick)
+        .semantics { selected = on }.padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = if (on) t.accent else t.text2, modifier = Modifier.size(21.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(label, color = if (on) t.text else t.text2, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (count > 0) {
+            if (strong) Text("$count", color = t.onAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(50)).background(t.accent).padding(horizontal = 8.dp, vertical = 2.dp))
+            else Text("%,d".format(count), color = t.text3, fontSize = 12.sp)
         }
     }
 }
-

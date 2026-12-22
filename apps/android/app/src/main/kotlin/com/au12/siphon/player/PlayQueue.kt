@@ -54,28 +54,42 @@ object PlayQueue {
     fun remove(item: QueueItem) = set(_items.value.filter { it.id != item.id })
     fun clear() = set(emptyList())
 
-    fun popFirst(): QueueItem? {
-        val list = _items.value
-        if (list.isEmpty()) return null
-        set(list.drop(1))
-        return list.first()
-    }
+    /** Downloaded here, or its server answers. */
+    fun canPlay(item: QueueItem): Boolean = download(item) != null || SiphonApp.instance.session.state.value.let { it.isOnline && it.server?.id == item.serverId }
+
+    /**
+     * The first item that can play now. Without a connection that's the first downloaded one; the others keep their
+     * places for when the server is back.
+     */
+    fun next(): QueueItem? = _items.value.firstOrNull(::canPlay)
+
+    /** Takes that item out of the queue. */
+    fun take(): QueueItem? = next()?.also(::remove)
 
     enum class Scope { ITEMS, SEASON, SHOW }
 
-    /** Adds a movie or episode, a season's episodes or a whole show's (in order or shuffled); returns how many. */
+    /**
+     * Adds a movie or episode, a season's episodes or a whole show's (in order or shuffled); returns how many. Seasons and
+     * shows come from the copy on this device, so it works offline too; there, only episodes that are here.
+     */
     suspend fun add(m: PlexMetadata, scope: Scope, shuffle: Boolean = false, next: Boolean = false): Int {
-        val state = SiphonApp.instance.session.state.value
+        val app = SiphonApp.instance
+        val state = app.session.state.value
         val server = state.server ?: return 0
-        val episodes = when (scope) {
-            Scope.ITEMS -> listOf(m)
-            Scope.SEASON -> PlaybackQueue.episodesInOrder(runCatching { state.client?.children(m.ratingKey) }.getOrNull() ?: return 0, true)
-            Scope.SHOW -> {
-                val key = if (m.type == "season") m.parentRatingKey ?: m.ratingKey else m.ratingKey
-                PlaybackQueue.episodesInOrder(runCatching { state.client?.allLeaves(key) }.getOrNull() ?: return 0, false)
+        var episodes = listOf(m)
+        if (scope != Scope.ITEMS) {
+            val key = when (m.type) { "show" -> m.ratingKey; "season" -> m.parentRatingKey; else -> m.grandparentRatingKey } ?: return 0
+            var pack = app.library.show(key)
+            if (state.isOnline && (pack == null || pack.savedAt == 0L || pack.episodes.isEmpty())) {
+                runCatching { app.library.syncShow(key) }
+                pack = app.library.show(key)
             }
+            episodes = (pack ?: return 0).episodes
+            if (scope == Scope.SEASON) episodes = episodes.filter { it.parentRatingKey == m.ratingKey || it.parentIndex == m.index }
+            if (!state.isOnline) episodes = episodes.filter { app.downloads.record(server.id, it.ratingKey)?.state == DownloadState.READY }
+            episodes = PlaybackQueue.episodesInOrder(episodes, scope == Scope.SEASON)
         }
-        var queued = episodes.filter { it.type == "movie" || it.type == "episode" }.map { QueueItem.of(it, server.id) }
+        var queued = episodes.filter { it.isPlayable }.map { QueueItem.of(it, server.id) }
         if (shuffle) queued = PlaybackQueue.shuffled(queued, Random.nextLong())
         add(queued, next)
         return queued.size
@@ -92,18 +106,15 @@ object PlayQueue {
     /** Plays a queued item from the app: its download, or a stream. False when it can't play now. */
     fun play(context: Context, item: QueueItem): Boolean {
         download(item)?.let { PlayerActivity.start(context, it.id); return true }
-        val state = SiphonApp.instance.session.state.value
-        if (!state.isOnline || state.server?.id != item.serverId) return false
+        if (!canPlay(item)) return false
         PlayerActivity.stream(context, item.serverId, item.ratingKey)
         return true
     }
 
-    /** Starts the queue from its first playable item. */
+    /** Starts the queue from its first item that can play now. */
     fun playAll(context: Context) {
-        while (true) {
-            val next = popFirst() ?: return
-            if (play(context, next)) return
-            android.widget.Toast.makeText(context, "${next.displayTitle} isn't downloaded, and the server is out of reach.", android.widget.Toast.LENGTH_SHORT).show()
-        }
+        val next = take()
+        if (next != null) play(context, next)
+        else if (_items.value.isNotEmpty()) com.au12.siphon.ui.toast("Nothing in your queue is on this device, and your server is out of reach.")
     }
 }

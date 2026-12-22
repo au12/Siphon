@@ -44,7 +44,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentType
@@ -69,9 +68,11 @@ import kotlinx.coroutines.launch
  * Sign in with Plex, natively: email or username and password, and the authenticator code when the account uses
  * two-step verification. Accounts made with Google, Apple or Facebook have no Plex password, so they use a code at
  * plex.tv/link, which continues by itself once approved. No browser tabs inside the app.
+ *
+ * [onClose] is there when someone who is signed in is asked to sign in again; it runs when they have, or go back.
  */
 @Composable
-fun SignInScreen() {
+fun SignInScreen(onClose: (() -> Unit)? = null) {
     val t = LocalSiphon.current
     val context = LocalContext.current
     val session = SiphonApp.instance.session
@@ -88,6 +89,7 @@ fun SignInScreen() {
     var job by remember { mutableStateOf<Job?>(null) }
     val passwordFocus = remember { FocusRequester() }
     val codeFocus = remember { FocusRequester() }
+    // Only the waiting for a code stops with the screen. A sign-in under way finishes in the session, which owns it.
     DisposableEffect(Unit) { onDispose { job?.cancel() } }
 
     fun submit() {
@@ -99,9 +101,10 @@ fun SignInScreen() {
         }
         error = null
         working = true
-        job = scope.launch {
+        scope.launch {
             try {
                 session.signIn(login, password, if (needsCode) code else null)
+                onClose?.invoke()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: PlexException.VerificationRequired) {
@@ -124,6 +127,7 @@ fun SignInScreen() {
                     val pin = session.createPin(false)
                     linkCode = pin.code
                     session.complete(session.waitForToken(pin))
+                    onClose?.invoke()
                     return@launch
                 } catch (e: CancellationException) {
                     throw e
@@ -141,13 +145,14 @@ fun SignInScreen() {
         focusedTextColor = t.text, unfocusedTextColor = t.text, cursorColor = t.accent, focusedLabelColor = t.accent,
         unfocusedLabelColor = t.text3, focusedContainerColor = t.surface, unfocusedContainerColor = t.surface)
 
-    Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(t.surface3, t.bg), radius = 1400f)).safeDrawingPadding().imePadding(),
+    Box(Modifier.fillMaxSize().background(t.bg).safeDrawingPadding().imePadding(),
         contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 440.dp).verticalScroll(rememberScrollState()).padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            BrandMark(84.dp)
-            Text("Siphon", style = displayStyle(42), color = t.text)
-            Text("Your Plex library, downloaded and checked to play anywhere.", color = t.text2, textAlign = TextAlign.Center, fontSize = 17.sp)
+            BrandMark(76.dp)
+            Text(if (onClose == null) "Siphon" else "Sign in again", style = displayStyle(if (onClose == null) 42 else 32), color = t.text)
+            Text(if (onClose == null) "Your Plex library, online and off." else "Plex no longer accepts the saved sign-in. Your downloads and library stay as they are.",
+                color = t.text2, textAlign = TextAlign.Center, fontSize = 17.sp, lineHeight = 24.sp)
             Spacer(Modifier.height(8.dp))
 
             val lc = linkCode
@@ -200,10 +205,9 @@ fun SignInScreen() {
                 }
                 error?.let { Banner(it, "error") }
                 PrimaryButton(if (working) "Signing in…" else "Sign in", Modifier.testTag("signin-submit"), enabled = !working) { submit() }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Signed up with Google, Apple or Facebook?", color = t.text3, fontSize = 13.sp)
-                    TextButton(onClick = { startCode() }) { Text("Sign in with a code instead", color = t.accent, fontWeight = FontWeight.SemiBold) }
-                }
+                SecondaryButton("Sign in with a code", Modifier.fillMaxWidth()) { startCode() }
+                Text("Use a code if you signed up with Google, Apple or Facebook, or if you'd rather not type a password here.", color = t.text3, fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.Center)
+                if (onClose != null) TextButton(onClick = onClose) { Text("Not now", color = t.text2) }
             }
             Text("Your password goes only to Plex. Siphon keeps just Plex's sign-in token, encrypted on this device. Converting downloads to smaller sizes needs Plex Pass.",
                 color = t.text3, fontSize = 12.sp, textAlign = TextAlign.Center)

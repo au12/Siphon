@@ -162,11 +162,19 @@ struct PhoneTabs: View {
             .safeAreaInset(edge: .bottom) { if Features.music { NowPlayingBar() } }
             .tabItem { Label(title, systemImage: icon) }
             .tag(id)
-            .toolbarBackground(theme.surface, for: .tabBar)
+            .tabBarColour(theme.surface)
     }
 }
 
 extension View {
+    @ViewBuilder fileprivate func tabBarColour(_ colour: Color) -> some View {
+        #if os(iOS)
+        self.toolbarBackground(colour, for: .tabBar)
+        #else
+        self
+        #endif
+    }
+
     /// Watch Together and your profile (Settings), at the top right of every tab on iPhone.
     @ViewBuilder func phoneToolbar() -> some View {
         #if os(iOS)

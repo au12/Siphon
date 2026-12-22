@@ -58,6 +58,7 @@ import com.au12.siphon.core.PlexMetadata
 import com.au12.siphon.music.Music
 import com.au12.siphon.music.MusicDownloads
 import com.au12.siphon.music.MusicTrack
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.io.File
 import androidx.compose.foundation.verticalScroll
@@ -79,35 +80,34 @@ private fun playAll(items: List<PlexMetadata>, start: Int = 0, shuffle: Boolean 
 // MARK: - Music library
 
 @Composable
-fun MusicLibraryScreen(nav: Nav, section: PlexDirectory) {
+fun MusicLibrary(nav: Nav, section: PlexDirectory) {
     val t = LocalSiphon.current
     val state by SiphonApp.instance.session.state.collectAsState()
     var mode by remember { mutableStateOf("artists") }
     var items by remember { mutableStateOf<List<PlexMetadata>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(section.key, mode, state.client?.base) {
-        val c = state.client ?: return@LaunchedEffect
+    LaunchedEffect(section.key, mode, state.readKey) {
+        val library = state.library ?: return@LaunchedEffect
         items = emptyList()
         error = null
         try {
-            items = when (mode) {
-                "albums" -> c.music(section.key, 9, 0, 300).first
-                "playlists" -> c.playlists("audio")
-                else -> c.items(section.key, 0, 300).first
-            }
-        } catch (e: Exception) { error = "Couldn't load ${section.title}: ${e.message}" }
+            cacheFirst(library, {
+                when (mode) {
+                    "albums" -> music(section.key, 9, 0, 1000).first
+                    "playlists" -> playlists("audio")
+                    else -> items(section.key, 0, 1000).first
+                }
+            }) { items = it }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            error = if (state.isOnline) "Couldn't load ${section.title}: ${e.message}" else "This list isn't saved on this device yet. Albums you've downloaded are under Downloads."
+        }
     }
     Column(Modifier.fillMaxSize()) {
-        TopBar(section.title, onBack = { nav.pop() })
-        Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("artists" to "Artists", "albums" to "Albums", "playlists" to "Playlists").forEach { (k, v) ->
-                Text(v, color = if (mode == k) t.onAccent else t.text2, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(if (mode == k) t.accent else t.surface2).clickable { mode = k }
-                        .padding(horizontal = 14.dp, vertical = 7.dp))
-            }
+        Row(Modifier.padding(horizontal = margin()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("artists" to "Artists", "albums" to "Albums", "playlists" to "Playlists").forEach { (k, v) -> Chip(v, on = mode == k) { mode = k } }
         }
-        error?.let { Banner(it, "error", Modifier.padding(20.dp)) }
-        LazyVerticalGrid(GridCells.Adaptive(posterWidth() + 16.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp),
+        error?.let { Banner(it, "error", Modifier.padding(margin())) }
+        LazyVerticalGrid(GridCells.Adaptive(posterWidth() + 16.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(margin()),
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             items(items, key = { it.ratingKey }) { m -> SquareCell(m) { nav.push(route(m)) } }
         }
@@ -119,7 +119,7 @@ fun SquareCell(item: PlexMetadata, onClick: () -> Unit) {
     val t = LocalSiphon.current
     val session = SiphonApp.instance.session
     Column(Modifier.clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Poster(session.imageUrl(item.composite ?: item.thumb, 400, 400), title = item.title, ratio = 1f, corner = if (item.type == "artist") 200.dp else 10.dp)
+        Poster(session.cover(item.composite ?: item.thumb), title = item.title, ratio = 1f, corner = if (item.type == "artist") 200.dp else 10.dp)
         Text(item.title, color = t.text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         val sub = when (item.type) {
             "album" -> listOfNotNull(item.parentTitle, item.year?.toString()).joinToString(" · ")
@@ -135,9 +135,10 @@ fun ArtistScreen(nav: Nav, artist: PlexMetadata) {
     val state by SiphonApp.instance.session.state.collectAsState()
     var albums by remember { mutableStateOf<List<PlexMetadata>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(artist.ratingKey, state.client?.base) {
-        val c = state.client ?: return@LaunchedEffect
-        try { albums = c.children(artist.ratingKey) } catch (e: Exception) { error = "Couldn't load albums: ${e.message}" }
+    LaunchedEffect(artist.ratingKey, state.readKey) {
+        val library = state.library ?: return@LaunchedEffect
+        error = null
+        try { cacheFirst(library, { children(artist.ratingKey) }) { albums = it } } catch (e: CancellationException) { throw e } catch (e: Exception) { error = "Couldn't load albums: ${e.message}" }
     }
     Column(Modifier.fillMaxSize()) {
         TopBar(artist.title, onBack = { nav.pop() })
@@ -162,10 +163,11 @@ fun TrackListScreen(nav: Nav, parent: PlexMetadata) {
     var error by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(parent.ratingKey, state.client?.base) {
-        val c = state.client ?: return@LaunchedEffect
-        try { tracks = if (parent.type == "playlist") c.playlistItems(parent.ratingKey) else c.children(parent.ratingKey) }
-        catch (e: Exception) { error = "Couldn't load tracks: ${e.message}" }
+    LaunchedEffect(parent.ratingKey, state.readKey) {
+        val library = state.library ?: return@LaunchedEffect
+        error = null
+        try { cacheFirst(library, { if (parent.type == "playlist") playlistItems(parent.ratingKey) else children(parent.ratingKey) }) { tracks = it } }
+        catch (e: CancellationException) { throw e } catch (e: Exception) { error = "Couldn't load tracks: ${e.message}" }
     }
     val playingKey = queue.getOrNull(currentIndex)?.ratingKey
     val serverId = state.server?.id
@@ -175,7 +177,7 @@ fun TrackListScreen(nav: Nav, parent: PlexMetadata) {
         LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
             item {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Poster(app.session.imageUrl(parent.composite ?: parent.thumb, 500, 500), title = parent.title, ratio = 1f, modifier = Modifier.width(140.dp))
+                    Poster(app.session.cover(parent.composite ?: parent.thumb), title = parent.title, ratio = 1f, modifier = Modifier.width(140.dp))
                     Spacer(Modifier.width(16.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(parent.title, style = displayStyle(22), color = t.text, maxLines = 3)
@@ -185,7 +187,7 @@ fun TrackListScreen(nav: Nav, parent: PlexMetadata) {
                 }
                 Row(Modifier.padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PrimaryButton("Play", Modifier.weight(1f), enabled = tracks.isNotEmpty()) { playAll(tracks) }
-                    SecondaryButton("Shuffle") { if (tracks.isNotEmpty()) playAll(tracks, shuffle = true) }
+                    SecondaryButton("Shuffle", icon = SiphonIcons.Shuffle) { if (tracks.isNotEmpty()) playAll(tracks, shuffle = true) }
                     SecondaryButton(if (allDownloaded) "Downloaded" else "Download") {
                         if (!allDownloaded && state.downloadsAllowed && tracks.isNotEmpty()) scope.launch {
                             val n = MusicDownloads.add(tracks)
@@ -205,7 +207,7 @@ fun TrackListScreen(nav: Nav, parent: PlexMetadata) {
                         Text(m.title, color = if (playing) t.accent else t.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (parent.type == "playlist") Text(m.grandparentTitle ?: "", color = t.text3, fontSize = 12.sp, maxLines = 1)
                     }
-                    if (record != null) Box(Modifier.padding(horizontal = 8.dp)) { Badge(record) }
+                    if (record != null) DeviceBadge(m.ratingKey, Modifier.padding(horizontal = 8.dp))
                     Text(Format.clock((m.duration ?: 0) / 1000.0), color = t.text3, fontSize = 12.sp)
                 }
             }

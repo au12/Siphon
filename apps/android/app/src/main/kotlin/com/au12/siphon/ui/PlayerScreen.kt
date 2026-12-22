@@ -262,7 +262,7 @@ fun PlayerScreen(model: PlayerModel, next: UpNext?, stream: StreamControls? = nu
             } else if (skipButtons && marker != null && !model.inPip) {
                 val nextEpisode = marker.type == "credits" && next != null && autoplay
                 Text(if (marker.type == "intro") "Skip intro" else if (nextEpisode) "Next episode" else "Skip credits", color = t.onAccent, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(t.brass).clickable { if (nextEpisode) onNext() else model.seek(marker.endMs / 1000.0) }
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(t.accent).clickable { if (nextEpisode) onNext() else model.seek(marker.endMs / 1000.0) }
                         .padding(horizontal = 18.dp, vertical = 11.dp))
             }
         }

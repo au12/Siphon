@@ -396,7 +396,7 @@ fun ThemePreview(c: SiphonColors) {
             Spacer(Modifier.width(10.dp))
             Text("Siphon", style = displayStyle(20), color = c.text, modifier = Modifier.weight(1f))
             Text("Ready", color = c.onAccent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(c.brass).padding(horizontal = 10.dp, vertical = 5.dp))
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(c.accent).padding(horizontal = 10.dp, vertical = 5.dp))
         }
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).border(1.dp, c.line, RoundedCornerShape(14.dp)).padding(12.dp)) {
             Box(Modifier.size(46.dp, 66.dp).clip(RoundedCornerShape(8.dp)).background(c.surface3))

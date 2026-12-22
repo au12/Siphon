@@ -79,166 +79,6 @@ object Features {
     const val music = true
 }
 
-/** The kinds of search results Siphon can open. */
-private fun openable(m: PlexMetadata): Boolean = when (m.type) {
-    "movie", "show", "season", "episode", "collection" -> true
-    "playlist" -> Features.music || m.playlistType != "audio"
-    "artist", "album", "track" -> Features.music
-    else -> false
-}
-
-// MARK: - Search
-
-@Composable
-fun SearchScreen(nav: Nav) {
-    val t = LocalSiphon.current
-    val state by SiphonApp.instance.session.state.collectAsState()
-    var query by remember { mutableStateOf(com.au12.siphon.Demo.search ?: "") }
-    var hubs by remember { mutableStateOf<List<PlexHub>>(emptyList()) }
-    var answered by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    val cardWidth = posterWidth() + 14.dp
-    LaunchedEffect(query, state.client?.base) {
-        val q = query.trim()
-        if (q.isEmpty()) { hubs = emptyList(); error = null; answered = ""; return@LaunchedEffect }
-        delay(300)
-        val c = state.client ?: return@LaunchedEffect
-        try {
-            hubs = c.searchHubs(q).mapNotNull { h -> h.copy(metadata = h.metadata.filter(::openable)).takeIf { it.metadata.isNotEmpty() } }
-            answered = q
-            error = null
-        } catch (e: Exception) {
-            error = "Search failed: ${e.message}"
-        }
-    }
-    Column(Modifier.fillMaxSize()) {
-        TopBar("Search")
-        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true,
-            placeholder = { Text("Movies and shows") },
-            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = t.accent, unfocusedBorderColor = t.line, focusedTextColor = t.text, unfocusedTextColor = t.text, cursorColor = t.accent))
-        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-            item {
-                Column(Modifier.padding(16.dp)) {
-                    when {
-                        !state.isOnline -> Banner("Search needs a connection to your server.", "warning")
-                        query.isBlank() -> EmptyState("Search ${state.server?.name ?: "Plex"}", "Movies, shows, episodes, collections and playlists.")
-                        hubs.isEmpty() && error == null && answered != query.trim() ->
-                            Box(Modifier.fillMaxWidth().padding(30.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = t.accent) }
-                        hubs.isEmpty() && error == null -> EmptyState("No results", "Nothing on ${state.server?.name ?: "the server"} matches \u201C$query\u201D.")
-                    }
-                    error?.let { Banner(it, "error") }
-                }
-            }
-            for (hub in hubs) {
-                item(key = "h-${hub.title}") { SectionTitle(hub.title, Modifier.padding(start = 20.dp, top = 14.dp, bottom = 10.dp)) }
-                item(key = "r-${hub.title}") {
-                    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        items(hub.metadata, key = { it.ratingKey }) { m -> Box(Modifier.width(cardWidth)) { PosterCell(m) { nav.push(route(m)) } } }
-                    }
-                }
-            }
-        }
-    }
-}
-
-// MARK: - Library views
-
-/** A library's own rows from the server (Recommended). */
-@Composable
-fun SectionHubs(nav: Nav, section: PlexDirectory) {
-    val state by SiphonApp.instance.session.state.collectAsState()
-    var hubs by remember { mutableStateOf<List<PlexHub>>(emptyList()) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val cardWidth = posterWidth() + 14.dp
-    LaunchedEffect(section.key, state.client?.base) {
-        val c = state.client ?: return@LaunchedEffect
-        try { hubs = c.sectionHubs(section.key).filter { it.metadata.isNotEmpty() } } catch (e: Exception) { error = "Couldn't load ${section.title}: ${e.message}" }
-    }
-    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-        error?.let { e -> item { Banner(e, "error", Modifier.padding(20.dp)) } }
-        for (hub in hubs) {
-            item(key = "h-${hub.title}") { SectionTitle(hub.title, Modifier.padding(start = 20.dp, top = 18.dp, bottom = 10.dp)) }
-            item(key = "r-${hub.title}") {
-                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    items(hub.metadata, key = { it.ratingKey }) { m -> Box(Modifier.width(cardWidth)) { PosterCell(m) { nav.push(route(m)) } } }
-                }
-            }
-        }
-    }
-}
-
-/** A library's collections, as a poster grid. */
-@Composable
-fun SectionCollections(nav: Nav, section: PlexDirectory) {
-    val state by SiphonApp.instance.session.state.collectAsState()
-    var items by remember { mutableStateOf<List<PlexMetadata>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(section.key, state.client?.base) {
-        val c = state.client ?: return@LaunchedEffect
-        try { items = c.collections(section.key) } catch (e: Exception) { error = "Couldn't load collections: ${e.message}" }
-    }
-    Column {
-        error?.let { Banner(it, "error", Modifier.padding(20.dp)) }
-        if (items?.isEmpty() == true) EmptyState("No collections", "${section.title} has no collections yet.")
-        LazyVerticalGrid(GridCells.Adaptive(posterWidth()), Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            items(items ?: emptyList(), key = { it.ratingKey }) { m -> PosterCell(m) { nav.push(route(m)) } }
-        }
-    }
-}
-
-// MARK: - Collections and playlists
-
-@Composable
-fun CollectionScreen(nav: Nav, collection: PlexMetadata) {
-    ListOfTitles(nav, collection, isPlaylist = false)
-}
-
-@Composable
-fun PlaylistScreen(nav: Nav, playlist: PlexMetadata) {
-    ListOfTitles(nav, playlist, isPlaylist = true)
-}
-
-@Composable
-private fun ListOfTitles(nav: Nav, parent: PlexMetadata, isPlaylist: Boolean) {
-    val t = LocalSiphon.current
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val state by SiphonApp.instance.session.state.collectAsState()
-    var items by remember { mutableStateOf<List<PlexMetadata>>(emptyList()) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var sheet by remember { mutableStateOf<List<PlexMetadata>?>(null) }
-    LaunchedEffect(parent.ratingKey, state.client?.base) {
-        val c = state.client ?: return@LaunchedEffect
-        try { items = if (isPlaylist) c.playlistItems(parent.ratingKey) else c.collectionItems(parent.ratingKey) }
-        catch (e: Exception) { error = "Couldn't load ${parent.title}: ${e.message}" }
-    }
-    val playable = items.filter { it.isPlayable }
-    Column(Modifier.fillMaxSize()) {
-        TopBar(parent.title, onBack = { nav.pop() })
-        LazyVerticalGrid(GridCells.Adaptive(posterWidth()), Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    parent.summary?.takeIf { it.isNotBlank() }?.let { Text(it, color = t.text2, fontSize = 14.sp, maxLines = 4, overflow = TextOverflow.Ellipsis) }
-                    Text("${items.size} ${if (items.size == 1) "title" else "titles"}", color = t.text3, fontSize = 12.sp)
-                    if (playable.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        val server = state.server
-                        if (state.isOnline && server != null) {
-                            PrimaryButton("Play all", Modifier.weight(1f)) {
-                                PlayerActivity.stream(context, server.id, playable[0].ratingKey, playable.drop(1).map { it.ratingKey })
-                            }
-                        }
-                        SecondaryButton("Download all") { if (state.downloadsAllowed) sheet = playable }
-                    }
-                    error?.let { Banner(it, "error") }
-                }
-            }
-            items(items, key = { it.ratingKey }) { m -> PosterCell(m) { nav.push(route(m)) } }
-        }
-    }
-    sheet?.let { list -> QualitySheet(list) { sheet = null } }
-}
-
 // MARK: - Subtitle search
 
 /** Plex's subtitle search for what's playing; a subtitle added is saved on the server and next to a download. */
@@ -338,7 +178,7 @@ fun ProfileSwitcher(onDone: () -> Unit) {
         working = user.id
         error = null
         scope.launch {
-            try { session.switchUser(user, code); onDone() }
+            try { session.switchUser(user, code); SiphonApp.instance.library.changes.value += 1; onDone() }
             catch (e: PlexException.WrongPin) { error = "That PIN isn't right." }
             catch (e: Exception) { error = "Couldn't switch to ${user.title}: ${e.message}" }
             finally { working = null }
@@ -403,7 +243,8 @@ fun RatingRow(item: PlexMetadata) {
         failed = false
         scope.launch {
             val c = state.client ?: return@launch
-            runCatching { c.rate(item.ratingKey, value) }.onFailure { mine = before; failed = true }
+            runCatching { c.rate(item.ratingKey, value) }.onSuccess { SiphonApp.instance.library.change(item.ratingKey) { it.copy(userRating = value) } }
+                .onFailure { mine = before; failed = true }
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

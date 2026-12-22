@@ -76,8 +76,9 @@ import kotlin.math.sin
 data class SiphonColors(
     val id: String, val name: String, val bg: Color, val surface: Color, val surface2: Color, val surface3: Color, val line: Color,
     val text: Color, val text2: Color, val text3: Color, val accent: Color, val accentLight: Color, val accentDeep: Color,
-    val onAccent: Color, val danger: Color, val success: Color, val isLight: Boolean = false,
+    val onAccent: Color, val danger: Color, val success: Color, val isLight: Boolean = false, val radius: Dp = 14.dp,
 ) {
+    /** The drop's own metal. Only the brand mark and fills shaped like it use this; buttons and bars are flat. */
     val brass get() = Brush.linearGradient(listOf(accentLight, accent, accentDeep))
 
     fun withAccent(c: Color): SiphonColors = copy(accent = c, accentLight = lerp(c, Color.White, 0.45f), accentDeep = lerp(c, Color.Black, 0.35f),
@@ -85,8 +86,12 @@ data class SiphonColors(
 
     companion object {
         private fun c(hex: Long) = Color(0xFF000000 or hex)
-        val forest = SiphonColors("forest", "Forest", c(0x0B1612), c(0x0F1E18), c(0x142720), c(0x1B3229), c(0x25392F), c(0xF1ECDD), c(0xA9B2A7),
-            c(0x8B958A), c(0xC9A35B), c(0xEEDBA4), c(0x8A6528), c(0x1A1408), c(0xE8735F), c(0x8FC79A))
+        val forest = SiphonColors("forest", "Forest", c(0x0C1A15), c(0x13261F), c(0x1C352B), c(0x244237), c(0x2A4A3D), c(0xF5F0E1), c(0xB7C3B8),
+            c(0x8FA095), c(0xE2B45C), c(0xF3D699), c(0xA87A2C), c(0x1D1403), c(0xF08A74), c(0x86D6A0))
+        val marquee = SiphonColors("marquee", "Marquee", c(0x0F1014), c(0x181A20), c(0x23262E), c(0x2E323C), c(0x343945), c(0xF6F4F1), c(0xBBBAC0),
+            c(0x92939D), c(0xFF8A4C), c(0xFFC09A), c(0xB95420), c(0x1F0D03), c(0xFF7B72), c(0x7FD8A2), radius = 12.dp)
+        val daylight = SiphonColors("daylight", "Daylight", c(0xF7F6FB), c(0xFFFFFF), c(0xEFEDF7), c(0xE4E0F2), c(0xDCD8EA), c(0x1C1830), c(0x55506B),
+            c(0x6F6A85), c(0x5B3FD6), c(0x8F7BEA), c(0x3F2A9E), c(0xFFFFFF), c(0xC0362C), c(0x1F7F4A), isLight = true, radius = 18.dp)
         val ink = SiphonColors("ink", "Ink", c(0x0E0F12), c(0x15171B), c(0x1C1F24), c(0x252931), c(0x2C3038), c(0xF3EEE7), c(0xB1ADA7),
             c(0x8E8A85), c(0xD08A5A), c(0xF2C6A2), c(0x8F5430), c(0x1C1009), c(0xEC6F5C), c(0x8CC79B))
         val harbor = SiphonColors("harbor", "Harbor", c(0x0A121C), c(0x0F1A27), c(0x152334), c(0x1C2E43), c(0x233750), c(0xEAF1F7), c(0xA5B4C3),
@@ -95,7 +100,7 @@ data class SiphonColors(
             c(0x86868D), c(0xB49CFF), c(0xDCD1FF), c(0x6C55C7), c(0x120B24), c(0xFF7A6B), c(0x8ED6A0))
         val paper = SiphonColors("paper", "Paper", c(0xF6F1E6), c(0xFFFDF8), c(0xF0E9DA), c(0xE7DDC8), c(0xDDD2BB), c(0x1F2620), c(0x59625A),
             c(0x6F776F), c(0x9A7430), c(0xC9A35B), c(0x6E5120), c(0xFFFDF8), c(0xB8442F), c(0x3E7D4C), isLight = true)
-        val all = listOf(forest, ink, harbor, midnight, paper)
+        val all = listOf(forest, marquee, daylight, ink, harbor, midnight, paper)
         fun named(id: String) = all.firstOrNull { it.id == id } ?: forest
 
         /** A theme made in the theme editor or shared from another device. */
@@ -206,33 +211,17 @@ fun BrandMark(size: Dp, modifier: Modifier = Modifier) {
 // MARK: - Progress with a little life in it
 
 @Composable
-fun LiquidBar(fraction: Float, modifier: Modifier = Modifier, height: Dp = 8.dp) {
+fun LiquidBar(fraction: Float, modifier: Modifier = Modifier, height: Dp = 5.dp) {
     val t = LocalSiphon.current
     val f by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(400), label = "fill")
-    val phase by rememberInfiniteTransition(label = "wave").animateFloat(0f, (2 * PI).toFloat(),
-        infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "phase")
     Canvas(modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(50))) {
         drawRect(t.surface3)
-        val w = size.width * f
-        if (w <= 0f) return@Canvas
-        val amp = minOf(2.5f, size.height / 3)
-        val p = Path().apply {
-            moveTo(0f, 0f)
-            lineTo(maxOf(0f, w - amp * 2), 0f)
-            var yy = 0f
-            while (yy <= size.height) {
-                lineTo(w - amp + amp * sin(yy / size.height * 2 * PI.toFloat() + phase), yy)
-                yy += 1f
-            }
-            lineTo(0f, size.height)
-            close()
-        }
-        drawPath(p, Brush.horizontalGradient(listOf(t.accentDeep, t.accent, t.accentLight), 0f, maxOf(w, 1f)))
+        drawRect(t.accent, size = Size(size.width * f, size.height))
     }
 }
 
 @Composable
-fun StripeBar(fraction: Float?, modifier: Modifier = Modifier, height: Dp = 8.dp) {
+fun StripeBar(fraction: Float?, modifier: Modifier = Modifier, height: Dp = 5.dp) {
     val t = LocalSiphon.current
     val shift by rememberInfiniteTransition(label = "stripes").animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "shift")
     Canvas(modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(50))) {
@@ -250,7 +239,7 @@ fun StripeBar(fraction: Float?, modifier: Modifier = Modifier, height: Dp = 8.dp
 }
 
 @Composable
-fun SweepBar(modifier: Modifier = Modifier, height: Dp = 8.dp) {
+fun SweepBar(modifier: Modifier = Modifier, height: Dp = 5.dp) {
     val t = LocalSiphon.current
     val p by rememberInfiniteTransition(label = "sweep").animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Restart), label = "p")
     Canvas(modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(50))) {
@@ -285,81 +274,41 @@ fun statusLine(r: DownloadRecord, fraction: Double, bytesDone: Long): String = w
 // MARK: - Surfaces
 
 fun Modifier.card(t: SiphonColors, padding: Dp = 16.dp) = this
-    .clip(RoundedCornerShape(16.dp)).background(t.surface).border(1.dp, t.line, RoundedCornerShape(16.dp)).padding(padding)
+    .clip(RoundedCornerShape(t.radius)).background(t.surface).border(1.dp, t.line, RoundedCornerShape(t.radius)).padding(padding)
 
+private val grey = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) })
+
+/**
+ * A poster or backdrop: the saved copy for downloads, otherwise the server's resized image with the token in a header.
+ * Out of reach ([near] false) it stays, greyed out.
+ */
 @Composable
-fun Banner(text: String, kind: String = "info", modifier: Modifier = Modifier) {
+fun Poster(url: String?, file: File? = null, title: String = "", ratio: Float = 2f / 3f, modifier: Modifier = Modifier, corner: Dp = 10.dp, near: Boolean = true) {
     val t = LocalSiphon.current
-    val c = when (kind) { "error" -> t.danger; "warning" -> t.accentLight; else -> t.accent }
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.copy(alpha = 0.1f)).border(1.dp, c.copy(alpha = 0.25f), RoundedCornerShape(12.dp)).padding(12.dp)) {
-        Box(Modifier.padding(top = 5.dp).size(7.dp).clip(CircleShape).background(c))
-        Spacer(Modifier.width(10.dp))
-        Text(text, color = t.text2, style = MaterialTheme.typography.bodySmall)
-    }
-}
-
-@Composable
-fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    val t = LocalSiphon.current
-    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (enabled) t.brass else Brush.linearGradient(listOf(t.surface3, t.surface3)))
-        .clickable(enabled = enabled, onClick = onClick).padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = if (enabled) t.onAccent else t.text3, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-    }
-}
-
-@Composable
-fun SecondaryButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val t = LocalSiphon.current
-    Box(modifier.clip(RoundedCornerShape(12.dp)).background(t.surface3).border(1.dp, t.line, RoundedCornerShape(12.dp))
-        .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 11.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = t.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-    }
-}
-
-@Composable
-fun Pill(text: String, tint: Color? = null) {
-    val t = LocalSiphon.current
-    Text(text, color = tint ?: t.text2, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.clip(RoundedCornerShape(50)).background((tint ?: t.text3).copy(alpha = 0.14f)).padding(horizontal = 7.dp, vertical = 3.dp))
-}
-
-@Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = displayStyle(20), color = LocalSiphon.current.text, modifier = modifier)
-}
-
-@Composable
-fun EmptyState(title: String, message: String) {
-    val t = LocalSiphon.current
-    Column(Modifier.fillMaxWidth().padding(40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        BrandMark(44.dp)
-        Text(title, style = displayStyle(20), color = t.text)
-        Text(message, color = t.text2, style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-    }
-}
-
-/** A poster or backdrop: the saved copy for downloads, otherwise the server's resized image with the token in a header. */
-@Composable
-fun Poster(url: String?, file: File? = null, title: String = "", ratio: Float = 2f / 3f, modifier: Modifier = Modifier, corner: Dp = 10.dp) {
-    val t = LocalSiphon.current
-    val context = LocalContext.current
-    val token = SiphonApp.instance.session.imageToken
-    Box(modifier.aspectRatio(ratio).clip(RoundedCornerShape(corner)).background(Brush.verticalGradient(listOf(t.surface3, t.surface)))) {
+    Box(modifier.aspectRatio(ratio).clip(RoundedCornerShape(corner)).background(t.surface2)) {
         Text(title, color = t.text3, style = displayStyle(13), modifier = Modifier.align(Alignment.Center).padding(8.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 3)
-        val data: Any? = file?.takeIf { it.exists() } ?: url
-        if (data != null) {
-            val builder = ImageRequest.Builder(context).data(data).crossfade(true)
-            if (data is String && token != null) builder.httpHeaders(NetworkHeaders.Builder().set("X-Plex-Token", token).build())
-            if (data is String) {
-                // Cache artwork by server and path, not address, so it stays cached between home and away connections.
-                val server = SiphonApp.instance.session.state.value.server?.id ?: ""
-                val key = server + "|" + data.substringAfter("://").substringAfter('/')
-                builder.diskCacheKey(key).memoryCacheKey(key)
-            }
-            AsyncImage(builder.build(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        }
+        Picture(url, file, Modifier.fillMaxSize(), near)
     }
+}
+
+/** The picture alone, filling its space. */
+@Composable
+fun Picture(url: String?, file: File? = null, modifier: Modifier = Modifier, near: Boolean = true) {
+    val data: Any = file?.takeIf { it.exists() } ?: url ?: return
+    val context = LocalContext.current
+    val request = androidx.compose.runtime.remember(data) {
+        val builder = ImageRequest.Builder(context).data(data).crossfade(150)
+        if (data is String) {
+            val session = SiphonApp.instance.session
+            session.imageToken?.let { builder.httpHeaders(NetworkHeaders.Builder().set("X-Plex-Token", it).build()) }
+            val key = com.au12.siphon.LibraryModel.artworkKey(session.state.value.server?.id, data)
+            builder.diskCacheKey(key).memoryCacheKey(key)
+        }
+        builder.build()
+    }
+    AsyncImage(request, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier,
+        alpha = if (near) 1f else 0.42f, colorFilter = if (near) null else grey)
 }
 
 // MARK: - Icons the core icon set doesn't have
@@ -368,7 +317,27 @@ private fun icon(name: String, block: androidx.compose.ui.graphics.vector.PathBu
     ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
         .path(fill = androidx.compose.ui.graphics.SolidColor(Color.White), pathFillType = PathFillType.EvenOdd, pathBuilder = block).build()
 
+/** Shapes from Google's Material icons (Apache 2.0) that the core set leaves out, as path data. */
+private fun material(name: String, data: String) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+    .addPath(androidx.compose.ui.graphics.vector.addPathNodes(data), fill = androidx.compose.ui.graphics.SolidColor(Color.White)).build()
+
 object SiphonIcons {
+    val Tv = material("Tv", "M21,3H3C1.9,3 1,3.9 1,5v12c0,1.1 0.9,2 2,2h5v2h8v-2h5c1.1,0 2,-0.9 2,-2V5C23,3.9 22.1,3 21,3zM21,17H3V5h18V17z")
+    val Movie = material("Movie", "M18,4l2,4h-3l-2,-4h-2l2,4h-3l-2,-4H8l2,4H7L5,4H4C2.9,4 2,4.9 2,6v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V4H18z")
+    val Music = material("Music", "M12,3v10.55C11.41,13.21 10.73,13 10,13c-2.21,0 -4,1.79 -4,4s1.79,4 4,4s4,-1.79 4,-4V7h4V3H12z")
+    val Library = material("Library", "M4,6H2v14c0,1.1 0.9,2 2,2h14v-2H4V6zM20,2H8C6.9,2 6,2.9 6,4v12c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2V4C22,2.9 21.1,2 20,2zM20,16H8V4h12V16zM12,14.5v-9l6,4.5L12,14.5z")
+    val Shuffle = material("Shuffle", "M10.59,9.17L5.41,4L4,5.41l5.17,5.17L10.59,9.17zM14.5,4l2.04,2.04L4,18.59L5.41,20L17.96,7.46L20,9.5V4H14.5zM14.83,13.41l-1.41,1.41l3.13,3.13L14.5,20H20v-5.5l-2.04,2.04L14.83,13.41z")
+    val Eye = material("Eye", "M12,4.5C7,4.5 2.73,7.61 1,12c1.73,4.39 6,7.5 11,7.5s9.27,-3.11 11,-7.5C21.27,7.61 17,4.5 12,4.5zM12,17c-2.76,0 -5,-2.24 -5,-5s2.24,-5 5,-5s5,2.24 5,5S14.76,17 12,17zM12,9c-1.66,0 -3,1.34 -3,3s1.34,3 3,3s3,-1.34 3,-3S13.66,9 12,9z")
+    val Offline = material("Offline", "M19.35,10.04C18.67,6.59 15.64,4 12,4c-1.48,0 -2.85,0.43 -4.01,1.17l1.46,1.46C10.21,6.23 11.08,6 12,6c3.04,0 5.5,2.46 5.5,5.5V12H19c1.66,0 3,1.34 3,3c0,1.13 -0.64,2.11 -1.56,2.62l1.45,1.45C23.16,18.16 24,16.68 24,15C24,12.36 21.95,10.22 19.35,10.04zM3,5.27l2.75,2.74C2.56,8.15 0,10.77 0,14c0,3.31 2.69,6 6,6h11.73l2,2L21,20.73L4.27,4L3,5.27zM7.73,10l8,8H6c-2.21,0 -4,-1.79 -4,-4s1.79,-4 4,-4H7.73z")
+    val Queue = material("Queue", "M3,10h11v2H3zM3,6h11v2H3zM3,14h7v2H3zM16,13v8l6,-4z")
+    val QueueAdd = material("QueueAdd", "M14,10H2v2h12V10zM14,6H2v2h12V6zM18,14v-4h-2v4h-4v2h4v4h2v-4h4v-2H18zM2,16h8v-2H2V16z")
+    val Sort = material("Sort", "M3,18h6v-2H3V18zM3,6v2h18V6H3zM3,13h12v-2H3V13z")
+    val Storage = material("Storage", "M2,20h20v-4H2V20zM4,17h2v2H4V17zM2,4v4h20V4H2zM6,7H4V5h2V7zM2,14h20v-4H2V14zM4,11h2v2H4V11z")
+    val Palette = material("Palette", "M12,3c-4.97,0 -9,4.03 -9,9s4.03,9 9,9c0.83,0 1.5,-0.67 1.5,-1.5c0,-0.39 -0.15,-0.74 -0.39,-1.01c-0.23,-0.26 -0.38,-0.61 -0.38,-0.99c0,-0.83 0.67,-1.5 1.5,-1.5H16c2.76,0 5,-2.24 5,-5C21,6.58 16.97,3 12,3zM6.5,12C5.67,12 5,11.33 5,10.5S5.67,9 6.5,9S8,9.67 8,10.5S7.33,12 6.5,12zM9.5,8C8.67,8 8,7.33 8,6.5S8.67,5 9.5,5S11,5.67 11,6.5S10.33,8 9.5,8zM14.5,8C13.67,8 13,7.33 13,6.5S13.67,5 14.5,5S16,5.67 16,6.5S15.33,8 14.5,8zM17.5,12c-0.83,0 -1.5,-0.67 -1.5,-1.5S16.67,9 17.5,9S19,9.67 19,10.5S18.33,12 17.5,12z")
+    val Collections = material("Collections", "M11.99,18.54l-7.37,-5.73L3,14.07l9,7l9,-7l-1.63,-1.27L11.99,18.54zM12,16l7.36,-5.73L21,9l-9,-7L3,9l1.63,1.27L12,16z")
+    val Plane = material("Plane", "M21,16v-2l-8,-5V3.5C13,2.67 12.33,2 11.5,2S10,2.67 10,3.5V9l-8,5v2l8,-2.5V19l-2,1.5V22l3.5,-1l3.5,1v-1.5L13,19v-5.5L21,16z")
+    val Drop = material("Drop", "M12,2c-5.33,4.55 -8,8.48 -8,11.8c0,4.98 3.8,8.2 8,8.2s8,-3.22 8,-8.2C20,10.48 17.33,6.55 12,2z")
+    val Drag = material("Drag", "M20,9H4v2h16V9zM4,15h16v-2H4V15z")
     val Pause = icon("Pause") { moveTo(6f, 5f); lineTo(10f, 5f); lineTo(10f, 19f); lineTo(6f, 19f); close(); moveTo(14f, 5f); lineTo(18f, 5f); lineTo(18f, 19f); lineTo(14f, 19f); close() }
     val Download = icon("Download") { moveTo(11f, 3f); lineTo(13f, 3f); lineTo(13f, 13.2f); lineTo(16.6f, 9.6f); lineTo(18f, 11f); lineTo(12f, 17f); lineTo(6f, 11f); lineTo(7.4f, 9.6f); lineTo(11f, 13.2f); close(); moveTo(5f, 19f); lineTo(19f, 19f); lineTo(19f, 21f); lineTo(5f, 21f); close() }
     val Back10 = icon("Back10") { moveTo(12f, 5f); lineTo(12f, 1f); lineTo(7f, 6f); lineTo(12f, 11f); lineTo(12f, 7f); curveTo(15.3f, 7f, 18f, 9.7f, 18f, 13f); curveTo(18f, 16.3f, 15.3f, 19f, 12f, 19f); curveTo(8.7f, 19f, 6f, 16.3f, 6f, 13f); lineTo(4f, 13f); curveTo(4f, 17.4f, 7.6f, 21f, 12f, 21f); curveTo(16.4f, 21f, 20f, 17.4f, 20f, 13f); curveTo(20f, 8.6f, 16.4f, 5f, 12f, 5f); close() }

@@ -1,6 +1,5 @@
 package com.au12.siphon.ui
 
-import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -8,18 +7,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -27,14 +28,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.au12.siphon.SiphonApp
-import com.au12.siphon.core.DownloadRecord
-import com.au12.siphon.core.DownloadState
+import com.au12.siphon.core.LibraryQuery
 import com.au12.siphon.core.PlexCache
 import com.au12.siphon.core.PlexMetadata
 import com.au12.siphon.core.PlexServerClient
+import com.au12.siphon.core.isFullyWatched
 import com.au12.siphon.player.PlayQueue
-import com.au12.siphon.player.PlayerActivity
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -52,37 +53,43 @@ object ScreenMemory {
     @Synchronized fun <T> get(key: String): T? = map[key] as T?
     @Synchronized fun put(key: String, value: Any) { map[key] = value }
     @Synchronized fun clear() = map.clear()
-
-    /** Bumped when watch state changes, so screens reload what they show. */
-    val version = MutableStateFlow(0)
 }
 
 /**
  * Shows what the device has saved for [load] straight away, then the server's answer. Throws only when neither came
- * (so a screen can show its error); a failed refresh after a saved answer is quiet.
+ * (so a screen can show its error); a failed refresh after a saved answer is quiet. Answers are read off the main
+ * thread; [apply] runs on the caller's.
  */
 suspend fun <T> cacheFirst(client: PlexServerClient, load: suspend PlexServerClient.() -> T, apply: (T) -> Unit) {
     var shown = false
     try {
-        apply(withContext(PlexCache.CacheOnly) { client.load() }); shown = true
+        apply(withContext(Dispatchers.Default + PlexCache.CacheOnly) { client.load() }); shown = true
     } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+    if (shown && client.offline) return
     try {
-        apply(client.load())
+        apply(withContext(Dispatchers.Default) { client.load() })
     } catch (e: CancellationException) { throw e } catch (e: Exception) {
         if (!shown) throw e
     }
 }
 
-/** Each library remembers its tab (Recommended, Library, Collections), sort and unwatched filter. */
+/** Each library remembers its tab (All, Recommended, Collections), its sort and its filters. */
 object LibraryMemory {
     private val prefs get() = SiphonApp.instance.prefs
     private fun k(section: String, what: String) = "lib.$section.$what"
     fun mode(section: String) = prefs.string(k(section, "mode")) ?: "library"
-    fun sort(section: String) = prefs.string(k(section, "sort")) ?: "titleSort"
-    fun unwatched(section: String) = prefs.string(k(section, "unwatched")) == "1"
     fun setMode(section: String, v: String) = prefs.set(k(section, "mode"), v)
-    fun setSort(section: String, v: String) = prefs.set(k(section, "sort"), v)
-    fun setUnwatched(section: String, v: Boolean) = prefs.set(k(section, "unwatched"), if (v) "1" else "0")
+
+    fun query(section: String) = LibraryQuery(sort = prefs.string(k(section, "sort"))?.takeIf { it in LibraryQuery.SORTS } ?: "titleSort",
+        unwatched = prefs.string(k(section, "unwatched")) == "1", downloaded = prefs.string(k(section, "downloaded")) == "1",
+        genre = prefs.string(k(section, "genre"))?.ifEmpty { null })
+
+    fun set(section: String, q: LibraryQuery) {
+        prefs.set(k(section, "sort"), q.sort)
+        prefs.set(k(section, "unwatched"), if (q.unwatched) "1" else "0")
+        prefs.set(k(section, "downloaded"), if (q.downloaded) "1" else "0")
+        prefs.set(k(section, "genre"), q.genre ?: "")
+    }
 }
 
 /** The download sheet, opened from any menu. */
@@ -105,78 +112,53 @@ fun Modifier.tapOrHold(onTap: () -> Unit, onHold: () -> Unit): Modifier {
 }
 
 /**
- * The long-press menu for a movie, episode, season or show: play, queue, download, mark watched, and go to the
- * episode's season or show.
+ * The press-and-hold menu for a movie, episode, season or show: play, queue, download, mark watched, and go to the
+ * episode's season or show. The same offline, where only what can't be done is off.
  */
 @Composable
 fun ItemMenu(nav: Nav, item: PlexMetadata, expanded: Boolean, onDismiss: () -> Unit, showNavigation: Boolean = true) {
-    val t = LocalSiphon.current
+    if (!expanded) return
     val context = LocalContext.current
     val app = SiphonApp.instance
     val state by app.session.state.collectAsState()
-    val records by app.downloads.records.collectAsState()
-    val scope = rememberCoroutineScope()
-    val server = state.server
-    val record = server?.let { s -> records.firstOrNull { it.id == DownloadRecord.makeId(s.id, item.ratingKey) } }
-    val playable = item.type == "movie" || item.type == "episode" || item.type == "clip"
-    fun toast(s: String) = Toast.makeText(context, s, Toast.LENGTH_SHORT).show()
+    val reach = LocalReach.current
+    val near = reach.near(item)
+    val record = Act.record(item)
     fun run(block: () -> Unit) { onDismiss(); block() }
-    DropdownMenu(expanded, onDismiss, shape = RoundedCornerShape(14.dp), containerColor = t.surface2) {
-        Text(item.title, color = t.text3, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-        if (playable) {
-            if (record?.state == DownloadState.READY) {
-                DropdownMenuItem(text = { Text("Play download") }, onClick = { run { PlayerActivity.start(context, record.id) } })
-            }
-            if (state.isOnline && server != null) {
-                val resume = (item.viewOffset ?: 0) > 20_000
-                DropdownMenuItem(text = { Text(if (record?.state == DownloadState.READY) "Stream" else if (resume) "Resume" else "Play") },
-                    onClick = { run { PlayerActivity.stream(context, server.id, item.ratingKey) } })
-            }
-            DropdownMenuItem(text = { Text("Play next") }, onClick = { run { scope.launch { if (PlayQueue.add(item, PlayQueue.Scope.ITEMS, next = true) > 0) toast("Plays next") } } })
-            DropdownMenuItem(text = { Text("Add to queue") }, onClick = { run { scope.launch { if (PlayQueue.add(item, PlayQueue.Scope.ITEMS) > 0) toast("Added to the queue") } } })
+    Menu(true, onDismiss) {
+        MenuTitle(Act.title(item))
+        if (item.isPlayable) {
+            MenuItem(if (item.progress != null && !item.isWatched) "Resume" else "Play", Icons.Filled.PlayArrow, enabled = near) { run { Act.play(context, item) } }
+            MenuItem("Play next", SiphonIcons.Queue) { run { Act.queue(item, next = true) } }
+            MenuItem("Add to queue", SiphonIcons.QueueAdd) { run { Act.queue(item) } }
+            if (record == null) MenuItem("Download", SiphonIcons.Download, enabled = state.isOnline && state.downloadsAllowed) { run { DownloadSheet.open(listOf(item)) } }
         }
-        if (item.type == "season" || item.type == "show") {
-            val scopeKind = if (item.type == "season") PlayQueue.Scope.SEASON else PlayQueue.Scope.SHOW
-            DropdownMenuItem(text = { Text("Add to queue") }, onClick = { run { scope.launch { toast(queued(PlayQueue.add(item, scopeKind))) } } })
-            DropdownMenuItem(text = { Text("Shuffle") }, onClick = { run { scope.launch { toast(queued(PlayQueue.add(item, scopeKind, shuffle = true))) } } })
+        val whole = item.type == "season" || item.type == "show"
+        if (whole) {
+            val scope = if (item.type == "season") PlayQueue.Scope.SEASON else PlayQueue.Scope.SHOW
+            MenuItem("Shuffle", SiphonIcons.Shuffle, enabled = near) { run { Act.shuffle(context, item, scope) } }
+            MenuItem("Add to queue", SiphonIcons.QueueAdd) { run { Act.queue(item, scope) } }
         }
-        if (playable && record == null && state.isOnline && state.downloadsAllowed) {
-            DropdownMenuItem(text = { Text("Download…") }, onClick = { run { DownloadSheet.open(listOf(item)) } })
-        }
-        if (record != null) {
-            DropdownMenuItem(text = { Text("Show download") }, onClick = { run { nav.push(Screen.DownloadDetail(record.id)) } })
-        }
-        if (state.isOnline && (playable || item.type == "season" || item.type == "show")) {
-            val watched = if (playable) item.isWatched else (item.leafCount ?: 0) > 0 && (item.viewedLeafCount ?: 0) >= (item.leafCount ?: 0)
-            DropdownMenuItem(text = { Text(if (watched) "Mark unwatched" else "Mark watched") }, onClick = {
-                run {
-                    scope.launch {
-                        val c = state.client ?: return@launch
-                        runCatching { if (watched) c.unscrobble(item.ratingKey) else c.scrobble(item.ratingKey) }
-                            .onSuccess { ScreenMemory.version.value += 1; toast(if (watched) "Marked unwatched" else "Marked watched") }
-                            .onFailure { toast("Couldn't reach the server") }
-                    }
-                }
-            })
+        if (item.isPlayable || whole) {
+            val watched = if (whole) item.isFullyWatched else item.isWatched
+            MenuItem(if (watched) "Mark unwatched" else "Mark watched", SiphonIcons.Eye, enabled = state.isOnline || record != null) { run { Act.setWatched(item, !watched) } }
         }
         if (showNavigation) {
             val showKey = when (item.type) { "episode" -> item.grandparentRatingKey; "season" -> item.parentRatingKey; else -> null }
             val showTitle = when (item.type) { "episode" -> item.grandparentTitle; "season" -> item.parentTitle; else -> null }
             if (showKey != null) {
-                HorizontalDivider(color = t.line)
-                if (item.type == "episode" && item.parentRatingKey != null) {
-                    DropdownMenuItem(text = { Text(item.parentIndex?.let { "Go to season $it" } ?: "Go to season") },
-                        onClick = { run { nav.push(showRoute(showKey, showTitle ?: "", item.parentRatingKey)) } })
+                HorizontalDivider(color = LocalSiphon.current.line)
+                if (item.type == "episode" && item.parentIndex != null) MenuItem("Go to season ${item.parentIndex}", SiphonIcons.Collections) {
+                    run { nav.push(Screen.Show(PlexMetadata(ratingKey = showKey, type = "show", title = showTitle ?: ""), item.parentRatingKey, item.parentIndex)) }
                 }
-                DropdownMenuItem(text = { Text("Go to ${showTitle ?: "show"}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    onClick = { run { nav.push(showRoute(showKey, showTitle ?: "", if (item.type == "season") item.ratingKey else null)) } })
+                MenuItem("Go to ${showTitle ?: "the show"}", SiphonIcons.Tv) { run { nav.push(showRoute(showKey, showTitle ?: "")) } }
             }
+        }
+        if (record != null) MenuItem("Remove download", Icons.Filled.Delete, danger = true) {
+            run { app.scope.launch { app.downloads.remove(record.id); toast("Removed. It stays on ${record.serverName}.") } }
         }
     }
 }
-
-private fun queued(n: Int) = if (n == 0) "Couldn't load the episodes" else "Added $n episode${if (n == 1) "" else "s"} to the queue"
 
 /** "Show › Season 2" above an episode: each part opens that page. */
 @Composable

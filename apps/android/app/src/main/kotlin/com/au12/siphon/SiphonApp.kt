@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import okio.Path.Companion.toOkioPath
 import java.io.File
 import java.security.KeyStore
 import java.text.SimpleDateFormat
@@ -50,12 +51,13 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-class SiphonApp : Application() {
+class SiphonApp : Application(), coil3.SingletonImageLoader.Factory {
     lateinit var prefs: Prefs
     lateinit var session: Session
     lateinit var conditions: ConditionsMonitor
     lateinit var downloads: DownloadEngine
     lateinit var rules: RuleEngine
+    lateinit var library: LibraryModel
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val started = CompletableDeferred<Unit>()
 
@@ -63,8 +65,10 @@ class SiphonApp : Application() {
         super.onCreate()
         instance = this
         prefs = Prefs(this)
-        // Library answers saved on the device, so screens show at once and work offline (150 MB, oldest pruned).
-        com.au12.siphon.core.PlexCache.store = com.au12.siphon.core.FileResponseStore(java.io.File(cacheDir, "plex-responses"))
+        // Library answers saved on the device, so screens show at once and work offline (150 MB, oldest pruned). In the
+        // app's files, not its cache: the system may empty the cache, and browsing offline depends on them.
+        com.au12.siphon.core.PlexCache.store = com.au12.siphon.core.FileResponseStore(File(filesDir, "responses"))
+        scope.launch(Dispatchers.IO) { File(cacheDir, "plex-responses").deleteRecursively(); File(cacheDir, "image_cache").deleteRecursively() }
         AppLog.init(this, prefs)
         com.au12.siphon.player.PlayQueue.init(this)
         Demo.load(prefs)
@@ -74,7 +78,9 @@ class SiphonApp : Application() {
         conditions = ConditionsMonitor(this)
         downloads = DownloadEngine(this, session, prefs, conditions)
         rules = RuleEngine(this, session, downloads, prefs)
-        conditions.onChange = { downloads.pump(); downloads.ensureService() }
+        library = LibraryModel(this, scope)
+        conditions.onChange = { downloads.pump(); downloads.ensureService(); networkChanged() }
+        session.onConnect = { connected() }
         ProcessLifecycleOwner.get().lifecycle.addObserver(LifecycleEventObserver { _, e ->
             when (e) {
                 Lifecycle.Event.ON_START -> {
@@ -105,6 +111,7 @@ class SiphonApp : Application() {
         scope.launch {
             downloads.events.collect { event ->
                 DownloadNotifications.finished(this@SiphonApp, event, AppVisibility.visible, prefs.notify.value)
+                if (event is DownloadEvent.Ready && event.record.isEpisode) launch { library.keepShows() }
                 if (event is DownloadEvent.Watched) {
                     val r = event.record
                     if (r.ruleId != null || rules.rule(r.serverId, r.showRatingKey ?: "") != null) {
@@ -115,8 +122,11 @@ class SiphonApp : Application() {
         }
         scope.launch {
             conditions.start()
-            session.start()
+            // Downloads first: they're what works everywhere. Neither waits for a server.
             downloads.start()
+            session.start()
+            launch { library.open() }
+            keepTrying()
             rules.start()
             started.complete(Unit)
             if (waitForConnection()) {
@@ -128,6 +138,51 @@ class SiphonApp : Application() {
             }
         }
     }
+
+    /** A server answered: bring what's saved up to date, most useful first. */
+    private fun connected() {
+        scope.launch {
+            library.loadHome()
+            library.open(maxAgeMs = 300_000)
+            library.keepShows()
+            library.saveArtwork()
+        }
+    }
+
+    private var lastNetwork: com.au12.siphon.core.DeviceConditions? = null
+
+    /** Home to away, or signal gone: find out now which address works, if any. */
+    private fun networkChanged() {
+        val now = conditions.current.value
+        val last = lastNetwork
+        lastNetwork = now
+        if (last == null || (last.online == now.online && last.metered == now.metered)) return
+        scope.launch { kotlinx.coroutines.delay(500); session.connect() }
+    }
+
+    /** While the app is open without a connection, tries the server again every 20 seconds. */
+    private fun keepTrying() {
+        scope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(20_000)
+                val s = session.state.value
+                if (!downloads.appVisible || s.phase != Session.Phase.SIGNED_IN || s.isOnline || !conditions.current.value.online) continue
+                if (s.servers.isEmpty()) session.refresh(force = true) else session.connect()
+            }
+        }
+    }
+
+    fun signOut() {
+        session.signOut()
+        com.au12.siphon.player.PlayQueue.clear()
+        library.signedOut()
+    }
+
+    /** Artwork kept in the app's files (600 MB, oldest pruned), so posters are there offline. */
+    override fun newImageLoader(context: coil3.PlatformContext): coil3.ImageLoader =
+        coil3.ImageLoader.Builder(context)
+            .diskCache { coil3.disk.DiskCache.Builder().directory(File(filesDir, "artwork").toOkioPath()).maxSizeBytes(600L shl 20).build() }
+            .build()
 
     /** True once a server answers, waiting up to [seconds]. */
     suspend fun waitForConnection(seconds: Int = 20): Boolean {
@@ -179,12 +234,16 @@ object Demo {
     /** End-to-end runs: fill the playback queue and play it. */
     @Volatile var playQueue = false
 
+    /** UI runs: stay signed out, to try the sign-in screen. */
+    @Volatile var signInForm = false
+
     fun load(prefs: Prefs) { if (BuildConfig.DEBUG) server = prefs.string("demoServer") }
 
     fun fromIntent(intent: android.content.Intent?, prefs: Prefs): Boolean {
         if (!BuildConfig.DEBUG || intent == null) return false
         intent.getStringExtra("demoServer")?.let { server = it; prefs.set("demoServer", it) }
         screen = intent.getStringExtra("screen")
+        signInForm = intent.getBooleanExtra("demoSignInForm", false)
         queue = intent.getBooleanExtra("demoQueue", false)
         play = intent.getStringExtra("demoPlay")
         rule = intent.getBooleanExtra("demoRule", false)
@@ -266,7 +325,8 @@ class Prefs(context: Context) {
     val showSkipButtons = flow(sp.getBoolean("showSkipButtons", true))
     val themeId = flow(sp.getString("themeId", "forest")!!)
     val accentHex = flow(sp.getString("accentHex", "")!!)
-    val debugLog = flow(sp.getBoolean("debugLog", false))
+    /** Debug mode: a detailed log on this device, off again by itself after a week. */
+    val debugLog = flow(sp.getBoolean("debugLog", false) && System.currentTimeMillis() - sp.getLong("debugSince", System.currentTimeMillis()) < 7 * 86_400_000L)
     /** Only download while charging. */
     val chargingOnly = flow(sp.getBoolean("chargingOnly", false))
     /** Most Siphon's downloads may take, in GB; 0 is no limit. */
@@ -279,6 +339,8 @@ class Prefs(context: Context) {
     val notify = flow(sp.getBoolean("notify", true))
     /** "small", "medium" or "large" posters in library grids. */
     val posterSize = flow(sp.getString("posterSize", "medium")!!)
+    /** Keep the posters of the whole library on this device (fetched on Wi-Fi), so it looks complete offline. */
+    val saveArtwork = flow(sp.getBoolean("saveArtwork", true))
     val showContinueWatching = flow(sp.getBoolean("showContinueWatching", true))
     /** Streaming quality on the server's home network, away from it, and on mobile data. */
     val streamQualityHome = flow(sp.getString("streamQualityHome", "original")!!)
@@ -314,13 +376,17 @@ class Prefs(context: Context) {
             "showSkipButtons" -> showSkipButtons.value = value as Boolean
             "themeId" -> themeId.value = value as String
             "accentHex" -> accentHex.value = value as String
-            "debugLog" -> debugLog.value = value as Boolean
+            "debugLog" -> {
+                sp.edit().putLong("debugSince", System.currentTimeMillis()).apply()
+                debugLog.value = value as Boolean
+            }
             "chargingOnly" -> chargingOnly.value = value as Boolean
             "storageLimitGB" -> storageLimitGB.value = (value as Int).coerceAtLeast(0)
             "keepFreeGB" -> keepFreeGB.value = (value as Int).coerceAtLeast(1)
             "makeRoom" -> makeRoom.value = value as Boolean
             "notify" -> notify.value = value as Boolean
             "posterSize" -> posterSize.value = value as String
+            "saveArtwork" -> saveArtwork.value = value as Boolean
             "showContinueWatching" -> showContinueWatching.value = value as Boolean
             "streamQualityHome" -> streamQualityHome.value = value as String
             "streamQualityAway" -> streamQualityAway.value = value as String
@@ -432,7 +498,15 @@ object AppLog {
     private lateinit var prefs: Prefs
     private val recent = ArrayDeque<String>()
     private val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
-    private val redact = Regex("(X-Plex-Token=|token=|\"authToken\":\")[A-Za-z0-9_\\-]+", RegexOption.IGNORE_CASE)
+    private val private_ = listOf(
+        Regex("(X-Plex-Token=|token=|\"authToken\":\")[A-Za-z0-9_\\-]+", RegexOption.IGNORE_CASE) to "$1•••",
+        Regex("[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}") to "•email•",
+        Regex("[A-Za-z0-9.\\-]+\\.plex\\.direct") to "•server•",
+        Regex("\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b") to "•address•",
+    )
+
+    /** Sign-ins, email addresses and server addresses never reach the log. */
+    fun redact(s: String): String = private_.fold(s) { text, (pattern, to) -> pattern.replace(text, to) }
 
     fun init(context: Context, prefs: Prefs) {
         this.prefs = prefs
@@ -444,7 +518,7 @@ object AppLog {
 
     @Synchronized
     private fun write(level: String, msg: String) {
-        val line = "${fmt.format(Date())} $level ${redact.replace(msg, "$1•••")}"
+        val line = "${fmt.format(Date())} $level ${redact(msg)}"
         Log.i("Siphon", line)
         recent.addLast(line)
         while (recent.size > 400) recent.removeFirst()
@@ -456,14 +530,9 @@ object AppLog {
         }
     }
 
+    /** What's been recorded: the file in debug mode, otherwise the newest lines. */
     @Synchronized
-    fun export(context: Context): File {
-        val out = File(context.cacheDir, "Siphon log.txt")
-        val header = "Siphon ${BuildConfig.VERSION_NAME} on Android ${Build.VERSION.RELEASE} (${Build.MANUFACTURER} ${Build.MODEL})\n\n"
-        val body = if (file.exists() && file.length() > 0) file.readText() else recent.joinToString("\n")
-        out.writeText(header + body)
-        return out
-    }
+    fun text(): String = if (file.exists() && file.length() > 0) file.readText() else recent.joinToString("\n")
 
     @Synchronized
     fun clear() { recent.clear(); runCatching { file.delete() } }

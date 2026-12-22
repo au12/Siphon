@@ -393,6 +393,13 @@ class PlexServerClient(val base: String, val token: String, val http: PlexHttp, 
     /** A library's own rows (recently added, unwatched, and so on). */
     suspend fun sectionHubs(section: String): List<PlexHub> = container("/hubs/sections/$section", listOf("count" to "16")).hubs
 
+    /** Everything in a row that shows only its first few ("See all"), by the row's own key. */
+    suspend fun hubItems(key: String): List<PlexMetadata> {
+        fun plain(s: String) = runCatching { java.net.URLDecoder.decode(s, "UTF-8") }.getOrDefault(s)
+        val query = key.substringAfter('?', "").split('&').filter { it.isNotEmpty() }.map { plain(it.substringBefore('=')) to plain(it.substringAfter('=', "")) }
+        return container(key.substringBefore('?'), query, mapOf("X-Plex-Container-Start" to "0", "X-Plex-Container-Size" to "200")).metadata
+    }
+
     /** Search across the server: one row per kind (movies, shows, episodes, collections, artists, albums, tracks). */
     suspend fun searchHubs(query: String, limit: Int = 12): List<PlexHub> =
         container("/hubs/search", listOf("query" to query, "limit" to "$limit", "includeCollections" to "1")).hubs.filter { it.metadata.isNotEmpty() }
