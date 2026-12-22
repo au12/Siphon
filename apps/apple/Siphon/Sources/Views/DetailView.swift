@@ -18,7 +18,7 @@ struct DetailView: View {
         let ready = record?.state == .ready
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Hero(art: m.type == "episode" ? (m.thumb ?? m.grandparentArt) : (m.art ?? m.thumb), title: m.title, meta: meta(m), file: app.savedBackdrop(m))
+                Hero(art: m.type == "episode" ? (m.thumb ?? m.grandparentArt) : (m.art ?? m.thumb), title: m.title, meta: meta(m), file: app.savedBackdrop(m), poster: m.type == "episode" ? m.grandparentThumb : m.thumb)
                 VStack(alignment: .leading, spacing: 18) {
                     if m.type == "episode" {
                         ShowBreadcrumb(showTitle: m.grandparentTitle, showKey: m.grandparentRatingKey,

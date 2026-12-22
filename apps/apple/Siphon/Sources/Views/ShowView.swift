@@ -27,10 +27,11 @@ struct Hero: View {
     var title: String
     var meta: [String]
     var file: URL? = nil
+    var poster: String? = nil
     @Environment(Session.self) private var session
     @Environment(\.theme) private var theme
     var body: some View {
-        RemoteImage(request: session.backdrop(art), file: file)
+        RemoteImage(request: session.backdrop(art), file: file, backup: poster.flatMap { session.poster($0) })
             .frame(maxWidth: .infinity)
             .frame(height: Device.isPhone ? 300 : 380)
             .clipped()
@@ -96,7 +97,7 @@ struct ShowView: View {
         let episodes = pack?.episodes(inSeason: season) ?? []
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Hero(art: info.art ?? info.thumb, title: info.title, meta: meta, file: app.savedBackdrop(info))
+                Hero(art: info.art ?? info.thumb, title: info.title, meta: meta, file: app.savedBackdrop(info), poster: info.thumb)
                 Group {
                     if !session.isOnline { offlineNote(ready.count) }
                     if let pack, let next = pack.nextUp(among: session.isOnline ? nil : ready) { actions(next, pack: pack, episodes: episodes, ready: ready) }
@@ -302,7 +303,7 @@ struct EpisodeRow: View {
         HStack(spacing: 12) {
             NavigationLink(value: episode) {
                 HStack(spacing: 12) {
-                    PosterView(request: session.still(episode.thumb), file: app.savedBackdrop(episode), title: "", ratio: 16 / 9, corner: 8)
+                    PosterView(request: session.still(episode.thumb), file: app.savedBackdrop(episode), title: episode.episodeLabel ?? "", ratio: 16 / 9, corner: 8)
                         .frame(width: Device.isPhone ? 112 : 168)
                         .overlay(alignment: .bottom) { if let p = episode.progress, !episode.isWatched { ThinBar(fraction: p).padding(6) } }
                         .saturation(near ? 1 : 0).opacity(near ? 1 : 0.4)

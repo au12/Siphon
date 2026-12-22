@@ -96,7 +96,7 @@ fun SettingsScreen(nav: Nav) {
 
     Column(Modifier.fillMaxSize()) {
         TopBar("Settings", onBack = if (nav.canPop) ({ nav.pop() }) else null)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = margin()).padding(bottom = 30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = margin()).padding(bottom = 30.dp)) {
             Column(Modifier.widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
                 StatusNotices(nav)
                 Group("Connections") {
@@ -173,7 +173,7 @@ fun SettingsPageScreen(nav: Nav, page: SettingsPageId) {
     }
     Column(Modifier.fillMaxSize()) {
         TopBar(title, onBack = { nav.pop() })
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = margin()).padding(bottom = 30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = margin()).padding(bottom = 30.dp)) {
             Column(Modifier.widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(about, color = LocalSiphon.current.text2, fontSize = 14.sp, lineHeight = 20.sp)
                 when (page) {

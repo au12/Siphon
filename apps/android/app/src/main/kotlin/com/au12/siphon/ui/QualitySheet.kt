@@ -91,6 +91,10 @@ fun QualitySheet(items: List<PlexMetadata>, onDismiss: () -> Unit) {
                 val source = m.sourceMedia(index) ?: return@mapNotNull null
                 Triple(m, index, source to Planner.plan(source, p, caps, state.serverCaps, app.prefs.policy))
             })
+        }.let { all ->
+            // A quality above the file's own would only download the original again, so it isn't offered twice.
+            val original = all.firstOrNull { it.preset.id == "original" }
+            all.filter { o -> o === original || original == null || o.plans.any { it.third.second.kind != DownloadPlan.Kind.ORIGINAL } || o.bytes != original.bytes }
         }
     } ?: emptyList()
     val recommended = options.firstOrNull { it.preset.id == "original" && it.plans.all { p -> "plays-as-is" in p.third.second.reasons } }?.preset?.id

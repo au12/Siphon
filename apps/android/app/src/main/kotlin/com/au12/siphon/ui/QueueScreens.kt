@@ -151,7 +151,7 @@ fun QueueScreen(nav: Nav) {
             }
             item(key = "rows") {
                 Box(Modifier.widthIn(max = 820.dp)) {
-                    ReorderableRows(items, { it.id }, 80.dp, list, { a, b -> PlayQueue.move(a, b) }) { item, lifted, handle -> QueueRow(item, lifted, handle) }
+                    ReorderableRows(items, { it.id }, 86.dp, list, { a, b -> PlayQueue.move(a, b) }) { item, lifted, handle -> QueueRow(item, lifted, handle) }
                 }
             }
         }
@@ -167,7 +167,7 @@ private fun QueueRow(item: QueueItem, lifted: Boolean, handle: @Composable () ->
     var menu by remember { mutableStateOf(false) }
     fun play() { if (near) { PlayQueue.remove(item); PlayQueue.play(context, item) } else toast("This one isn't on this device, and your server is out of reach.") }
     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).fillMaxHeight().clip(RoundedCornerShape(t.radius)).background(if (lifted) t.surface3 else t.surface)
-        .tapOrHold(::play) { menu = true }.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        .tapOrHold(::play) { menu = true }.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(contentAlignment = Alignment.Center) {
             QueueThumb(item, near, Modifier.width(96.dp))
             if (near) Box(Modifier.size(30.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
@@ -181,14 +181,14 @@ private fun QueueRow(item: QueueItem, lifted: Boolean, handle: @Composable () ->
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(item.showTitle ?: item.title, color = if (near) t.text else t.text3, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(item.detail, color = if (near) t.text2 else t.text3, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(item.showTitle ?: item.title, color = if (near) t.text else t.text3, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(item.detail, color = if (near) t.text2 else t.text3, fontSize = 12.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(when (mark) {
                 DeviceMarks.Mark.READY -> "On this device"
                 DeviceMarks.Mark.WORKING -> if (near) "Downloading · streams until then" else "Downloading"
                 DeviceMarks.Mark.PAUSED -> if (near) "Download paused · streams" else "Download paused"
                 else -> if (near) "Streams from your server" else "Not on this device"
-            }, color = if (mark == DeviceMarks.Mark.READY) t.success else t.text3, fontSize = 12.sp, maxLines = 1)
+            }, color = if (mark == DeviceMarks.Mark.READY) t.success else t.text3, fontSize = 12.sp, lineHeight = 17.sp, maxLines = 1)
         }
         IconButton(onClick = { PlayQueue.remove(item) }) { Icon(Icons.Filled.Close, "Remove ${item.displayTitle} from the queue", tint = t.text3, modifier = Modifier.size(19.dp)) }
         handle()

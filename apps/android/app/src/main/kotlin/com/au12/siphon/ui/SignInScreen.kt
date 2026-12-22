@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -45,6 +47,7 @@ import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
@@ -145,15 +148,19 @@ fun SignInScreen(onClose: (() -> Unit)? = null) {
         focusedTextColor = t.text, unfocusedTextColor = t.text, cursorColor = t.accent, focusedLabelColor = t.accent,
         unfocusedLabelColor = t.text3, focusedContainerColor = t.surface, unfocusedContainerColor = t.surface)
 
+    // With the keyboard up, the fields and the button need all the room there is, above all on a tablet on its side.
+    val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     Box(Modifier.fillMaxSize().background(t.bg).safeDrawingPadding().imePadding(),
         contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = 440.dp).verticalScroll(rememberScrollState()).padding(28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            BrandMark(76.dp)
-            Text(if (onClose == null) "Siphon" else "Sign in again", style = displayStyle(if (onClose == null) 42 else 32), color = t.text)
-            Text(if (onClose == null) "Your Plex library, online and off." else "Plex no longer accepts the saved sign-in. Your downloads and library stay as they are.",
-                color = t.text2, textAlign = TextAlign.Center, fontSize = 17.sp, lineHeight = 24.sp)
-            Spacer(Modifier.height(8.dp))
+        Column(Modifier.widthIn(max = 440.dp).verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = if (typing) 8.dp else 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (typing) 10.dp else 16.dp)) {
+            if (!typing) {
+                BrandMark(76.dp)
+                Text(if (onClose == null) "Siphon" else "Sign in again", style = displayStyle(if (onClose == null) 42 else 32), color = t.text)
+                Text(if (onClose == null) "Your Plex library, online and off." else "Plex no longer accepts the saved sign-in. Your downloads and library stay as they are.",
+                    color = t.text2, textAlign = TextAlign.Center, fontSize = 17.sp, lineHeight = 24.sp)
+                Spacer(Modifier.height(8.dp))
+            }
 
             val lc = linkCode
             if (lc != null) {

@@ -92,7 +92,7 @@ import kotlinx.coroutines.launch
  * picture, and becomes an ordinary bar once the picture has scrolled away.
  */
 @Composable
-fun HeroPage(nav: Nav, title: String, art: String?, meta: List<String>, file: File? = null, content: LazyListScope.() -> Unit) {
+fun HeroPage(nav: Nav, title: String, art: String?, meta: List<String>, file: File? = null, poster: String? = null, content: LazyListScope.() -> Unit) {
     val t = LocalSiphon.current
     val list = rememberLazyListState()
     val away by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
@@ -100,6 +100,8 @@ fun HeroPage(nav: Nav, title: String, art: String?, meta: List<String>, file: Fi
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             item(key = "hero") {
                 Box(Modifier.fillMaxWidth().height(if (isWide()) 380.dp else 300.dp).background(t.surface)) {
+                    // The poster stands in where the wide picture was never saved: every poster is kept for offline.
+                    if (file == null && poster != null && poster != art) Picture(SiphonApp.instance.session.poster(poster), null, Modifier.fillMaxSize())
                     Picture(SiphonApp.instance.session.backdrop(art), file, Modifier.fillMaxSize())
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to t.bg.copy(alpha = 0.35f), 0.3f to t.bg.copy(alpha = 0f), 0.72f to t.bg.copy(alpha = 0.75f), 1f to t.bg)))
                     Column(Modifier.align(Alignment.BottomStart).padding(horizontal = margin()).padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -171,7 +173,7 @@ fun ShowScreen(nav: Nav, item: PlexMetadata, seasonKey: String?, seasonIndex: In
     val rule = rules.firstOrNull { it.serverId == state.server?.id && it.ratingKey == showKey }
 
     HeroPage(nav, info.title, info.art ?: info.thumb, listOfNotNull(info.year?.toString(), if (seasons > 0) "$seasons season${if (seasons == 1) "" else "s"}" else null,
-        if (total > 0) "$total episode${if (total == 1) "" else "s"}" else null, info.contentRating), Act.saved(info) { it.backdropFile }) {
+        if (total > 0) "$total episode${if (total == 1) "" else "s"}" else null, info.contentRating), Act.saved(info) { it.backdropFile }, info.thumb) {
         val p = pack
         item(key = "about") {
             Column(Modifier.padding(horizontal = margin()).widthIn(max = 1000.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -295,7 +297,7 @@ private fun EpisodeRow(nav: Nav, ep: PlexMetadata) {
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().tapOrHold({ nav.push(Screen.Detail(ep)) }) { menu = true }.padding(horizontal = margin()), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(if (isWide()) 168.dp else 116.dp)) {
-            Poster(app.session.still(ep.thumb), Act.saved(ep) { it.backdropFile }, "", 16f / 9f, corner = 8.dp, near = near)
+            Poster(app.session.still(ep.thumb), Act.saved(ep) { it.backdropFile }, ep.episodeLabel ?: "", 16f / 9f, corner = 8.dp, near = near)
             ep.progress?.takeIf { !ep.isWatched }?.let { ThinBar(it, Modifier.align(Alignment.BottomCenter).padding(6.dp)) }
             ItemMenu(nav, ep, menu, { menu = false }, showNavigation = false)
         }
@@ -345,7 +347,7 @@ fun DetailScreen(nav: Nav, item: PlexMetadata) {
     var menu by remember { mutableStateOf(false) }
 
     HeroPage(nav, m.title, if (episode) m.thumb ?: m.grandparentArt else m.art ?: m.thumb, listOfNotNull(if (episode) m.episodeLabel else m.year?.toString(), m.contentRating,
-        m.duration?.let { Format.duration(it) }, if (m.isWatched) "Watched" else null), Act.saved(m) { it.backdropFile }) {
+        m.duration?.let { Format.duration(it) }, if (m.isWatched) "Watched" else null), Act.saved(m) { it.backdropFile }, if (episode) m.grandparentThumb else m.thumb) {
         item(key = "body") {
             Column(Modifier.padding(horizontal = margin()).widthIn(max = 900.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (episode) ShowBreadcrumb(nav, m)

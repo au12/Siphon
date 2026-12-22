@@ -168,13 +168,16 @@ struct QualitySheet: View {
     private var options: [Option] {
         let caps = DeviceProfile.current()
         let server = session.serverCaps
-        return Spec.presets.map { preset in
+        let all = Spec.presets.map { preset in
             Option(preset: preset, plans: full.compactMap { m in
                 let index = items.count == 1 ? (mediaIndex ?? m.bestMediaIndex) : m.bestMediaIndex
                 guard let source = m.sourceMedia(mediaIndex: index) else { return nil }
                 return (m, index, source, Planner.plan(source, preset: preset, caps: caps, server: server, policy: prefs.policy))
             })
         }
+        // A quality above the file's own would only download the original again, so it isn't offered twice.
+        guard let original = all.first(where: { $0.id == "original" }) else { return all }
+        return all.filter { o in o.id == "original" || o.bytes != original.bytes || o.plans.contains { $0.3.kind != .original } }
     }
 
     private var selectedOption: Option? { options.first { $0.id == selected } }

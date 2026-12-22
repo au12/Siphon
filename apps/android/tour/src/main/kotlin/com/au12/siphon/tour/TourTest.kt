@@ -62,6 +62,9 @@ class TourTest {
         File(dir, "$prefix-$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    /** The app's own windows: the system's Home button isn't the app's Home tab. */
+    private fun windows() = ui.windows.filter { it.root?.packageName == "com.au12.siphon" }
+
     private fun walk(node: AccessibilityNodeInfo?, visit: (AccessibilityNodeInfo) -> Unit) {
         node ?: return
         visit(node)
@@ -72,7 +75,7 @@ class TourTest {
         // Without this the test sees a remembered copy of the screen, sometimes a whole page behind.
         ui.clearCache()
         val found = mutableListOf<AccessibilityNodeInfo>()
-        ui.windows.sortedByDescending { it.layer }.forEach { w ->
+        windows().sortedByDescending { it.layer }.forEach { w ->
             walk(w.root) { n ->
                 val texts = listOfNotNull(n.text?.toString(), n.contentDescription?.toString())
                 if (n.isVisibleToUser && texts.any { if (exact) it == label else it.startsWith(label) }) found += n
@@ -90,7 +93,7 @@ class TourTest {
         }
         shot("missing-${label.replace(' ', '-')}")
         val texts = mutableListOf<String>()
-        ui.windows.forEach { w -> walk(w.root) { n -> (n.text ?: n.contentDescription)?.let { if (n.isVisibleToUser) texts += it.toString() } } }
+        windows().forEach { w -> walk(w.root) { n -> (n.text ?: n.contentDescription)?.let { if (n.isVisibleToUser) texts += it.toString() } } }
         throw AssertionError("No \"$label\" on the screen, which shows: ${texts.distinct().joinToString(" | ").take(1500)}")
     }
 
@@ -133,7 +136,7 @@ class TourTest {
         see(name)
         ui.clearCache()
         val tabs = mutableListOf<Pair<Int, AccessibilityNodeInfo>>()
-        ui.windows.forEach { w -> walk(w.root) { n ->
+        windows().forEach { w -> walk(w.root) { n ->
             if (n.isVisibleToUser && (n.text?.toString()?.startsWith(name) == true || n.contentDescription?.toString()?.startsWith(name) == true)) tabs += Rect().also { n.getBoundsInScreen(it) }.centerY() to n
         } }
         val tab = tabs.maxByOrNull { it.first }?.second
@@ -150,8 +153,9 @@ class TourTest {
         see("Paper Comets", 60_000); wait(3)
         shot("01-home")
         go("Movies")
-        see("Paper Comets"); wait(2)
+        see("Brass Garden"); wait(2)
         shot("02-movies")
+        scrollTo("Northbound")
         tap("Northbound")
         see("Queue"); wait(2)
         shot("03-movie")
@@ -192,6 +196,8 @@ class TourTest {
         launch()
         see("Paper Comets", 60_000)
         go("Movies")
+        see("Brass Garden")
+        scrollTo("Paper Comets")
         tap("Paper Comets")
         see("Play"); wait(1)
         // On the page, not the tab: the page's button is the higher of the two.
@@ -218,7 +224,7 @@ class TourTest {
         see(label)
         ui.clearCache()
         val all = mutableListOf<Pair<Rect, AccessibilityNodeInfo>>()
-        ui.windows.forEach { w -> walk(w.root) { n -> if (n.isVisibleToUser && n.text?.toString()?.startsWith(label) == true) all += Rect().also { n.getBoundsInScreen(it) } to n } }
+        windows().forEach { w -> walk(w.root) { n -> if (n.isVisibleToUser && n.text?.toString()?.startsWith(label) == true) all += Rect().also { n.getBoundsInScreen(it) } to n } }
         return all.filter { !wide || it.first.left > 250 * metrics.density }.minBy { it.first.top }.second
     }
 
@@ -234,7 +240,7 @@ class TourTest {
             wait(1)
             shot("%02d-settings-%s".format(31 + i, page.lowercase().replace(' ', '-')))
             back()
-            see("Plex account".takeIf { i < 6 } ?: "Help and support")
+            see("Settings")
         }
     }
 
@@ -242,7 +248,7 @@ class TourTest {
         see(label)
         ui.clearCache()
         val all = mutableListOf<Pair<Rect, AccessibilityNodeInfo>>()
-        ui.windows.forEach { w -> walk(w.root) { n -> if (n.isVisibleToUser && n.text?.toString()?.startsWith(label) == true) all += Rect().also { n.getBoundsInScreen(it) } to n } }
+        windows().forEach { w -> walk(w.root) { n -> if (n.isVisibleToUser && n.text?.toString()?.startsWith(label) == true) all += Rect().also { n.getBoundsInScreen(it) } to n } }
         val bar = metrics.heightPixels - 80 * metrics.density
         return all.filter { if (wide) it.first.left > 250 * metrics.density else it.first.centerY() < bar }.minBy { it.first.top }.second
     }
@@ -259,7 +265,7 @@ class TourTest {
         see("Offline", 60_000); wait(1)
         shot("41-offline-home")
         go("Movies")
-        see("Paper Comets", 5_000); wait(1)
+        see("Brass Garden", 5_000); wait(1)
         shot("42-offline-movies")
         go("TV Shows")
         // A show never opened while online, so it can only come from the copy made in the background.
@@ -306,8 +312,7 @@ class TourTest {
             tap("6-digit code")
             shell("input text 123456")
             shot("52-sign-in-code")
-            hideKeyboard()
-            tap("Sign in", exact = true)
+            // The sixth digit signs in by itself.
             see("Paper Comets", 60_000)
             shot("53-signed-in")
         } finally { mock("latency?seconds=0") }

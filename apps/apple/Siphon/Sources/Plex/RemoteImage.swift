@@ -161,13 +161,16 @@ struct RemoteImage: View {
     /// A copy on this device (a download's own artwork), used when the server's isn't saved or can't be fetched.
     var file: URL?
     var fallbackTitle: String = ""
+    /// Another picture to show when neither can be had, such as the poster (always saved) for a wide one that never was.
+    var backup: URLRequest?
     @Environment(\.theme) private var theme
     @State private var image: PlatformImage?
 
-    init(request: URLRequest?, file: URL? = nil, fallbackTitle: String = "") {
+    init(request: URLRequest?, file: URL? = nil, fallbackTitle: String = "", backup: URLRequest? = nil) {
         self.request = request
         self.file = file
         self.fallbackTitle = fallbackTitle
+        self.backup = backup
         // Already in memory (scrolling back, coming back to a screen): draw it straight away, with no placeholder flash.
         let hit = ImageCache.shared.cached(ImageCache.key(request)) ?? file.flatMap { ImageCache.shared.cached($0.path) }
         _image = State(initialValue: hit)
@@ -197,7 +200,11 @@ struct RemoteImage: View {
                     return
                 }
             }
-            if let file, let loaded = await ImageCache.shared.load(file: file), !Task.isCancelled { image = loaded }
+            if let file, let loaded = await ImageCache.shared.load(file: file) {
+                if !Task.isCancelled { image = loaded }
+                return
+            }
+            if let backup, image == nil, let loaded = await ImageCache.shared.load(backup), !Task.isCancelled { image = loaded }
         }
     }
 }
