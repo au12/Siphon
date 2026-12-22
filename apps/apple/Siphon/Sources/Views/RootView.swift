@@ -223,14 +223,16 @@ struct SplitNav: View {
     @Environment(Session.self) private var session
     @Environment(LibraryModel.self) private var library
     @Environment(\.theme) private var theme
+    /// Goes up when the row you are on is tapped again, which starts its place over from the top.
+    @State private var visit = 0
     @State private var selection: NavItem? = Demo.screen.flatMap(NavItem.init(tab:)) ?? .home
 
     var body: some View {
         NavigationSplitView {
             List(selection: $selection) {
                 Section {
-                    Label("Home", systemImage: "house").tag(NavItem.home)
-                    Label("Search", systemImage: "magnifyingglass").tag(NavItem.search)
+                    Label("Home", systemImage: "house").place(.home, $selection, $visit)
+                    Label("Search", systemImage: "magnifyingglass").place(.search, $selection, $visit)
                 } header: {
                     HStack(spacing: 9) {
                         BrandMark(size: 26)
@@ -240,19 +242,19 @@ struct SplitNav: View {
                 }
                 Section("Library") {
                     ForEach(session.sections) { s in
-                        LibrarySidebarRow(section: s).tag(NavItem.library(s))
+                        LibrarySidebarRow(section: s).place(.library(s), $selection, $visit)
                     }
-                    Label("Collections", systemImage: "square.stack").tag(NavItem.collections)
-                    Label("Playlists", systemImage: "music.note.list").tag(NavItem.playlists)
+                    Label("Collections", systemImage: "square.stack").place(.collections, $selection, $visit)
+                    Label("Playlists", systemImage: "music.note.list").place(.playlists, $selection, $visit)
                 }
                 Section("Watch") {
-                    QueueSidebarRow().tag(NavItem.queue)
-                    DownloadsSidebarRow().tag(NavItem.downloads)
+                    QueueSidebarRow().place(.queue, $selection, $visit)
+                    DownloadsSidebarRow().place(.downloads, $selection, $visit)
                     Button { app.showTogether = true } label: { Label("Watch Together", systemImage: "person.2") }
                         .buttonStyle(.plain)
                 }
                 Section {
-                    Label("Settings", systemImage: "gearshape").tag(NavItem.settings)
+                    Label("Settings", systemImage: "gearshape").place(.settings, $selection, $visit)
                 }
             }
             .font(.ui(.body))
@@ -275,7 +277,7 @@ struct SplitNav: View {
                     }
                 }
             }
-            .id(selection)
+            .id(Visit(place: selection, number: visit))
             .safeAreaInset(edge: .bottom) { if Features.music { NowPlayingBar().frame(maxWidth: 640) } }
         }
         .onChange(of: app.openTab) { _, t in
@@ -287,6 +289,21 @@ struct SplitNav: View {
             // Another server: its libraries are different ones.
             if case .library(let s) = selection, !now.isEmpty, !now.contains(s) { selection = .home }
         }
+    }
+}
+
+private struct Visit: Hashable { var place: NavItem?; var number: Int }
+
+extension View {
+    /// A sidebar row's place. Tapping the one you are on goes back to its start, as tapping a tab again does.
+    @ViewBuilder fileprivate func place(_ item: NavItem, _ selection: Binding<NavItem?>, _ visit: Binding<Int>) -> some View {
+        #if os(iOS)
+        self.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            .simultaneousGesture(TapGesture().onEnded { if selection.wrappedValue == item { visit.wrappedValue += 1 } })
+            .tag(item)
+        #else
+        self.tag(item)
+        #endif
     }
 }
 

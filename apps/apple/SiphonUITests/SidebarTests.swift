@@ -22,7 +22,7 @@ final class SidebarTests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 30), "No sidebar row \(title)", file: file, line: line)
         row.tap()
         let opened = app.navigationBars[title].waitForExistence(timeout: 8)
-        let shot = XCTAttachment(screenshot: app.screenshot())
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = "after tapping \(title)"
         shot.lifetime = .keepAlways
         add(shot)
@@ -61,7 +61,7 @@ final class PlayerTests: XCTestCase {
     }
 
     private func attach(_ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)

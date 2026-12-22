@@ -28,7 +28,7 @@ final class TourTests: XCTestCase {
     // MARK: Helpers
 
     private func shot(_ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
@@ -79,7 +79,18 @@ final class TourTests: XCTestCase {
         }
     }
 
-    private func back() { app.navigationBars.buttons.element(boundBy: 0).tap() }
+    /// The way back, by the name of the place it goes to (the first button on iPad is the sidebar's).
+    private func back(to place: String) {
+        let named = app.navigationBars.buttons[place].firstMatch
+        if named.exists { named.tap() } else { app.navigationBars.buttons.element(boundBy: phone ? 0 : 1).tap() }
+    }
+
+    /// The Queue button on a page, not the tab or the sidebar row of the same name.
+    private func queueButton() -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label == 'Queue'")).allElementsBoundByIndex.first {
+            $0.isHittable && $0.frame.minY > 100 && (phone ? $0.frame.maxY < app.frame.height - 90 : $0.frame.minX > 300)
+        } ?? button("Queue")
+    }
 
     // MARK: The walk
 
@@ -107,7 +118,7 @@ final class TourTests: XCTestCase {
         element("Kitchen Physics").press(forDuration: 1.2)
         see(button("Shuffle"), "Shuffle in a show's long-press menu", timeout: 5)
         shot("06-show-menu")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.6)).tap()
         sleep(1)
         tap(element("Harbor Lights"), "Harbor Lights")
         see(element("1. "), "the first episode")
@@ -154,7 +165,8 @@ final class TourTests: XCTestCase {
         app.launch()
         go("Movies")
         tap(element("Paper Comets"), "Paper Comets")
-        tap(button("Queue"), "the Queue button on a movie")
+        see(button("Play"), "Play on the movie's page")
+        tap(queueButton(), "the Queue button on a movie")
         sleep(1)
         shot("20-queue-menu")
         let add = button("Add to queue")
@@ -162,7 +174,8 @@ final class TourTests: XCTestCase {
         sleep(1)
         go("TV Shows")
         tap(element("Harbor Lights"), "Harbor Lights")
-        tap(app.buttons.matching(NSPredicate(format: "label == 'Queue'")).allElementsBoundByIndex.first { $0.isHittable && $0.frame.minY > 100 && $0.frame.maxY < app.frame.height - 90 } ?? button("Queue"), "the Queue button on a show")
+        see(element("1. "), "the show's episodes")
+        tap(queueButton(), "the Queue button on a show")
         tap(button("Add season to queue"), "Add season to queue")
         sleep(2)
         go("Queue")
@@ -189,7 +202,7 @@ final class TourTests: XCTestCase {
             row.tap()
             sleep(2)
             shot("3\(i < 9 ? "\(i + 1)" : "9\(i)")-settings-\(page.lowercased().replacingOccurrences(of: " ", with: "-"))")
-            back()
+            back(to: "Settings")
             sleep(1)
         }
     }
@@ -217,7 +230,7 @@ final class TourTests: XCTestCase {
         see(element("1. "), "the show's episodes without a connection", timeout: 5)
         sleep(1)
         shot("43-offline-show-not-downloaded")
-        if phone { back() } else { go("TV Shows") }
+        if phone { back(to: "TV Shows") } else { go("TV Shows") } // The sidebar row you are on goes back to its start.
         tap(element("Harbor Lights"), "Harbor Lights")
         see(element("1. "), "the show's episodes without a connection", timeout: 5)
         tap(button("Season 2"), "Season 2")

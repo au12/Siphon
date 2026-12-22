@@ -38,6 +38,19 @@ final class AppModel {
     private var started = false
 
     init() {
+        #if os(iOS)
+        // The queue's count on its tab is a fact, not an alarm: the theme's accent, not the system's red.
+        let look = UITabBarAppearance()
+        for item in [look.stackedLayoutAppearance, look.inlineLayoutAppearance, look.compactInlineLayoutAppearance] {
+            for state in [item.normal, item.selected] {
+                state.badgeBackgroundColor = UIColor(prefs.theme.accent)
+                state.badgeTextAttributes = [.foregroundColor: UIColor(prefs.theme.onAccent)]
+            }
+        }
+        UITabBar.appearance().standardAppearance = look
+        UITabBarItem.appearance().badgeColor = UIColor(prefs.theme.accent)
+        UITabBarItem.appearance().setBadgeTextAttributes([.foregroundColor: UIColor(prefs.theme.onAccent)], for: .normal)
+        #endif
         // Library answers kept on the device, so screens open instantly (with or without a connection) and refresh behind.
         PlexCache.store = FileResponseStore(directory: AppFolders.make("responses"))
         downloads = DownloadManager(session: session, prefs: prefs, conditions: conditions)

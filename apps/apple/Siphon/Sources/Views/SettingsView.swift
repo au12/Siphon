@@ -39,7 +39,7 @@ struct SettingsView: View {
             }
             .padding(Screen.margin)
             .frame(maxWidth: 720)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .screenBackground(theme)
         .navigationTitle("Settings")
