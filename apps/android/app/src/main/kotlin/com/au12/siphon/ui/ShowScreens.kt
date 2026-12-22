@@ -99,7 +99,7 @@ fun HeroPage(nav: Nav, title: String, art: String?, meta: List<String>, file: Fi
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             item(key = "hero") {
-                Box(Modifier.fillMaxWidth().height(if (isWide()) 380.dp else 300.dp).background(t.surface)) {
+                Box(Modifier.fillMaxWidth().height(if (isWide()) 380.dp else 250.dp).background(t.surface)) {
                     // The poster stands in where the wide picture was never saved: every poster is kept for offline.
                     if (file == null && poster != null && poster != art) Picture(SiphonApp.instance.session.poster(poster), null, Modifier.fillMaxSize())
                     Picture(SiphonApp.instance.session.backdrop(art), file, Modifier.fillMaxSize())

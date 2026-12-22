@@ -33,7 +33,7 @@ struct Hero: View {
     var body: some View {
         RemoteImage(request: session.backdrop(art), file: file, backup: poster.flatMap { session.poster($0) })
             .frame(maxWidth: .infinity)
-            .frame(height: Device.isPhone ? 300 : 380)
+            .frame(height: Device.isPhone ? 270 : 380)
             .clipped()
             .overlay(LinearGradient(stops: [.init(color: theme.bg.opacity(0.25), location: 0), .init(color: .clear, location: 0.3),
                                             .init(color: theme.bg.opacity(0.75), location: 0.72), .init(color: theme.bg, location: 1)], startPoint: .top, endPoint: .bottom))
