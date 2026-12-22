@@ -1,17 +1,17 @@
 # Themes
 
-Every theme is free. Siphon has five built in (Forest, Ink, Harbor, Midnight and Paper), an accent colour you can change on any of them, and a theme of your own.
+Every theme is free. Siphon has seven built in (Forest, Marquee, Daylight, Ink, Harbor, Midnight and Paper), an accent colour you can change on any of them, and a theme of your own.
 
 ## Making your own
 
-Settings › Appearance › **Make your own theme**. Pick four colours:
+Settings › Look › **Make your own theme**. Pick four colours:
 
 | You pick | Siphon works out |
 |---|---|
 | Background | Whether the theme is light or dark |
 | Cards | Two deeper card shades and the lines between things |
 | Text | Secondary and faint text, mixed toward the background |
-| Accent | A light and a deep shade for the brass gradient, and the text colour on buttons (dark or white, whichever is easier to read) |
+| Accent | A light and a deep shade for buttons and bars, and the text colour on buttons (dark or white, whichever is easier to read) |
 
 The preview shows the result as you go. If a pair of colours would be hard to read, the editor says which (it checks the WCAG contrast ratio: at least 4.5 for text, 3 for faint text and the accent). It's a warning, not a rule: you can still use the theme.
 
@@ -19,7 +19,7 @@ The preview shows the result as you go. If a pair of colours would be hard to re
 
 **Share this theme** gives a link like `siphon://theme/eyJzaXBob25UaGV…`. Opening it on a device with Siphon shows the theme with a **Use** button; nothing changes until you tap it. The editor also shows the link as a QR code, which the camera on another phone can scan.
 
-You can also paste a link, or the theme file's text, into Settings › Appearance › **Add a shared theme** (and on Apple devices open a `.json` theme file).
+You can also paste a link, or the theme file's text, into Settings › Look › **Add a shared theme** (and on Apple devices open a `.json` theme file).
 
 ## The theme file
 

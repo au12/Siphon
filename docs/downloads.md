@@ -69,9 +69,9 @@ The quality sheet says before you download whether something fits, what it would
 - **Mac**: the Dock icon shows how many downloads are in progress.
 - **Android**: one progress notification for all downloads; on Android 16 it is the new progress-centric style.
 
-## Preflight
+## Trip check
 
-Downloads → Preflight re-checks every Ready download's files (present and the right size) in a second or two and tells you everything will play, or which need attention.
+**Trip check**, at the top of Downloads, re-checks every Ready download's files (present and the right size) in a second or two and tells you everything will play, or which need attention.
 
 ## Storage
 

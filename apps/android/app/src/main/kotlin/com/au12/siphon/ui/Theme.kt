@@ -88,10 +88,10 @@ data class SiphonColors(
         private fun c(hex: Long) = Color(0xFF000000 or hex)
         val forest = SiphonColors("forest", "Forest", c(0x0C1A15), c(0x13261F), c(0x1C352B), c(0x244237), c(0x2A4A3D), c(0xF5F0E1), c(0xB7C3B8),
             c(0x8FA095), c(0xE2B45C), c(0xF3D699), c(0xA87A2C), c(0x1D1403), c(0xF08A74), c(0x86D6A0))
-        val marquee = SiphonColors("marquee", "Marquee", c(0x0F1014), c(0x181A20), c(0x23262E), c(0x2E323C), c(0x343945), c(0xF6F4F1), c(0xBBBAC0),
-            c(0x92939D), c(0xFF8A4C), c(0xFFC09A), c(0xB95420), c(0x1F0D03), c(0xFF7B72), c(0x7FD8A2), radius = 12.dp)
-        val daylight = SiphonColors("daylight", "Daylight", c(0xF7F6FB), c(0xFFFFFF), c(0xEFEDF7), c(0xE4E0F2), c(0xDCD8EA), c(0x1C1830), c(0x55506B),
-            c(0x6F6A85), c(0x5B3FD6), c(0x8F7BEA), c(0x3F2A9E), c(0xFFFFFF), c(0xC0362C), c(0x1F7F4A), isLight = true, radius = 18.dp)
+        val marquee = SiphonColors("marquee", "Marquee", c(0x0F1014), c(0x181A20), c(0x23262E), c(0x2C303A), c(0x2D313B), c(0xF6F4EF), c(0xB4B6BF),
+            c(0x8B8E99), c(0xFF8A4C), c(0xFFB88F), c(0xC75A22), c(0x1F0D03), c(0xFF7A6B), c(0x6FD39B), radius = 12.dp)
+        val daylight = SiphonColors("daylight", "Daylight", c(0xFAF7F2), c(0xFFFFFF), c(0xEFE9DF), c(0xE6DED1), c(0xE4DCCF), c(0x1D1A2B), c(0x5B566B),
+            c(0x716C81), c(0x5B3FD6), c(0x8A74E8), c(0x432BA8), c(0xFFFFFF), c(0xC23B2A), c(0x1A7A4C), isLight = true, radius = 18.dp)
         val ink = SiphonColors("ink", "Ink", c(0x0E0F12), c(0x15171B), c(0x1C1F24), c(0x252931), c(0x2C3038), c(0xF3EEE7), c(0xB1ADA7),
             c(0x8E8A85), c(0xD08A5A), c(0xF2C6A2), c(0x8F5430), c(0x1C1009), c(0xEC6F5C), c(0x8CC79B))
         val harbor = SiphonColors("harbor", "Harbor", c(0x0A121C), c(0x0F1A27), c(0x152334), c(0x1C2E43), c(0x233750), c(0xEAF1F7), c(0xA5B4C3),

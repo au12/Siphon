@@ -46,6 +46,13 @@
 ### v0.5.1
 - The picture stays fitted when an iPad turns mid-play; Fit, Fill or Stretch on every player.
 
+### v1.0
+- The whole library kept on the device: browsing, shows with every season, collections, playlists and filters work the same offline, with what isn't downloaded greyed out.
+- Queue as a tab and sidebar item, working offline.
+- Every screen redesigned (the rebuilt Forest look, with Marquee and Daylight beside it); a permanent sidebar on iPad, Mac and Android tablets; settings as a short list with a page behind each row.
+- Sign-in that finishes by itself on slow connections, and asks again without emptying the app when it has run out.
+- Check everything, and a one-file report.
+
 ## Next
 
 - **libmpv 1.1** on Android once the build moves to Android Gradle Plugin 9 and compile SDK 37.

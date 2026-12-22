@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Turn on **Settings → Help → Keep a debug log**, reproduce the problem, then **Share the log**.
+Start with **Settings › Help and support › Check everything**. It goes through your sign-in, server, library, downloads and storage, and says what's wrong. If that doesn't settle it, switch on **debug mode**, make the problem happen again, then **Make a report**: one file to share.
 
 | What you see | What to do |
 |---|---|
@@ -12,4 +12,6 @@ Turn on **Settings → Help → Keep a debug log**, reproduce the problem, then 
 | "Not enough free space" | Free space on the device (Downloads shows what Siphon uses), then Retry. |
 | "Waiting for Wi-Fi" (Android) | Downloads over mobile data are off; turn them on in Settings if you want. |
 | Downloads stop overnight on Android 15 | Android limits background transfers to about six hours a day; open Siphon to continue. |
-| A Ready download fails Preflight | Its file went missing or changed size (for example, storage was cleaned up). Tap Retry. |
+| "Sign in to Plex again" on Home | Plex stopped accepting the saved sign-in, for example after a password change. Your library and downloads stay; tap Sign in. |
+| "Episodes aren't saved yet" offline | Siphon hadn't finished copying your library. Leave it open for a minute with a connection to your server. |
+| A Ready download fails Trip check | Its file went missing or changed size (for example, storage was cleaned up). Tap Retry. |

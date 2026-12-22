@@ -56,7 +56,7 @@ On Android (debug builds only), the same comes from the launch intent:
 |---|---|---|
 | `build.yml` | A push to `main` that changes `VERSION` or `CHANGELOG.md`, or by hand | Spec check and both core suites, then the three apps, then the tag and GitHub release (only when `VERSION` has no tag yet and `CHANGELOG.md` has its section) |
 | `ios.yml`, `mac.yml`, `android.yml` | Called by `build.yml`, or by hand to try a build | One app each; the package is a run artifact |
-| `screens.yml` | By hand (both, apple, android, iphone or ipad) | iPhone and iPad simulators (two jobs in parallel) and an Android emulator against the mock server: sign-in, a download in every quality, both players, streaming, search, music, the play queue, Watch Together over loopback and trackers; screenshots plus each app's log, pushed to the `app-screens` branch |
+| `screens.yml` | By hand (which apps; tour, engines or all) | A tour that taps through every screen online and offline on iPhone, iPad, an Android phone and an Android tablet, then on the iPhone and iPad simulators (two jobs in parallel) and an Android emulator against the mock server: sign-in, a download in every quality, both players, streaming, search, music, the play queue, Watch Together over loopback and trackers; screenshots plus each app's log, pushed to the `app-screens` branch |
 | `ui-tests.yml` | By hand | The XCUITest suite on an iPad simulator against the mock server (every sidebar item opens its screen) |
 
 Apple builds use Xcode 26 on `macos-26` so iOS keeps the traditional look (`UIDesignRequiresCompatibility`).

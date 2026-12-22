@@ -24,7 +24,7 @@ Text subtitle files the server has next to the movie (SRT, ASS, WebVTT) are save
 
 ### Style
 
-Settings › Playback › Subtitles sets how they look, with a live preview: size (50 to 200 %), font (sans serif, serif or monospaced), colour, bold, the edge (outline, drop shadow, a background box with its opacity, or none) and its colour, and how far up from the bottom they sit. The same style applies on both players:
+Settings › Subtitles sets how they look, with a live preview: size (50 to 200 %), font (sans serif, serif or monospaced), colour, bold, the edge (outline, drop shadow, a background box with its opacity, or none) and its colour, and how far up from the bottom they sit. The same style applies on both players:
 
 - **mpv** gets the matching options (`sub-scale`, `sub-color`, `sub-border-style`, `sub-outline-size`, `sub-back-color`, `sub-margin-y` and so on).
 - **The built-in player** on Apple devices styles subtitles inside the file with the system's text style rules; subtitle files saved next to a download are drawn by Siphon itself in your style, because AVPlayer can't load them. On Android, Siphon draws every text subtitle on the built-in player.

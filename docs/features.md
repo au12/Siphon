@@ -4,24 +4,30 @@ Siphon does one job above all: take movies and shows from your Plex server, put 
 
 ## Browsing
 
-- **Sign in right in the app** with your Plex email or username and password, and the 6-digit code if your account uses two-step verification. Password managers fill it in. No browser window. If you made your Plex account with Google, Apple or Facebook (so it has no Plex password), **Sign in with a code instead** shows a code for plex.tv/link on any device, with Copy and (on Apple) a QR code; Siphon carries on by itself once you approve, and a code that runs out is replaced with a fresh one. Your password goes only to Plex, and Siphon keeps just Plex's sign-in token in the Keychain (Apple) or encrypted storage (Android).
+- **Sign in right in the app** with your Plex email or username and password, and the 6-digit code if your account uses two-step verification. Password managers fill it in. No browser window. If you made your Plex account with Google, Apple or Facebook (so it has no Plex password), **Sign in with a code** shows a code for plex.tv/link on any device, with Copy and (on Apple) a QR code; Siphon carries on by itself once you approve, and a code that runs out is replaced with a fresh one. Your password goes only to Plex, and Siphon keeps just Plex's sign-in token in the Keychain (Apple) or encrypted storage (Android).
 - Every server on your account is listed, and Siphon picks the fastest connection: on your home network first, then remote, then Plex's relay.
-- Home shows your server's own rows (Continue Watching, Recently Added and the rest) plus **Keep watching offline** for downloads you've started. Continue Watching can be hidden in Settings.
-- Libraries as poster grids, sorted by title, recently added, release date, year, rating or recently watched, with an unwatched filter. Small, medium or large posters.
-- **Search inside each library**: the search field at the top of a library narrows its own grid as you type.
-- **Each library remembers** its view (Recommended, Library or Collections), sort and unwatched filter, across launches.
-- **Back keeps your place.** Open a show from a long list and go back, and the list is where you left it. Leaving for another section and coming back starts at the top.
-- **Press and hold** a poster, an episode or a download for its menu: play or resume, stream, play next, add to queue, shuffle (seasons and shows), download, mark watched or unwatched, and **Go to season** or **Go to show**.
-- **From an episode to its show.** An episode's page shows "Show › Season" at the top; each opens that page. Downloads have the same, plus Open in library.
-- A show's page has one button for what you're most likely to want: **Resume** the episode in progress or **Play next** unwatched one. Every episode row has its own play button and a progress bar.
-- **Opens instantly.** Library pages, shows, episodes, details and artwork are saved on the device as they load, so the next visit shows them straight away (and offline) while Siphon checks the server for changes. Up to 150 MB of library data and 600 MB of artwork on Apple; Android's artwork cache is managed by the system.
-- Shows by season, with **Download season**, **Next 3 unwatched** and **Keep downloaded**.
-- Every poster carries a small badge for its download: progress, converting, ready or failed.
-- **Search** across the server as you type: movies, shows, episodes, collections, playlists, artists, albums and tracks.
-- Each library has three views: **Recommended** (its own rows from the server), **Library** (the poster grid) and **Collections**.
-- **Collections and playlists** with Play all and Download all; your video playlists have a row on Home.
+- **Five tabs on a phone**: Home, Library, Search, Downloads and Queue. **A sidebar that stays put** on iPad, Mac and Android tablets, with each library, Collections, Playlists, Queue, Downloads, Watch Together and Settings, the space downloads take, and your server.
+- **Home** has a notice when something needs you, what to carry on with, what's up next in your queue, what's downloading, your server's own rows, what's on this device, and your playlists. Continue watching can be hidden in Settings.
+- **The library is kept on the device**, every movie, show, season and episode with its details. Pages open from that copy and Siphon checks the server for changes in the background. See [Offline](#offline).
+- **Movies and TV shows** as poster grids: filter by unwatched, on this device or genre; sort by title, recently added, release date, rating or recently watched; jump by letter; search inside the library as you type. Each library remembers how you left it. **Recommended** shows the server's own rows, **Collections** its collections.
+- **A show's page** has every season and episode, with one button for what you're most likely to want (**Resume** or **Play** the next episode), **Queue**, **Shuffle**, **Download**, **Keep downloaded** and **Mark watched**. An episode's page links back to its show and season.
+- **Press and hold** a poster or an episode for the same actions without opening it.
+- **Back keeps your place** in a long list.
+- **Search** across the server as you type: movies, shows, episodes, collections, playlists, artists, albums and tracks. Offline it searches the saved library.
+- **Collections and playlists** with Play all and Download all.
 - **Plex Home profiles**: switch between the people in your Plex Home, with their PIN when a profile has one.
 - **Ratings**: your star rating, set with a tap and saved on the server, beside the critics' and audience scores.
+
+## Offline
+
+With no connection to your server, Siphon shows the same library. Home, Movies, TV shows, collections, playlists and the queue are all there, from the copy on the device.
+
+- A **green check** marks what's downloaded. Everything else is greyed out but visible, so a show with three episodes downloaded still shows every season and episode it has.
+- **The queue** plays what's on the device and keeps the rest in its place for when the server is back.
+- What you watch is remembered and sent to Plex later.
+- When the server answers again, Siphon carries on by itself. **Try again** on the notice checks straight away.
+
+The copy is made in the background the first time you connect and kept up to date after that. Pictures are saved as you see them. Signing out removes it.
 
 ## Downloading
 
@@ -46,13 +52,13 @@ Siphon does one job above all: take movies and shows from your Plex server, put 
 
 Every finished download is checked before it's called ready: the size matches exactly, the file starts with the right signature for its container (so an error page saved as a movie is caught), and the player that will play it decodes a little at 2 %, 50 % and 95 %. Conversions that stopped early (a known Plex failure) are caught by their length. A failed check downloads the file again once; if it fails again, the download says why and offers what to do. Details: [downloads.md](downloads.md).
 
-**Preflight** re-checks everything marked Ready, in one tap, before a trip.
+**Trip check**, at the top of Downloads, re-checks everything marked Ready before you go.
 
 ## Playback
 
 - mpv plays everything; the built-in player (AVPlayer, ExoPlayer) is used when it can play the file in hardware, for picture in picture, AirPlay and battery life. Settings can force either.
 - Resume where you left off; playback speed from 0.5× to 2× (to 4× on mpv); ±10 second skips; double-tap the sides to skip on phones.
-- **Picture: Fit, Fill or Stretch**, from the button beside the speed or by pinching on iPhone, iPad and Mac (pinch out to fill, in to fit). Fit shows the whole picture with black bars, Fill fills the screen by trimming the edges, Stretch fills it by changing the picture's shape. Siphon remembers your choice; the default is in Settings › Playback › Picture.
+- **Picture: Fit, Fill or Stretch**, from the button beside the speed or by pinching on iPhone, iPad and Mac (pinch out to fill, in to fit). Fit shows the whole picture with black bars, Fill fills the screen by trimming the edges, Stretch fills it by changing the picture's shape. Siphon remembers your choice; the default is in Settings › Player › Picture.
 - The picture stays fitted to the screen when you turn an iPad or phone, or resize the window on a Mac, while it plays.
 - Audio and subtitle choices, including subtitle files saved next to the download. Siphon **remembers the languages you pick** for each show and movie.
 - **Find subtitles…** while watching: Plex's subtitle search, saved on the server and next to the download.
@@ -64,7 +70,7 @@ Every finished download is checked before it's called ready: the size matches ex
 
 ## Play queue
 
-Line up movies and episodes to play one after another: **Play Next** or **Add to Queue** on a movie or episode, and **Queue** on a show for its season or the whole show, in order or **shuffled**. The queue (in Downloads) can be dragged into a new order, shuffled or cleared; each item plays from its download when there is one, otherwise from the server. Details: [playback.md](playback.md#play-queue).
+Line up movies and episodes to play one after another: **Play next** or **Add to queue** on a movie or episode, and **Queue** on a show for its season or the whole show, in order or **shuffled**. **Queue** has its own tab on phones and its own row in the sidebar, with a count. Drag it into a new order, shuffle or clear it; each item plays from its download when there is one, otherwise from the server. Offline, what isn't downloaded is greyed out and skipped, and keeps its place. Details: [playback.md](playback.md#play-queue).
 
 ## Music
 
@@ -88,11 +94,10 @@ Progress and watched marks are saved on the device as you watch and sent back to
 
 ## Look and feel
 
-- Five free themes (Forest, Ink, Harbor, Midnight, Paper) and your own accent colour. Nothing is locked behind a purchase, because there are no purchases.
+- Free themes (Forest, Marquee, Daylight, Ink, Harbor, Midnight, Paper) and your own accent colour. Nothing is locked behind a purchase, because there are no purchases.
 - **Make your own theme** from four colours; Siphon works out the other shades and warns when text would be hard to read. **Share it** as a link or a QR code that adds it to Siphon on another device. See [themes.md](themes.md).
-- Phone and tablet layouts on both platforms; a sidebar on iPad, Mac and Android tablets.
-- Small animations that mean something: liquid brass for downloading, moving stripes while the server converts, a sweep while checking, a pop when a download is ready, and a drop that fills as a kept show's episodes arrive.
+- Small animations that mean something: a filling bar for downloading, moving stripes while the server converts, a sweep while checking, a pop when a download is ready, and a drop that fills as a kept show's episodes arrive.
 
 ## Help
 
-A debug log you can switch on and share as one file. It never contains your Plex sign-in. See [troubleshooting.md](troubleshooting.md).
+**Settings › Help and support** has **Check everything**, which goes through your sign-in, server, library, downloads and storage and says what's wrong in plain words; **Make a report**, one file with the same plus recent activity; and debug mode for more detail. None of it contains your Plex sign-in. See [troubleshooting.md](troubleshooting.md).

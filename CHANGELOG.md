@@ -1,5 +1,31 @@
 # Changelog
 
+## v1.0.0 — 2026-12-22
+
+Siphon is rebuilt. Your whole library lives on the device, so it opens at once and looks the same with or without a connection. The queue has a place of its own, signing in works, and every screen is new. Downloads and playback, which worked, are the parts that stayed.
+
+### Added
+- **Your library offline.** Every movie and show on your server is kept on the device with its details and episode lists. With no connection you browse the same Home, Movies, TV Shows, collections and playlists as online. A show shows all its seasons and episodes: a green check marks what's downloaded, and the rest is greyed out but still there.
+- **A Queue tab.** The queue sits in the tab bar on phones and in the sidebar on iPad, Mac and Android tablets, with a count, and on Home when there's something in it. Add to it from any movie, episode, season or show, offline too. Without a connection it plays what's on the device and keeps the rest in place for later.
+- **A sidebar that stays put** on iPad, Mac and Android tablets: Home, Search, each library with its size, Collections, Playlists, Queue, Downloads, Watch Together and Settings, with the space downloads take and your server at the bottom.
+- **Home shows what's going on**: carry on watching, up next in your queue, what's downloading, what's new, what's on this device, and your playlists.
+- **Filters in every library**: unwatched, on this device, and by genre, with five ways to sort and letters down the side to jump by.
+- **Settings › Help and support › Check everything** walks through your sign-in, server, library, downloads and storage, and says what's wrong in plain words. **Make a report** puts the same with recent activity in one file, with names, addresses and sign-ins left out.
+- **Two more looks**, Marquee and Daylight, beside the rebuilt Forest. All free.
+
+### Changed
+- **Every screen is redesigned.** Big pictures, buttons with words on them, and nothing tucked away: Play, Queue, Download and Mark watched are on the page, not behind a menu.
+- **Settings** are one short list where each row says how things stand, with a page behind each.
+- **Trip check** (was Preflight) is at the top of Downloads.
+
+### Fixed
+- **Signing in.** Signing in with an email and password stopped halfway: closing the sign-in screen cancelled the steps that follow it. It now carries on until your library is open, tries again by itself when Plex is slow, and says what went wrong when something does.
+- **A sign-in that has run out** no longer empties the app. Your library and downloads stay, and a line on Home asks you to sign in again.
+
+### Faster
+- **Pages open from the device first.** Libraries, shows and searches in a library no longer wait for the server. Siphon checks for changes in the background and only fetches what's different.
+- **Scrolling while downloading** is smooth: a download's progress no longer redraws every poster on the screen.
+
 ## v0.5.1 — 2026-12-20
 
 The picture now stays fitted when you turn an iPad mid-play, and you can choose how it fills the screen.
