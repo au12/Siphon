@@ -56,8 +56,14 @@ final class TourTests: XCTestCase {
     private func tap(_ e: XCUIElement, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
         guard see(e, what, file: file, line: line) else { return }
         // Something off the end of a scrolling page is brought up first.
-        for _ in 0..<4 where !e.isHittable { app.swipeUp() }
-        e.tap()
+        let page = app.windows.firstMatch.frame
+        for _ in 0..<4 where !e.isHittable && !page.insetBy(dx: 0, dy: 90).contains(e.frame) { app.swipeUp() }
+        if e.isHittable { e.tap(); return }
+        // XCTest sometimes calls a plainly visible button unhittable. A finger doesn't ask: touch the spot, and let the
+        // next check say whether the app answered.
+        print("TOUR-TEST: \(what) is on screen at \(e.frame) but not hittable; touching it there")
+        shot("not hittable \(what)")
+        e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
     /// Opens one of the app's places: a tab on iPhone, a sidebar row on iPad.

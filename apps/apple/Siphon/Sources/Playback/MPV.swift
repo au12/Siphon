@@ -14,7 +14,18 @@ final class MPVHandle: @unchecked Sendable {
     private(set) var mpv: OpaquePointer?
     let queue = DispatchQueue(label: "siphon.mpv", qos: .userInitiated)
 
+    /// A Mac running in a virtual machine has a graphics driver without argument encoders, and MoltenVK ends the app
+    /// when it asks for one. Told not to use them, it draws there too.
+    private static let graphicsReady: Void = {
+        #if os(macOS)
+        if let gpu = MTLCreateSystemDefaultDevice(), gpu.name.localizedCaseInsensitiveContains("paravirtual") {
+            setenv("MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS", "0", 0)
+        }
+        #endif
+    }()
+
     init?(options: [(String, String)], wid: CAMetalLayer? = nil) {
+        if wid != nil { Self.graphicsReady }
         guard let m = mpv_create() else { return nil }
         mpv = m
         for (k, v) in options {
