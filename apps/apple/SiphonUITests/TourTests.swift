@@ -1,0 +1,240 @@
+import XCTest
+
+/// Talks to the mock server's switches, such as /mock/offline.
+func mock(_ path: String) {
+    let base = ProcessInfo.processInfo.environment["SIPHON_DEMO"] ?? "http://127.0.0.1:32400"
+    let done = DispatchSemaphore(value: 0)
+    URLSession.shared.dataTask(with: URL(string: "\(base)/mock/\(path)")!) { _, _, _ in done.signal() }.resume()
+    _ = done.wait(timeout: .now() + 10)
+}
+
+/// A walk through the whole app on iPhone and iPad the way a person would, by tapping: every tab or sidebar item, a
+/// show, a movie, a download, the queue, search and every settings page, then the same library with no connection.
+/// Every stop leaves a screenshot, which screens.yml publishes.
+final class TourTests: XCTestCase {
+    private var app: XCUIApplication!
+    private var phone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+
+    override func setUp() {
+        continueAfterFailure = true
+        mock("online")
+        XCUIDevice.shared.orientation = phone ? .portrait : .landscapeLeft
+        app = XCUIApplication()
+        app.launchEnvironment["SIPHON_DEMO"] = ProcessInfo.processInfo.environment["SIPHON_DEMO"] ?? "http://127.0.0.1:32400"
+    }
+
+    override func tearDown() { mock("online") }
+
+    // MARK: Helpers
+
+    private func shot(_ name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    private func element(_ label: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+    }
+
+    private func button(_ label: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+    }
+
+    @discardableResult
+    private func see(_ e: XCUIElement, _ what: String, timeout: TimeInterval = 15, file: StaticString = #filePath, line: UInt = #line) -> Bool {
+        let there = e.waitForExistence(timeout: timeout)
+        if !there {
+            shot("missing \(what)")
+            print("TOUR-TEST: no \(what). Hierarchy:\n\(app.debugDescription)")
+        }
+        XCTAssertTrue(there, "No \(what)", file: file, line: line)
+        return there
+    }
+
+    private func tap(_ e: XCUIElement, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+        guard see(e, what, file: file, line: line) else { return }
+        // Something off the end of a scrolling page is brought up first.
+        for _ in 0..<4 where !e.isHittable { app.swipeUp() }
+        e.tap()
+    }
+
+    /// Opens one of the app's places: a tab on iPhone, a sidebar row on iPad.
+    private func go(_ place: String, file: StaticString = #filePath, line: UInt = #line) {
+        if phone {
+            switch place {
+            case "Movies", "TV Shows", "Music", "Collections", "Playlists":
+                go("Library")
+                if !button(place).exists { go("Library") }
+                tap(button(place), "\(place) in the Library tab", file: file, line: line)
+            case "Settings":
+                go("Home")
+                tap(app.buttons["Settings and profile"].firstMatch, "the profile button", file: file, line: line)
+            default:
+                tap(app.tabBars.buttons[place], "the \(place) tab", file: file, line: line)
+            }
+        } else {
+            tap(app.cells.containing(NSPredicate(format: "label BEGINSWITH %@", place)).firstMatch, "\(place) in the sidebar", file: file, line: line)
+        }
+    }
+
+    private func back() { app.navigationBars.buttons.element(boundBy: 0).tap() }
+
+    // MARK: The walk
+
+    func test1OnlineTour() {
+        app.launch()
+        see(element("Northbound"), "a title on Home", timeout: 40)
+        sleep(3)
+        shot("01-home")
+
+        go("Movies")
+        see(element("Paper Comets"), "a movie in Movies")
+        sleep(2)
+        shot("02-movies")
+        tap(element("Northbound"), "Northbound")
+        see(button("Play"), "Play on the movie's page")
+        sleep(3)
+        shot("03-movie")
+        app.swipeUp()
+        shot("04-movie-below")
+
+        go("TV Shows")
+        see(element("Kitchen Physics"), "a show in TV Shows")
+        sleep(1)
+        shot("05-tv-shows")
+        element("Kitchen Physics").press(forDuration: 1.2)
+        see(button("Shuffle"), "Shuffle in a show's long-press menu", timeout: 5)
+        shot("06-show-menu")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).tap()
+        sleep(1)
+        tap(element("Harbor Lights"), "Harbor Lights")
+        see(element("1. "), "the first episode")
+        sleep(2)
+        shot("07-show")
+        tap(button("Season 2"), "Season 2")
+        sleep(1)
+        shot("08-show-season-2")
+        tap(button("Download Chapter 1"), "the download button on an episode")
+        see(element("Recommended"), "the quality list")
+        sleep(2)
+        shot("09-quality")
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Download' AND NOT label CONTAINS 'Chapter'")).allElementsBoundByIndex.last ?? button("Download"), "Download on the quality sheet")
+        sleep(2)
+        shot("10-show-downloading")
+        tap(element("2. "), "the second episode")
+        see(button("Harbor Lights"), "the link from an episode to its show")
+        sleep(2)
+        shot("11-episode")
+
+        go("Collections")
+        sleep(3)
+        shot("12-collections")
+        go("Playlists")
+        see(element("Road Trip"), "a playlist")
+        sleep(1)
+        shot("13-playlists")
+
+        go("Search")
+        let field = app.searchFields.firstMatch
+        tap(field, "the search field")
+        field.typeText("light")
+        see(element("Harbor Lights"), "a search result")
+        sleep(2)
+        shot("14-search")
+
+        go("Downloads")
+        see(element("Harbor Lights"), "the new download in Downloads")
+        shot("15-downloads")
+    }
+
+    /// The queue fills from a page, shows on its own tab, and is still there after the app has been closed.
+    func test2Queue() {
+        app.launch()
+        go("Movies")
+        tap(element("Paper Comets"), "Paper Comets")
+        tap(button("Queue"), "the Queue button on a movie")
+        sleep(1)
+        shot("20-queue-menu")
+        let add = button("Add to queue")
+        if add.waitForExistence(timeout: 3) { add.tap() }
+        sleep(1)
+        go("TV Shows")
+        tap(element("Harbor Lights"), "Harbor Lights")
+        tap(app.buttons.matching(NSPredicate(format: "label == 'Queue'")).allElementsBoundByIndex.first { $0.isHittable && $0.frame.minY > 100 && $0.frame.maxY < app.frame.height - 90 } ?? button("Queue"), "the Queue button on a show")
+        tap(button("Add season to queue"), "Add season to queue")
+        sleep(2)
+        go("Queue")
+        see(element("Paper Comets"), "the movie in the queue")
+        sleep(1)
+        shot("21-queue")
+        app.terminate()
+        app.launch()
+        go("Queue")
+        see(element("Paper Comets"), "the movie in the queue after a restart")
+    }
+
+    func test3Settings() {
+        app.launch()
+        see(element("Northbound"), "a title on Home", timeout: 40)
+        go("Settings")
+        see(button("Plex account"), "the settings list")
+        sleep(1)
+        shot("30-settings")
+        for (i, page) in ["Plex account", "Server", "Trackers", "Streaming quality", "Player", "Subtitles", "Downloads", "Storage", "Look", "Help and support", "About"].enumerated() {
+            let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label != %@", page, page)).allElementsBoundByIndex.last
+            guard let row else { XCTFail("No \(page) row"); continue }
+            for _ in 0..<4 where !row.isHittable { app.swipeUp() }
+            row.tap()
+            sleep(2)
+            shot("3\(i < 9 ? "\(i + 1)" : "9\(i)")-settings-\(page.lowercased().replacingOccurrences(of: " ", with: "-"))")
+            back()
+            sleep(1)
+        }
+    }
+
+    /// No connection at all: the same library, at once, with what isn't on the device greyed out.
+    func test4Offline() {
+        app.launch()
+        see(element("Northbound"), "a title on Home", timeout: 40)
+        sleep(20) // The library and its shows are saved in the background; a download from the tour finishes.
+        app.terminate()
+        mock("offline")
+        app.launch()
+        see(element("Northbound"), "the saved Home without a connection", timeout: 5)
+        shot("40-offline-home-at-once")
+        see(element("Offline"), "a line that says it's offline", timeout: 40)
+        sleep(1)
+        shot("41-offline-home")
+        go("Movies")
+        see(element("Paper Comets"), "the whole movie library without a connection", timeout: 5)
+        sleep(1)
+        shot("42-offline-movies")
+        go("TV Shows")
+        // A show never opened while online, so it can only come from the copy made in the background.
+        tap(element("Kitchen Physics"), "Kitchen Physics")
+        see(element("1. "), "the show's episodes without a connection", timeout: 5)
+        sleep(1)
+        shot("43-offline-show-not-downloaded")
+        if phone { back() } else { go("TV Shows") }
+        tap(element("Harbor Lights"), "Harbor Lights")
+        see(element("1. "), "the show's episodes without a connection", timeout: 5)
+        tap(button("Season 2"), "Season 2")
+        sleep(1)
+        shot("44-offline-show")
+        go("Queue")
+        sleep(1)
+        shot("45-offline-queue")
+        go("Downloads")
+        sleep(1)
+        shot("46-offline-downloads")
+        // The connection comes back by itself.
+        mock("online")
+        go("Home")
+        let gone = NSPredicate(format: "exists == false")
+        expectation(for: gone, evaluatedWith: app.staticTexts["Offline"].firstMatch)
+        waitForExpectations(timeout: 60)
+        shot("47-back-online")
+    }
+}

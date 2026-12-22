@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "Siphon"
-include(":core", ":app")
+include(":core", ":app", ":tour")

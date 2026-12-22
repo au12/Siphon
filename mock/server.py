@@ -337,6 +337,7 @@ PORT = 32400
 
 
 LATENCY = float(os.environ.get("MOCK_LATENCY", "0"))
+OUTAGE = {"on": False}  # while on, every request is dropped unanswered: how tests lose the connection
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -507,6 +508,19 @@ class Handler(BaseHTTPRequestHandler):
     def route(self, method):
         u = urlparse(self.path)
         p, q = u.path.rstrip("/") or "/", parse_qs(u.query)
+
+        # The tests' switches: /mock/offline, /mock/online, and /mock/latency?seconds=0.5.
+        if p in ("/mock/offline", "/mock/online"):
+            OUTAGE["on"] = p == "/mock/offline"
+            return self.send_json({"offline": OUTAGE["on"]})
+        if p == "/mock/latency":
+            global LATENCY
+            LATENCY = float(q.get("seconds", ["0"])[0])
+            return self.send_json({"latency": LATENCY})
+        if OUTAGE["on"]:
+            self.close_connection = True
+            self.connection.close()
+            return None
 
         # Two more addresses for the connection tests: one that takes five seconds, one that's somebody else's server.
         if p == "/slow/identity":

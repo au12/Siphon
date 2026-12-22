@@ -12,6 +12,11 @@ on:
         type: choice
         options: [both, apple, android, iphone, ipad]
         default: both
+      part:
+        description: The tapped-through tour, the downloads and players run, or both
+        type: choice
+        options: [all, tour, engines]
+        default: all
 
 permissions:
   contents: write
@@ -42,7 +47,39 @@ jobs:
           curl -sf http://127.0.0.1:32400/identity
           ls -la mock/media
 
+      - name: Tour
+        if: inputs.part != 'engines'
+        working-directory: apps/apple
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/out"
+          xcodegen generate
+          name=${{ matrix.kind == 'iphone' && 'iPhone 17 Pro' || 'iPad Pro 13' }}
+          dev=$(xcrun simctl list devices available -j | NAME="$name" KIND=${{ matrix.kind == 'iphone' && 'iPhone' || 'iPad' }} python3 -c "import json,os,sys; d=json.load(sys.stdin)['devices']; a=[x for r,l in sorted(d.items()) if 'iOS' in r for x in l]; c=[x for x in a if x['name'].startswith(os.environ['NAME'])] or [x for x in a if os.environ['KIND'] in x['name']]; print(c[-1]['udid'])")
+          xcrun simctl boot "$dev" || true
+          xcrun simctl bootstatus "$dev" -b > /dev/null
+          xcrun simctl status_bar "$dev" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 || true
+          SIPHON_DEMO=http://127.0.0.1:32400 xcodebuild test -project Siphon.xcodeproj -scheme Siphon -destination "id=$dev" \
+            -only-testing:SiphonUITests/TourTests -only-testing:SiphonUITests/SignInTests \
+            -derivedDataPath build -resultBundlePath "$RUNNER_TEMP/tour.xcresult" \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= > test.log 2>&1 || failed=1
+          grep -E "error:|Test Case|TEST (SUCCEEDED|FAILED)" test.log | tee "$RUNNER_TEMP/out/${{ matrix.kind }}-tour.txt" || true
+          grep -A150 "TOUR-TEST" test.log | head -1500 > "$RUNNER_TEMP/out/${{ matrix.kind }}-tour-tree.txt" || true
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/tour.xcresult" --output-path "$RUNNER_TEMP/shots" || true
+          OUT="$RUNNER_TEMP/out" SHOTS="$RUNNER_TEMP/shots" KIND=${{ matrix.kind }} python3 - <<'PY' || true
+          import json, os, re, shutil
+          out, shots, kind = os.environ["OUT"], os.environ["SHOTS"], os.environ["KIND"]
+          for test in json.load(open(f"{shots}/manifest.json")):
+              for a in test["attachments"]:
+                  name = re.sub(r"_\d+_[0-9A-F-]{36}\.png$", "", a["suggestedHumanReadableName"]).replace(" ", "-")
+                  if a["exportedFileName"].endswith(".png"): shutil.copy(f"{shots}/{a['exportedFileName']}", f"{out}/{kind}-tour-{name}.png")
+          PY
+          data=$(xcrun simctl get_app_container "$dev" com.au12.siphon data 2>/dev/null) && cp "$data/Library/Application Support/Logs/siphon-log.txt" "$RUNNER_TEMP/out/${{ matrix.kind }}-tour-log.txt" || true
+          curl -s http://127.0.0.1:32400/mock/online > /dev/null
+          [ -z "${failed:-}" ] || echo "::warning::The ${{ matrix.kind }} tour had failures"
+
       - name: Build for the simulator
+        if: inputs.part != 'tour'
         working-directory: apps/apple
         run: |
           set -o pipefail
@@ -54,6 +91,7 @@ jobs:
           grep -q "BUILD SUCCEEDED" build.log
 
       - name: Screenshots and logs
+        if: inputs.part != 'tour'
         run: |
           set -u
           app=apps/apple/build/Build/Products/Debug-iphonesimulator/Siphon.app
@@ -74,14 +112,10 @@ jobs:
             xcrun simctl bootstatus "$dev" -b > /dev/null
             xcrun simctl status_bar "$dev" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 || true
             xcrun simctl install "$dev" "$app"
-            shoot "$dev" home -screen home; sleep 14
-            xcrun simctl io "$dev" screenshot "$out/$prefix-home.png"
             shoot "$dev" downloads -screen downloads -demoQueue YES; sleep 26
             xcrun simctl io "$dev" screenshot "$out/$prefix-downloads.png"
             sleep 70
             xcrun simctl io "$dev" screenshot "$out/$prefix-downloads-later.png"
-            shoot "$dev" settings -screen settings; sleep 8
-            xcrun simctl io "$dev" screenshot "$out/$prefix-settings.png"
             # Keep downloaded: a rule adds the next three episodes, then the first is marked watched and replaced.
             shoot "$dev" kept -screen downloads -demoRule YES -demoWatch YES -demoTrackers YES; sleep 40
             xcrun simctl io "$dev" screenshot "$out/$prefix-kept.png"
@@ -106,8 +140,6 @@ jobs:
             xcrun simctl io "$dev" screenshot "$out/$prefix-stream.png"
             shoot "$dev" stream -demoStream "Field Notes" -demoStreamQuality 1m; sleep 20
             xcrun simctl io "$dev" screenshot "$out/$prefix-stream-converted.png"
-            shoot "$dev" search -screen search -demoSearch light; sleep 12
-            xcrun simctl io "$dev" screenshot "$out/$prefix-search.png"
             # Music: play the first mock album (and download it); the now-playing bar shows on Home.
             shoot "$dev" music -demoMusic YES; sleep 25
             xcrun simctl io "$dev" screenshot "$out/$prefix-music.png"
@@ -128,9 +160,9 @@ jobs:
 
   android:
     name: Android phone
-    if: inputs.only != 'apple'
+    if: inputs.only == 'both' || inputs.only == 'android'
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -154,7 +186,7 @@ jobs:
         working-directory: apps/android
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          ./gradlew --no-daemon -q :app:assembleDebug
+          ./gradlew --no-daemon -q :app:assembleDebug :tour:assembleDebug
 
       - name: Emulator
         timeout-minutes: 20
@@ -183,7 +215,26 @@ jobs:
           # Android shows a one-time "Viewing full screen" hint over the first full-screen app; it covered the player.
           "$adb" shell settings put secure immersive_mode_confirmations confirmed
 
+      - name: Tour on a phone and a tablet
+        if: inputs.part != 'engines'
+        run: |
+          adb="$ANDROID_HOME/platform-tools/adb"
+          out="$RUNNER_TEMP/out"; mkdir -p "$out"
+          "$adb" install -r apps/android/app/build/outputs/apk/debug/app-debug.apk
+          "$adb" install -r apps/android/tour/build/outputs/apk/debug/tour-debug.apk
+          for kind in android android-tablet; do
+            if [ $kind = android-tablet ]; then "$adb" shell wm size 1600x2560; "$adb" shell wm density 320; "$adb" shell settings put system accelerometer_rotation 0; "$adb" shell settings put system user_rotation 1; sleep 5; fi
+            "$adb" shell pm clear com.au12.siphon > /dev/null
+            "$adb" shell am instrument -w -e prefix $kind-tour com.au12.siphon.tour/androidx.test.runner.AndroidJUnitRunner | tee "$out/$kind-tour.txt" || true
+            curl -s http://127.0.0.1:32400/mock/online > /dev/null
+            grep -q "^OK" "$out/$kind-tour.txt" || echo "::warning::The $kind tour had failures"
+          done
+          "$adb" shell wm size reset; "$adb" shell wm density reset; "$adb" shell settings put system user_rotation 0
+          "$adb" pull /sdcard/Android/data/com.au12.siphon.tour/files/Tour "$RUNNER_TEMP/tour" && cp "$RUNNER_TEMP"/tour/*.png "$out/" || true
+          "$adb" logcat -d -s Siphon:V AndroidRuntime:E > "$out/android-tour-log.txt" || true
+
       - name: Screenshots and logs
+        if: inputs.part != 'tour'
         run: |
           adb="$ANDROID_HOME/platform-tools/adb"
           out="$RUNNER_TEMP/out"; mkdir -p "$out"
@@ -191,11 +242,9 @@ jobs:
           "$adb" shell pm grant com.au12.siphon android.permission.POST_NOTIFICATIONS || true
           launch() { local screen="$1"; shift; "$adb" shell am force-stop com.au12.siphon; "$adb" shell am start -n com.au12.siphon/.ui.MainActivity --es demoServer http://10.0.2.2:32400 --es screen "$screen" "$@" > /dev/null; }
           shot() { "$adb" exec-out screencap -p > "$out/android-$1.png"; }
-          launch home; sleep 20; shot home
           launch downloads --ez demoQueue true; sleep 30; shot downloads
           "$adb" shell dumpsys jobscheduler com.au12.siphon > "$out/android-jobs.txt" 2>&1 || true
           sleep 70; shot downloads-later
-          launch settings; sleep 10; shot settings
           # Keep downloaded: a rule on a mock show adds the next three episodes; one is marked watched, removed, and the next added.
           launch downloads --ez demoRule true --ez demoWatch true --ez demoTrackers true; sleep 40; shot kept
           sleep 45; shot kept-later
@@ -219,7 +268,6 @@ jobs:
           # Streaming: the original as it is, then a 1 Mbps 480p conversion (the mock makes HLS with ffmpeg); then search.
           launch home --es demoStream Northbound; sleep 18; shot stream
           launch home --es demoStream Northbound --es demoStreamQuality 1m; sleep 22; shot stream-converted
-          launch search --es demoSearch light; sleep 14; shot search
           launch home --ez demoMusic true; sleep 30; shot music
           "$adb" logcat -d -s Siphon:V AndroidRuntime:E > "$out/android-log.txt" || true
           "$adb" shell "ls -laR /sdcard/Android/data/com.au12.siphon/files/Downloads" > "$out/android-downloads.txt" 2>&1 || true

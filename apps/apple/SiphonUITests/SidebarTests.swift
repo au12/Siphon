@@ -179,88 +179,21 @@ final class SignInTests: XCTestCase {
         XCTAssertTrue(code.waitForExistence(timeout: 10), "two-step verification should ask for the code")
         code.tap()
         code.typeText("123456")
-        XCTAssertTrue(app.cells.containing(NSPredicate(format: "label BEGINSWITH 'Downloads'")).firstMatch.waitForExistence(timeout: 20),
-                      "after signing in, the library should open")
-    }
-}
-
-/// v0.5 navigation on iPad against the mock: an episode leads back to its show, posters have a long-press menu,
-/// each library searches itself and remembers its tab.
-final class NavigationTests: XCTestCase {
-    private var app: XCUIApplication!
-
-    override func setUp() {
-        continueAfterFailure = false
-        XCUIDevice.shared.orientation = .landscapeLeft
-        app = XCUIApplication()
-        app.launchEnvironment["SIPHON_DEMO"] = ProcessInfo.processInfo.environment["SIPHON_DEMO"] ?? "http://127.0.0.1:32400"
-        app.launch()
+        XCTAssertTrue(libraryIsThere(), "after signing in, the library should open")
     }
 
-    private func attach(_ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = name
-        shot.lifetime = .keepAlways
-        add(shot)
+    /// The same as real life: every answer takes a while, and the library still opens by itself after signing in.
+    func testSignInOverASlowConnection() {
+        mock("latency?seconds=0.8")
+        defer { mock("latency?seconds=0") }
+        type("signin-login", "demo")
+        type("signin-password", "siphon-demo")
+        app.buttons["signin-submit"].tap()
+        XCTAssertTrue(libraryIsThere(), "the library should open by itself after a slow sign-in")
     }
 
-    private func sidebar(_ title: String) {
-        let row = app.cells.containing(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 30), "No sidebar row \(title)")
-        row.tap()
-    }
-
-    private func element(_ label: String) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
-    }
-
-    func testEpisodeLeadsBackToShowAndSeason() {
-        sidebar("TV Shows")
-        let show = element("Harbor Lights")
-        XCTAssertTrue(show.waitForExistence(timeout: 20))
-        show.tap()
-        XCTAssertTrue(app.navigationBars["Harbor Lights"].waitForExistence(timeout: 10))
-        let episode = element("1. ")
-        XCTAssertTrue(episode.waitForExistence(timeout: 15), "no episodes on the show page")
-        episode.tap()
-        attach("episode detail")
-        let crumb = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Harbor Lights'")).firstMatch
-        XCTAssertTrue(crumb.waitForExistence(timeout: 10), "the episode should show a link to its show")
-        crumb.tap()
-        XCTAssertTrue(app.navigationBars["Harbor Lights"].waitForExistence(timeout: 10), "the link should open the show")
-        attach("back on the show from the episode")
-    }
-
-    func testPosterLongPressMenu() {
-        sidebar("TV Shows")
-        let show = element("Kitchen Physics")
-        XCTAssertTrue(show.waitForExistence(timeout: 20))
-        show.press(forDuration: 1.2)
-        attach("long-press menu")
-        XCTAssertTrue(app.buttons["Shuffle"].waitForExistence(timeout: 5) || app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Shuffle'")).firstMatch.exists,
-                      "a show's menu should offer Shuffle")
-    }
-
-    func testLibrarySearchAndRememberedTab() {
-        sidebar("Movies")
-        XCTAssertTrue(element("Northbound").waitForExistence(timeout: 20))
-        let field = app.searchFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 10), "each library has a search field")
-        field.tap()
-        field.typeText("Paper")
-        XCTAssertTrue(element("Paper Comets").waitForExistence(timeout: 10))
-        let gone = NSPredicate(format: "exists == false")
-        expectation(for: gone, evaluatedWith: element("Northbound"))
-        waitForExpectations(timeout: 10)
-        attach("search in Movies")
-        app.buttons["Cancel"].firstMatch.tap()
-
-        app.buttons["Collections"].firstMatch.tap()
-        sidebar("Settings")
-        sidebar("Movies")
-        let collections = app.buttons["Collections"].firstMatch
-        XCTAssertTrue(collections.waitForExistence(timeout: 10))
-        XCTAssertTrue(collections.isSelected, "Movies should come back on Collections")
-        app.buttons["Library"].firstMatch.tap()
+    /// A title from the library: the account, the server and its lists have all arrived.
+    private func libraryIsThere() -> Bool {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Northbound'")).firstMatch.waitForExistence(timeout: 40)
     }
 }
