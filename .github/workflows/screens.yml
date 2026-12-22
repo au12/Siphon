@@ -60,13 +60,14 @@ jobs:
       - name: Xcode 26
         run: bash apps/apple/scripts/select-xcode.sh
 
-      # Not from Homebrew, which builds from source on the Intel Macs. Only the engines part needs ffmpeg itself.
+      # Not from Homebrew, which builds from source on the Intel Macs. Only the engines part needs ffmpeg itself,
+      # for one converted stream, which an Intel run goes without.
       - name: Tools
         run: |
           curl -sSfL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
           echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP" && echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
-          [ "${{ inputs.part }}" = tour ] || brew install ffmpeg
+          [ "${{ inputs.part }}" = tour ] || [ "$(uname -m)" = x86_64 ] || brew install ffmpeg
 
       - uses: actions/download-artifact@v4
         with:
