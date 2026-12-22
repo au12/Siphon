@@ -10,7 +10,7 @@ on:
       only:
         description: Which apps to run
         type: choice
-        options: [both, apple, android, iphone, ipad]
+        options: [both, apple, android, iphone, ipad, mac]
         default: both
       part:
         description: The tapped-through tour, the downloads and players run, or both
@@ -24,7 +24,7 @@ permissions:
 jobs:
   apple:
     name: ${{ matrix.kind == 'iphone' && 'iPhone' || 'iPad' }}
-    if: inputs.only != 'android'
+    if: inputs.only != 'android' && inputs.only != 'mac'
     runs-on: macos-26
     timeout-minutes: 60
     strategy:
@@ -158,6 +158,62 @@ jobs:
           path: ${{ runner.temp }}/out
           retention-days: 7
 
+  mac:
+    name: Mac
+    if: inputs.part != 'engines' && (inputs.only == 'both' || inputs.only == 'apple' || inputs.only == 'mac')
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Xcode 26
+        run: bash apps/apple/scripts/select-xcode.sh
+
+      - name: Tools
+        run: brew install xcodegen ffmpeg
+
+      - name: Mock Plex server
+        run: |
+          nohup python3 mock/server.py --port 32400 --host 127.0.0.1 --convert-seconds 30 > "$RUNNER_TEMP/mock.log" 2>&1 &
+          for i in $(seq 1 120); do curl -sf http://127.0.0.1:32400/identity >/dev/null && break; sleep 1; done
+          curl -sf http://127.0.0.1:32400/identity
+
+      - name: Build
+        working-directory: apps/apple
+        run: |
+          set -o pipefail
+          xcodegen generate
+          xcodebuild -project Siphon.xcodeproj -scheme Siphon -configuration Debug -destination 'generic/platform=macOS' \
+            -derivedDataPath build MARKETING_VERSION="$(cat ../../VERSION)" CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= build \
+            2>&1 | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build.log
+
+      # The Mac app opens each place at launch, online and then with the mock switched off; there is no tapping here.
+      - name: Pictures of each place
+        run: |
+          out="$RUNNER_TEMP/out"; mkdir -p "$out"
+          app=apps/apple/build/Build/Products/Debug/Siphon.app
+          place() { # picture-name launch-args...
+            name=$1; shift
+            SIPHON_DEMO=http://127.0.0.1:32400 "$app/Contents/MacOS/Siphon" "$@" >> "$out/mac-tour-log.txt" 2>&1 &
+            pid=$!; sleep 14
+            if kill -0 $pid 2>/dev/null; then echo "$name: running" >> "$out/mac-tour.txt"; else echo "$name: THE APP ENDED" >> "$out/mac-tour.txt"; fi
+            screencapture -x "$out/mac-tour-$name.png" || echo "$name: no picture" >> "$out/mac-tour.txt"
+            kill $pid 2>/dev/null; wait $pid 2>/dev/null || true
+          }
+          place 01-home -screen home; place 14-search -screen search; place 15-downloads -screen downloads -demoQueue YES
+          place 21-queue -demoPlayQueue YES -screen queue; place 30-settings -screen settings
+          curl -s http://127.0.0.1:32400/mock/offline > /dev/null
+          place 41-offline-home -screen home; place 45-offline-queue -screen queue; place 46-offline-downloads -screen downloads
+          cat "$out/mac-tour.txt"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens-mac
+          path: ${{ runner.temp }}/out
+          retention-days: 7
+
   android:
     name: Android phone
     if: inputs.only == 'both' || inputs.only == 'android'
@@ -283,7 +339,7 @@ jobs:
 
   publish:
     name: Push to the app-screens branch
-    needs: [apple, android]
+    needs: [apple, mac, android]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -299,7 +355,7 @@ jobs:
           # Pictures from devices this run didn't cover stay as they were.
           url="https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
           git clone -q --depth 1 --branch app-screens "$url" before || mkdir before
-          for kind in iphone ipad android; do
+          for kind in iphone ipad mac android; do
             compgen -G "out/$kind-*" > /dev/null || cp before/$kind-* out/ 2>/dev/null || true
           done
           compgen -G "out/mobile-*" > /dev/null || cp before/mobile-* out/ 2>/dev/null || true
