@@ -230,7 +230,7 @@ final class MockServerTests: XCTestCase {
         let store = MemoryStore()
         PlexCache.store = store
         defer { PlexCache.store = nil }
-        let client = PlexServerClient(base: base, token: "mock-token", http: http, cacheScope: "server-1")
+        let client = PlexServerClient(base: base, token: "mock-token", http: http, cacheScope: "server-1|1")
         do {
             _ = try await PlexCache.$cacheOnly.withValue(true) { try await client.hubs() }
             XCTFail("nothing saved yet, so a device-only read must miss")
@@ -240,10 +240,10 @@ final class MockServerTests: XCTestCase {
         XCTAssertEqual(cached.items.map(\.ratingKey), fresh.items.map(\.ratingKey))
         XCTAssertEqual(cached.total, fresh.total)
         // Another profile on the same server keeps its own saved answers.
-        let other = PlexServerClient(base: base, token: "other-token", http: http, cacheScope: "server-1")
+        let other = PlexServerClient(base: base, token: "other-token", http: http, cacheScope: "server-1|2")
         do {
             _ = try await PlexCache.$cacheOnly.withValue(true) { try await other.items(section: "2", start: 0, size: 20) }
-            XCTFail("a different token must not read another profile's saved answers")
+            XCTFail("one profile must not read another profile's saved answers")
         } catch let e as PlexError { XCTAssertEqual(e, .cacheMiss) }
         // Searching inside a library: Plex's title filter, on the server.
         let all = try await client.items(section: "1", start: 0, size: 50)

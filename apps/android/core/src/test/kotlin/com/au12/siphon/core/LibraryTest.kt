@@ -25,6 +25,17 @@ class LibraryTest {
             val name = c["name"].s()!!
             val expect = c["expect"]!!.jsonObject
             when (c["kind"].s()) {
+                "browse" -> {
+                    // Written and read back, so the round trip to disk is covered too.
+                    val items = testJson.decodeFromJsonElement<List<PlexMetadata>>(c["items"]!!)
+                        .map { testJson.decodeFromString(PlexMetadata.serializer(), testJson.encodeToString(PlexMetadata.serializer(), it)) }
+                    val query = testJson.decodeFromJsonElement<LibraryQuery>(c["query"]!!)
+                    val out = query.apply(items, c["available"].strings().toSet())
+                    assertEquals(expect["keys"].strings(), out.map { it.ratingKey }, "$name keys")
+                    if (query.sort == "titleSort") {
+                        assertEquals(expect["letters"]!!.jsonArray.map { it.strings() }, LibraryQuery.letters(out).map { listOf(it.first, "${it.second}") }, "$name letters")
+                    }
+                }
                 "rule" -> {
                     val plan = RulePlanner.plan(testJson.decodeFromJsonElement<RuleSpec>(c["rule"]!!),
                         testJson.decodeFromJsonElement<List<RuleEpisode>>(c["episodes"]!!),

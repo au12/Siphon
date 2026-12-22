@@ -258,13 +258,13 @@ class MockServerTest {
             override fun removeAll() = saved.clear()
         }
         try {
-            val client = PlexServerClient(base, "mock-token", http, cacheScope = "server-1")
+            val client = PlexServerClient(base, "mock-token", http, cacheScope = "server-1|1")
             assertFailsWith<PlexException.CacheMiss> { kotlinx.coroutines.withContext(PlexCache.CacheOnly) { client.hubs() } }
             val fresh = client.items("2", 0, 20)
             val cached = kotlinx.coroutines.withContext(PlexCache.CacheOnly) { client.items("2", 0, 20) }
             assertEquals(fresh.first.map { it.ratingKey }, cached.first.map { it.ratingKey })
             assertEquals(fresh.second, cached.second)
-            val other = PlexServerClient(base, "other-token", http, cacheScope = "server-1")
+            val other = PlexServerClient(base, "other-token", http, cacheScope = "server-1|2")
             assertFailsWith<PlexException.CacheMiss> { kotlinx.coroutines.withContext(PlexCache.CacheOnly) { other.items("2", 0, 20) } }
             val all = client.items("1", 0, 50)
             val word = all.first[0].title.split(" ").last().lowercase()
@@ -276,6 +276,61 @@ class MockServerTest {
         } finally {
             PlexCache.store = null
         }
+    }
+
+    private fun folder() = kotlin.io.path.createTempDirectory("siphon-index").toFile()
+
+    @Test
+    fun libraryAndShowsOpenWithNoServer() = runBlocking {
+        if (!ensure()) return@runBlocking
+        val dir = folder()
+        val saving = LibraryIndex(dir)
+        val client = PlexServerClient(base, "mock-token", http, cacheScope = "mock|1")
+        val synced = saving.sync(client, "mock|1", "2")
+        val show = synced.items.first()
+        saving.syncShow(client, "mock|1", show.ratingKey)
+        // A new launch with no connection at all.
+        val later = LibraryIndex(dir)
+        assertEquals(synced.items, later.library("mock|1", "2")?.items)
+        val pack = later.show("mock|1", show.ratingKey)!!
+        assertEquals(show.childCount, pack.seasons.size)
+        assertEquals(show.leafCount, pack.episodes.size)
+        // Another profile doesn't see it, and signing out removes it.
+        assertEquals(null, later.library("mock|2", "2"))
+        later.removeAll()
+        assertEquals(null, LibraryIndex(dir).library("mock|1", "2"))
+    }
+
+    @Test
+    fun offlineClientAnswersFromTheDeviceOnly() = runBlocking {
+        if (!ensure()) return@runBlocking
+        PlexCache.store = FileResponseStore(folder())
+        try {
+            PlexServerClient(base, "mock-token", http, cacheScope = "mock|1").hubs()
+            // A new address and a new token (Plex changes both) still find the saved answer.
+            val offline = PlexServerClient("http://127.0.0.1:9", "newer-token", http, cacheScope = "mock|1", offline = true)
+            assertEquals("Continue Watching", offline.hubs().first().title)
+            assertFailsWith<PlexException.CacheMiss> { offline.playlists() }
+        } finally {
+            PlexCache.store = null
+        }
+        Unit
+    }
+
+    @Test
+    fun deadHomeAddressDoesNotHoldUpTheConnection() = runBlocking {
+        if (!ensure()) return@runBlocking
+        val machine = PlexTv(http, base, base).servers("mock-token")[0].id
+        fun server(vararg paths: String) = PlexServer(machine, "Mock", true, "mock-token", null, true, paths.map { base + it })
+        var t = System.currentTimeMillis()
+        assertEquals(base, ConnectionPicker.pick(server("/slow", ""), http))
+        assertTrue(System.currentTimeMillis() - t < 2000)
+        // Somebody else's server at the same address is never used.
+        assertEquals(null, ConnectionPicker.pick(server("/other"), http))
+        // The address that worked last time wins without waiting for better ones.
+        t = System.currentTimeMillis()
+        assertEquals(base, ConnectionPicker.pick(server("/slow", ""), http, preferred = base, graceMs = 3000))
+        assertTrue(System.currentTimeMillis() - t < 1500)
     }
 
     @Test

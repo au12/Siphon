@@ -1651,6 +1651,1220 @@
         "allowed": false,
         "reason": "metered"
       }
+    },
+    {
+      "name": "browse-title-ignores-articles-and-accents",
+      "kind": "browse",
+      "items": [
+        {
+          "ratingKey": "1",
+          "type": "movie",
+          "title": "The Quiet Meridian",
+          "year": 2026,
+          "addedAt": 500,
+          "audienceRating": 8.1,
+          "rating": 5.0,
+          "genres": [
+            "Drama"
+          ],
+          "viewCount": 0,
+          "originallyAvailableAt": "2026-02-01"
+        },
+        {
+          "ratingKey": "2",
+          "type": "movie",
+          "title": "Élan",
+          "year": 2024,
+          "addedAt": 700,
+          "rating": 8.1,
+          "genres": [
+            "Drama",
+            "Comedy"
+          ],
+          "viewCount": 2,
+          "lastViewedAt": 90,
+          "originallyAvailableAt": "2024-05-01"
+        },
+        {
+          "ratingKey": "3",
+          "type": "movie",
+          "title": "A Paper Comet",
+          "year": 2024,
+          "addedAt": 700,
+          "genres": [
+            "Comedy"
+          ],
+          "originallyAvailableAt": "2024-11-30"
+        },
+        {
+          "ratingKey": "4",
+          "type": "movie",
+          "title": "12 Lanterns",
+          "addedAt": 100,
+          "audienceRating": 9.4,
+          "genres": []
+        },
+        {
+          "ratingKey": "5",
+          "type": "movie",
+          "title": "Zenith 2",
+          "titleSort": "Alpha 2",
+          "year": 2020,
+          "addedAt": 50,
+          "viewCount": 1,
+          "lastViewedAt": 95,
+          "genres": [
+            "Drama"
+          ]
+        },
+        {
+          "ratingKey": "6",
+          "type": "movie",
+          "title": "An",
+          "year": 2021,
+          "genres": [
+            "Drama"
+          ]
+        },
+        {
+          "ratingKey": "7",
+          "type": "movie",
+          "title": "élan",
+          "year": 1999,
+          "genres": [
+            "Drama"
+          ]
+        }
+      ],
+      "query": {
+        "sort": "titleSort"
+      },
+      "available": [],
+      "expect": {
+        "keys": [
+          "4",
+          "5",
+          "6",
+          "2",
+          "7",
+          "3",
+          "1"
+        ],
+        "letters": [
+          [
+            "#",
+            0
+          ],
+          [
+            "A",
+            1
+          ],
+          [
+            "E",
+            3
+          ],
+          [
+            "P",
+            5
+          ],
+          [
+            "Q",
+            6
+          ]
+        ]
+      }
+    },
+    {
+      "name": "browse-sort-addedAt",
+      "kind": "browse",
+      "items": [
+        {
+          "ratingKey": "1",
+          "type": "movie",
+          "title": "The Quiet Meridian",
+          "year": 2026,
+          "addedAt": 500,
+          "audienceRating": 8.1,
+          "rating": 5.0,
+          "genres": [
+            "Drama"
+          ],
+          "viewCount": 0,
+          "originallyAvailableAt": "2026-02-01"
+        },
+        {
+          "ratingKey": "2",
+          "type": "movie",
+          "title": "Élan",
+          "year": 2024,
+          "addedAt": 700,
+          "rating": 8.1,
+          "genres": [
+            "Drama",
+            "Comedy"
+          ],
+          "viewCount": 2,
+          "lastViewedAt": 90,
+          "originallyAvailableAt": "2024-05-01"
+        },
+        {
+          "ratingKey": "3",
+          "type": "movie",
+          "title": "A Paper Comet",
+          "year": 2024,
+          "addedAt": 700,
+          "genres": [
+            "Comedy"
+          ],
+          "originallyAvailableAt": "2024-11-30"
+        },
+        {
+          "ratingKey": "4",
+          "type": "movie",
+          "title": "12 Lanterns",
+          "addedAt": 100,
+          "audienceRating": 9.4,
+          "genres": []
+        },
+        {
+          "ratingKey": "5",
+          "type": "movie",
+          "title": "Zenith 2",
+          "titleSort": "Alpha 2",
+          "year": 2020,
+          "addedAt": 50,
+          "viewCount": 1,
+          "lastViewedAt": 95,
+          "genres": [
+            "Drama"
+          ]
+        },
+        {
+          "ratingKey": "6",
+          "type": "movie",
+          "title": "An",
+          "year": 2021,
+          "genres": [
+            "Drama"
+          ]
+        },
+        {
+          "ratingKey": "7",
+          "type": "movie",
+          "title": "élan",
+          "year": 1999,
+          "genres": [
+            "Drama"
+          ]
+        }
+      ],
+      "query": {
+        "sort": "addedAt:desc"
+      },
+      "available": [],
+      "expect": {
+        "keys": [
+          "2",
+          "3",
+          "1",
+          "4",
+          "5",
+          "6",
+          "7"
+        ],
+        "letters": []
+      }
+    },
+    {
+      "name": "browse-sort-year",
+      "kind": "browse",
+      "items": [
+        {
+          "ratingKey": "1",
+          "type": "movie",
+          "title": "The Quiet Meridian",
+          "year": 2026,
+          "addedAt": 500,
+          "audienceRating": 8.1,
+          "rating": 5.0,
+          "genres": [
+            "Drama"
+          ],
+          "viewCount": 0,
+          "originallyAvailableAt": "2026-02-01"
+        },
+        {
+          "ratingKey": "2",
+          "type": "movie",
+          "title": "Élan",
+          "year": 2024,
+          "addedAt": 700,
+          "rating": 8.1,
+          "genres": [
+            "Drama",
+            "Comedy"
+          ],
+          "viewCount": 2,
+          "lastViewedAt": 90,
+          "originallyAvailableAt": "2024-05-01"
+        },
+        {
+          "ratingKey": "3",
+          "type": "movie",
+          "title": "A Paper Comet",
+          "year": 2024,
+          "addedAt": 700,
+          "genres": [
+            "Comedy"
+          ],
+          "originallyAvailableAt": "2024-11-30"
+        },
+        {
+          "ratingKey": "4",
+          "type": "movie",
+          "title": "12 Lanterns",
+          "addedAt": 100,
+          "audienceRating": 9.4,
+          "genres": []
+        },
+        {
+          "ratingKey": "5",
+          "type": "movie",
+          "title": "Zenith 2",
+          "titleSort": "Alpha 2",
+          "year": 2020,
+          "addedAt": 50,
+          "viewCount": 1,
+          "lastViewedAt": 95,
+          "genres": [
+            "Drama"
+          ]
+        },
+        {
+          "ratingKey": "6",
+          "type": "movie",
+          "title": "An",
+          "year": 2021,
+          "genres": [
+            "Drama"
+          ]
+        },
+        {
+          "ratingKey": "7",
+          "type": "movie",
+          "title": "élan",
+          "year": 1999,
+          "genres": [
+            "Drama"
+          ]
+        }
+      ],
+      "query": {
+        "sort": "year:desc"
+      },
+      "available": [],
+      "expect": {
+        "keys": [
+          "1",
+          "2",
+          "3",
+          "6",
+          "5",
+          "7",
+          "4"
+        ],
+        "letters": []
+      }
+    },
+    {
+      "name": "browse-sort-rating",
+      "kind": "browse",
+      "items": [
+        {
+          "ratingKey": "1",
+          "type": "movie",
+          "title": "The Quiet Meridian",
+          "year": 2026,
+          "addedAt": 500,
+          "audienceRating": 8.1,
+          "rating": 5.0,
+          "genres": [
+            "Drama"
+          ],
+          "viewCount": 0,
+          "originallyAvailableAt": "2026-02-01"
+        },
+        {
+          "ratingKey": "2",
+          "type": "movie",
+          "title": "Élan",
+          "year": 2024,
+          "addedAt": 700,
+          "rating": 8.1,
+          "genres": [
+            "Drama",
+            "Comedy"
+          ],
+          "viewCount": 2,
+          "lastViewedAt": 90,
+          "originallyAvailableAt": "2024-05-01"
+        },
+        {
+          "ratingKey": "3",
+          "type": "movie",
+          "title": "A Paper Comet",
+          "year": 2024,
+          "addedAt": 700,
+          "genres": [
+            "Comedy"
+          ],
+          "originallyAvailableAt": "2024-11-30"
+        },
+        {
+          "ratingKey": "4",
+          "type": "movie",
+          "title": "12 Lanterns",
+          "addedAt": 100,
+          "audienceRating": 9.4,
+          "genres": []
+        },
+        {
+          "ratingKey": "5",
+          "type": "movie",
+          "title": "Zenith 2",
+          "titleSort": "Alpha 2",
+          "year": 2020,
+          "addedAt": 50,
+          "viewCount": 1,
+          "lastViewedAt": 95,
+          "genres": [
+            "Drama"
+          ]
+        },
+        {
+          "ratingKey": "6",
+          "type": "movie",
+          "title": "An",
+          "year": 2021,
+          "genres": [
+            "Drama"
+          ]
+        },
+        {
+          "ratingKey": "7",
+          "type": "movie",
+          "title": "élan",
+          "year": 1999,
+          "genres": [
+            "Drama"
+          ]
+        }
+      ],
+      "query": {
+        "sort": "rating:desc"
+      },
+      "available": [],
+      "expect": {
+        "keys": [
+          "4",
+          "2",
+          "1",
+          "5",
+          "6",
+          "7",
+          "3"
+        ],
+        "letters": []
+      }
+    },
+    {
+      "name": "browse-sort-lastViewedAt",
+      "kind": "browse",
+      "items": [
+        {
+          "ratingKey": "1",
+          "type": "movie",
+          "title": "The Quiet Meridian",
+          "year": 2026,
+          "addedAt": 500,
+          "audienceRating": 8.1,
+          "rating": 5.0,
+          "genres": [
+            "Drama"
+          ],
+          "viewCount": 0,
+          "originallyAvailableAt": "2026-02-01"
+        },
+        {
+          "ratingKey": "2",
+          "type": "movie",
+          "title": "Élan",
+          "year": 2024,
+          "addedAt": 700,
+          "rating": 8.1,
+          "genres": [
+            "Drama",
+            "Comedy"
+          ],
+          "viewCount": 2,
+          "lastViewedAt": 90,
+          "originallyAvailableAt": "2024-05-01"
+        },
+        {
+          "ratingKey": "3",
+          "type": "movie",
+          "title": "A Paper Comet",
+          "year": 2024,
+          "addedAt": 700,
+          "genres": [
+            "Comedy"
+          ],
+          "originallyAvailableAt": "2024-11-30"
+        },
+        {
+          "ratingKey": "4",
+          "type": "movie",
+          "title": "12 Lanterns",
+          "addedAt": 100,
+          "audienceRating": 9.4,
+          "genres": []
+        },
+        {
+          "ratingKey": "5",
+          "type": "movie",
+          "title": "Zenith 2",
+          "titleSort": "Alpha 2",
+          "year": 2020,
+          "addedAt": 50,
+          "viewCount": 1,
+          "lastViewedAt": 95,
+          "genres": [
+            "Drama"
+          ]
+        },
+        {
+          "ratingKey": "6",
+          "type": "movie",
+          "title": "An",
+          "year": 2021,
+          "genres": [
+            "Drama"
+          ]
+        },
+        {
+          "ratingKey": "7",
+          "type": "movie",
+          "title": "élan",
+          "year": 1999,
+          "genres": [
+            "Drama"
+          ]
+        }
+      ],
+      "query": {
+        "sort": "lastViewedAt:desc"
+      },
+      "available": [],
+      "expect": {
+        "keys": [
+          "5",
+          "2",
+          "4",
+          "6",
+          "7",
+          "3",
+          "1"
+        ],
+        "letters": []
+      }
+    },
+    {
+      "name": "browse-sort-originallyAvailableAt",
+      "kind": "browse",
+      "items": [
+        {
+          "ratingKey": "1",
+          "type": "movie",
+          "title": "The Quiet Meridian",
+          "year": 2026,
+          "addedAt": 500,
+          "audienceRating": 8.1,
+          "rating": 5.0,
+          "genres": [
+            "Drama"
+          ],
+          "viewCount": 0,
+          "originallyAvailableAt": "2026-02-01"
+        },
+        {
+          "ratingKey": "2",
+          "type": "movie",
+          "title": "Élan",
+          "year": 2024,
+          "addedAt": 700,
+          "rating": 8.1,
+          "genres": [
+            "Drama",
+            "Comedy"
+          ],
+          "viewCount": 2,
+          "lastViewedAt": 90,
+          "originallyAvailableAt": "2024-05-01"
+        },
+        {
+          "ratingKey": "3",
+          "type": "movie",
+          "title": "A Paper Comet",
+          "year": 2024,
+          "addedAt": 700,
+          "genres": [
+            "Comedy"
+          ],
+          "originallyAvailableAt": "2024-11-30"
+        },
+        {
+          "ratingKey": "4",
+          "type": "movie",
+          "title": "12 Lanterns",
+          "addedAt": 100,
+          "audienceRating": 9.4,
+          "genres": []
+        },
+        {
+          "ratingKey": "5",
+          "type": "movie",
+          "title": "Zenith 2",
+          "titleSort": "Alpha 2",
+          "year": 2020,
+          "addedAt": 50,
+          "viewCount": 1,
+          "lastViewedAt": 95,
+          "genres": [
+            "Drama"
+          ]
+        },
+        {
+          "ratingKey": "6",
+          "type": "movie",
+          "title": "An",
+          "year": 2021,
+          "genres": [
+            "Drama"
+          ]
+        },
+        {
+          "ratingKey": "7",
+          "type": "movie",
+          "title": "élan",
+          "year": 1999,
+          "genres": [
+            "Drama"
+          ]
+        }
+      ],
+      "query": {
+        "sort": "originallyAvailableAt:desc"
+      },
+      "available": [],
+      "expect": {
+        "keys": [
+          "1",
+          "3",
+          "2",
+          "4",
+          "5",
+          "6",
+          "7"
+        ],
+        "letters": []
+      }
+    },
+    {
+      "name": "browse-unwatched-movies",
+      "kind": "browse",
+      "items": [
+        {
+          "ratingKey": "1",
+          "type": "movie",
+          "title": "The Quiet Meridian",
+          "year": 2026,
+          "addedAt": 500,
+          "audienceRating": 8.1,
+          "rating": 5.0,
+          "genres": [
+            "Drama"
+          ],
+          "viewCount": 0,
+          "originallyAvailableAt": "2026-02-01"
+        },
+        {
+          "ratingKey": "2",
+          "type": "movie",
+          "title": "Élan",
+          "year": 2024,
+          "addedAt": 700,
+          "rating": 8.1,
+          "genres": [
+            "Drama",
+            "Comedy"
+          ],
+          "viewCount": 2,
+          "lastViewedAt": 90,
+          "originallyAvailableAt": "2024-05-01"
+        },
+        {
+          "ratingKey": "3",
+          "type": "movie",
+          "title": "A Paper Comet",
+          "year": 2024,
+          "addedAt": 700,
+          "genres": [
+            "Comedy"
+          ],
+          "originallyAvailableAt": "2024-11-30"
+        },
+        {
+          "ratingKey": "4",
+          "type": "movie",
+          "title": "12 Lanterns",
+          "addedAt": 100,
+          "audienceRating": 9.4,
+          "genres": []
+        },
+        {
+          "ratingKey": "5",
+          "type": "movie",
+          "title": "Zenith 2",
+          "titleSort": "Alpha 2",
+          "year": 2020,
+          "addedAt": 50,
+          "viewCount": 1,
+          "lastViewedAt": 95,
+          "genres": [
+            "Drama"
+          ]
+        },
+        {
+          "ratingKey": "6",
+          "type": "movie",
+          "title": "An",
+          "year": 2021,
+          "genres": [
+            "Drama"
+          ]
+        },
+        {
+          "ratingKey": "7",
+          "type": "movie",
+          "title": "élan",
+          "year": 1999,
+          "genres": [
+            "Drama"
+          ]
+        }
+      ],
+      "query": {
+        "sort": "titleSort",
+        "unwatched": true
+      },
+      "available": [],
+      "expect": {
+        "keys": [
+          "4",
+          "6",
+          "7",
+          "3",
+          "1"
+        ],
+        "letters": [
+          [
+            "#",
+            0
+          ],
+          [
+            "A",
+            1
+          ],
+          [
+            "E",
+            2
+          ],
+          [
+            "P",
+            3
+          ],
+          [
+            "Q",
+            4
+          ]
+        ]
+      }
+    },
+    {
+      "name": "browse-unwatched-shows-need-one-left",
+      "kind": "browse",
+      "items": [
+        {
+          "ratingKey": "10",
+          "type": "show",
+          "title": "Harbor Lights",
+          "leafCount": 10,
+          "viewedLeafCount": 10
+        },
+        {
+          "ratingKey": "11",
+          "type": "show",
+          "title": "Kitchen Physics",
+          "leafCount": 8,
+          "viewedLeafCount": 3
+        },
+        {
+          "ratingKey": "12",
+          "type": "show",
+          "title": "Empty",
+          "leafCount": 0,
+          "viewedLeafCount": 0
+        }
+      ],
+      "query": {
+        "sort": "titleSort",
+        "unwatched": true
+      },
+      "available": [],
+      "expect": {
+        "keys": [
+          "12",
+          "11"
+        ],
+        "letters": [
+          [
+            "E",
+            0
+          ],
+          [
+            "K",
+            1
+          ]
+        ]
+      }
+    },
+    {
+      "name": "browse-downloaded-only",
+      "kind": "browse",
+      "items": [
+        {
+          "ratingKey": "1",
+          "type": "movie",
+          "title": "The Quiet Meridian",
+          "year": 2026,
+          "addedAt": 500,
+          "audienceRating": 8.1,
+          "rating": 5.0,
+          "genres": [
+            "Drama"
+          ],
+          "viewCount": 0,
+          "originallyAvailableAt": "2026-02-01"
+        },
+        {
+          "ratingKey": "2",
+          "type": "movie",
+          "title": "Élan",
+          "year": 2024,
+          "addedAt": 700,
+          "rating": 8.1,
+          "genres": [
+            "Drama",
+            "Comedy"
+          ],
+          "viewCount": 2,
+          "lastViewedAt": 90,
+          "originallyAvailableAt": "2024-05-01"
+        },
+        {
+          "ratingKey": "3",
+          "type": "movie",
+          "title": "A Paper Comet",
+          "year": 2024,
+          "addedAt": 700,
+          "genres": [
+            "Comedy"
+          ],
+          "originallyAvailableAt": "2024-11-30"
+        },
+        {
+          "ratingKey": "4",
+          "type": "movie",
+          "title": "12 Lanterns",
+          "addedAt": 100,
+          "audienceRating": 9.4,
+          "genres": []
+        },
+        {
+          "ratingKey": "5",
+          "type": "movie",
+          "title": "Zenith 2",
+          "titleSort": "Alpha 2",
+          "year": 2020,
+          "addedAt": 50,
+          "viewCount": 1,
+          "lastViewedAt": 95,
+          "genres": [
+            "Drama"
+          ]
+        },
+        {
+          "ratingKey": "6",
+          "type": "movie",
+          "title": "An",
+          "year": 2021,
+          "genres": [
+            "Drama"
+          ]
+        },
+        {
+          "ratingKey": "7",
+          "type": "movie",
+          "title": "élan",
+          "year": 1999,
+          "genres": [
+            "Drama"
+          ]
+        }
+      ],
+      "query": {
+        "sort": "titleSort",
+        "downloaded": true
+      },
+      "available": [
+        "3",
+        "5"
+      ],
+      "expect": {
+        "keys": [
+          "5",
+          "3"
+        ],
+        "letters": [
+          [
+            "A",
+            0
+          ],
+          [
+            "P",
+            1
+          ]
+        ]
+      }
+    },
+    {
+      "name": "browse-genre",
+      "kind": "browse",
+      "items": [
+        {
+          "ratingKey": "1",
+          "type": "movie",
+          "title": "The Quiet Meridian",
+          "year": 2026,
+          "addedAt": 500,
+          "audienceRating": 8.1,
+          "rating": 5.0,
+          "genres": [
+            "Drama"
+          ],
+          "viewCount": 0,
+          "originallyAvailableAt": "2026-02-01"
+        },
+        {
+          "ratingKey": "2",
+          "type": "movie",
+          "title": "Élan",
+          "year": 2024,
+          "addedAt": 700,
+          "rating": 8.1,
+          "genres": [
+            "Drama",
+            "Comedy"
+          ],
+          "viewCount": 2,
+          "lastViewedAt": 90,
+          "originallyAvailableAt": "2024-05-01"
+        },
+        {
+          "ratingKey": "3",
+          "type": "movie",
+          "title": "A Paper Comet",
+          "year": 2024,
+          "addedAt": 700,
+          "genres": [
+            "Comedy"
+          ],
+          "originallyAvailableAt": "2024-11-30"
+        },
+        {
+          "ratingKey": "4",
+          "type": "movie",
+          "title": "12 Lanterns",
+          "addedAt": 100,
+          "audienceRating": 9.4,
+          "genres": []
+        },
+        {
+          "ratingKey": "5",
+          "type": "movie",
+          "title": "Zenith 2",
+          "titleSort": "Alpha 2",
+          "year": 2020,
+          "addedAt": 50,
+          "viewCount": 1,
+          "lastViewedAt": 95,
+          "genres": [
+            "Drama"
+          ]
+        },
+        {
+          "ratingKey": "6",
+          "type": "movie",
+          "title": "An",
+          "year": 2021,
+          "genres": [
+            "Drama"
+          ]
+        },
+        {
+          "ratingKey": "7",
+          "type": "movie",
+          "title": "élan",
+          "year": 1999,
+          "genres": [
+            "Drama"
+          ]
+        }
+      ],
+      "query": {
+        "sort": "titleSort",
+        "genre": "Comedy"
+      },
+      "available": [],
+      "expect": {
+        "keys": [
+          "2",
+          "3"
+        ],
+        "letters": [
+          [
+            "E",
+            0
+          ],
+          [
+            "P",
+            1
+          ]
+        ]
+      }
+    },
+    {
+      "name": "browse-search-without-accents",
+      "kind": "browse",
+      "items": [
+        {
+          "ratingKey": "1",
+          "type": "movie",
+          "title": "The Quiet Meridian",
+          "year": 2026,
+          "addedAt": 500,
+          "audienceRating": 8.1,
+          "rating": 5.0,
+          "genres": [
+            "Drama"
+          ],
+          "viewCount": 0,
+          "originallyAvailableAt": "2026-02-01"
+        },
+        {
+          "ratingKey": "2",
+          "type": "movie",
+          "title": "Élan",
+          "year": 2024,
+          "addedAt": 700,
+          "rating": 8.1,
+          "genres": [
+            "Drama",
+            "Comedy"
+          ],
+          "viewCount": 2,
+          "lastViewedAt": 90,
+          "originallyAvailableAt": "2024-05-01"
+        },
+        {
+          "ratingKey": "3",
+          "type": "movie",
+          "title": "A Paper Comet",
+          "year": 2024,
+          "addedAt": 700,
+          "genres": [
+            "Comedy"
+          ],
+          "originallyAvailableAt": "2024-11-30"
+        },
+        {
+          "ratingKey": "4",
+          "type": "movie",
+          "title": "12 Lanterns",
+          "addedAt": 100,
+          "audienceRating": 9.4,
+          "genres": []
+        },
+        {
+          "ratingKey": "5",
+          "type": "movie",
+          "title": "Zenith 2",
+          "titleSort": "Alpha 2",
+          "year": 2020,
+          "addedAt": 50,
+          "viewCount": 1,
+          "lastViewedAt": 95,
+          "genres": [
+            "Drama"
+          ]
+        },
+        {
+          "ratingKey": "6",
+          "type": "movie",
+          "title": "An",
+          "year": 2021,
+          "genres": [
+            "Drama"
+          ]
+        },
+        {
+          "ratingKey": "7",
+          "type": "movie",
+          "title": "élan",
+          "year": 1999,
+          "genres": [
+            "Drama"
+          ]
+        }
+      ],
+      "query": {
+        "sort": "titleSort",
+        "text": "ELAN"
+      },
+      "available": [],
+      "expect": {
+        "keys": [
+          "2",
+          "7"
+        ],
+        "letters": [
+          [
+            "E",
+            0
+          ]
+        ]
+      }
+    },
+    {
+      "name": "browse-search-every-word-any-order",
+      "kind": "browse",
+      "items": [
+        {
+          "ratingKey": "1",
+          "type": "movie",
+          "title": "The Quiet Meridian",
+          "year": 2026,
+          "addedAt": 500,
+          "audienceRating": 8.1,
+          "rating": 5.0,
+          "genres": [
+            "Drama"
+          ],
+          "viewCount": 0,
+          "originallyAvailableAt": "2026-02-01"
+        },
+        {
+          "ratingKey": "2",
+          "type": "movie",
+          "title": "Élan",
+          "year": 2024,
+          "addedAt": 700,
+          "rating": 8.1,
+          "genres": [
+            "Drama",
+            "Comedy"
+          ],
+          "viewCount": 2,
+          "lastViewedAt": 90,
+          "originallyAvailableAt": "2024-05-01"
+        },
+        {
+          "ratingKey": "3",
+          "type": "movie",
+          "title": "A Paper Comet",
+          "year": 2024,
+          "addedAt": 700,
+          "genres": [
+            "Comedy"
+          ],
+          "originallyAvailableAt": "2024-11-30"
+        },
+        {
+          "ratingKey": "4",
+          "type": "movie",
+          "title": "12 Lanterns",
+          "addedAt": 100,
+          "audienceRating": 9.4,
+          "genres": []
+        },
+        {
+          "ratingKey": "5",
+          "type": "movie",
+          "title": "Zenith 2",
+          "titleSort": "Alpha 2",
+          "year": 2020,
+          "addedAt": 50,
+          "viewCount": 1,
+          "lastViewedAt": 95,
+          "genres": [
+            "Drama"
+          ]
+        },
+        {
+          "ratingKey": "6",
+          "type": "movie",
+          "title": "An",
+          "year": 2021,
+          "genres": [
+            "Drama"
+          ]
+        },
+        {
+          "ratingKey": "7",
+          "type": "movie",
+          "title": "élan",
+          "year": 1999,
+          "genres": [
+            "Drama"
+          ]
+        }
+      ],
+      "query": {
+        "sort": "titleSort",
+        "text": " meridian  quiet"
+      },
+      "available": [],
+      "expect": {
+        "keys": [
+          "1"
+        ],
+        "letters": [
+          [
+            "Q",
+            0
+          ]
+        ]
+      }
     }
   ]
 }

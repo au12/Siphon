@@ -2,8 +2,10 @@ package com.au12.siphon.core
 
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -240,25 +242,51 @@ data class PlexStreamDecision(val generalDecisionCode: Int?, val generalDecision
 }
 
 object ConnectionPicker {
-    /** Tries every connection at once and returns the best-ranked one that answers. */
-    suspend fun pick(server: PlexServer, http: PlexHttp, timeoutMs: Long = 8000): String? = coroutineScope {
+    /**
+     * Tries every connection at once. Connections are sorted best first; once one answers, the better ones get only
+     * [graceMs] more, so an address that never answers (home, while away) can't hold everything up. The one that worked
+     * last time ([preferred]) wins at once when it's on the home network.
+     */
+    suspend fun pick(server: PlexServer, http: PlexHttp, preferred: String? = null, timeoutMs: Long = 8000, graceMs: Long = 600): String? = coroutineScope {
         val urls = server.connections
         if (urls.isEmpty()) return@coroutineScope null
-        val jobs = urls.map { u ->
-            async {
-                val host = u.toHttpUrlOrNull()?.host ?: ""
-                withTimeoutOrNull(if (NetworkPolicy.isPrivate(host)) minOf(4000, timeoutMs) else timeoutMs) {
-                    runCatching { http.send("GET", PlexHttp.url(u, "/identity"), server.accessToken, timeoutSeconds = timeoutMs / 1000 + 1) }.isSuccess
-                } ?: false
-            }
+        val results = Channel<Pair<Int, Boolean>>(urls.size)
+        val probes = urls.mapIndexed { i, u -> launch { results.send(i to answers(u, server, http, timeoutMs)) } }
+        val state = IntArray(urls.size) // 0 pending, 1 ok, -1 failed
+        var deadline = Long.MAX_VALUE
+        var picked: String? = null
+        while (picked == null && 0 in state) {
+            val left = if (deadline == Long.MAX_VALUE) timeoutMs * 2 else deadline - System.nanoTime() / 1_000_000
+            val (i, ok) = (if (left > 0) withTimeoutOrNull(left) { results.receive() } else null) ?: break
+            state[i] = if (ok) 1 else -1
+            if (ok && urls[i] == preferred && isLocal(urls[i])) picked = urls[i]
+            val first = state.indexOfFirst { it != -1 }
+            if (picked == null && first >= 0 && state[first] == 1) picked = urls[first]
+            if (ok && deadline == Long.MAX_VALUE) deadline = System.nanoTime() / 1_000_000 + graceMs
         }
-        var answer: String? = null
-        for ((i, job) in jobs.withIndex()) {
-            if (job.await()) { answer = urls[i]; break }
-        }
-        jobs.forEach { it.cancel() }
-        answer
+        probes.forEach { it.cancel() }
+        picked ?: state.indexOf(1).takeIf { it >= 0 }?.let { urls[it] }
     }
+
+    /** On the home network, including Plex's names for a home address (192-168-1-20.….plex.direct). */
+    fun isLocal(url: String): Boolean {
+        val host = url.toHttpUrlOrNull()?.host ?: return false
+        return NetworkPolicy.isPrivate(if (host.endsWith(".plex.direct")) host.substringBefore('.').replace('-', '.') else host)
+    }
+
+    /** Answers, and is this server: at someone else's house the same home address can belong to a different one. */
+    private suspend fun answers(url: String, server: PlexServer, http: PlexHttp, timeoutMs: Long): Boolean =
+        withTimeoutOrNull(if (isLocal(url)) minOf(4000, timeoutMs) else timeoutMs) {
+            try {
+                val o = http.json("GET", PlexHttp.url(url, "/identity"), null) as? JsonObject
+                val id = (o?.get("MediaContainer") as? JsonObject)?.str("machineIdentifier")
+                id == null || id == server.id
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                false
+            }
+        } ?: false
 }
 
 data class PlexServerInfo(val friendlyName: String?, val machineIdentifier: String?, val version: String?,
@@ -283,14 +311,16 @@ data class PlexQueueItem(val id: Long, val key: String?, val status: Status, val
 }
 
 /** [cacheScope] keeps saved responses apart per server (its id) and is the same on every connection to it. */
-class PlexServerClient(val base: String, val token: String, val http: PlexHttp, val cacheScope: String = "") {
+class PlexServerClient(val base: String, val token: String, val http: PlexHttp, val cacheScope: String = "",
+                       /** No connection: library reads come only from what's saved on the device. */
+                       val offline: Boolean = false) {
     fun url(path: String, query: List<Pair<String, String>> = emptyList()) = PlexHttp.url(base, path, query)
 
     /** Library reads: from the server (saving the answer), or under `PlexCache.CacheOnly` only from the device. */
     private suspend fun container(path: String, query: List<Pair<String, String>> = emptyList(), headers: Map<String, String> = emptyMap()): PlexMediaContainer {
-        val key = PlexCache.key(listOf(cacheScope.ifEmpty { base }, token, path) + query.map { "${it.first}=${it.second}" } +
+        val key = PlexCache.key((if (cacheScope.isEmpty()) listOf(base, token) else listOf(cacheScope)) + path + query.map { "${it.first}=${it.second}" } +
             headers.entries.sortedBy { it.key }.map { "${it.key}:${it.value}" })
-        if (PlexCache.cacheOnly()) {
+        if (offline || PlexCache.cacheOnly()) {
             val data = PlexCache.store?.get(key) ?: throw PlexException.CacheMiss
             return try { PlexMediaContainer.parse(String(data)) } catch (e: Exception) { throw PlexException.CacheMiss }
         }
@@ -318,6 +348,21 @@ class PlexServerClient(val base: String, val token: String, val http: PlexHttp, 
     }.getOrNull()
 
     suspend fun sections(): List<PlexDirectory> = container("/library/sections").directories
+
+    /**
+     * A page of everything in a library with only what lists need, for the copy kept on the device ([LibraryIndex]),
+     * which has its own place on disk.
+     */
+    suspend fun libraryPage(section: String, start: Int, size: Int): Pair<List<PlexMetadata>, Int> {
+        val q = listOf("sort" to "titleSort",
+            "excludeElements" to "Media,Role,Director,Writer,Producer,Country,Collection,Guid,Rating,Image,UltraBlurColors,Label",
+            "excludeFields" to "tagline,file")
+        val (body, _) = http.send("GET", url("/library/sections/$section/all", q), token,
+            mapOf("X-Plex-Container-Start" to "$start", "X-Plex-Container-Size" to "$size"), timeoutSeconds = 60)
+        val c = try { PlexMediaContainer.parse(String(body)) } catch (e: Exception) { throw PlexException.BadResponse }
+        val items = c.metadata.map { it.forList() }
+        return items to (c.totalSize ?: items.size)
+    }
 
     /** A page of a library, optionally only titles containing [title] (Plex's own filter, on the server). */
     suspend fun items(section: String, start: Int, size: Int, sort: String = "titleSort", unwatched: Boolean = false,

@@ -365,34 +365,57 @@ struct PlexHomeUsers: Decodable {
 // MARK: - Picking a connection
 
 public enum ConnectionPicker {
-    /// Tries every connection at once and returns the best-ranked one that answers. Connections are already
-    /// sorted best first, so an answer from a worse one is held until every better one has failed.
-    public static func pick(_ server: PlexServer, http: PlexHTTP, timeout: TimeInterval = 8) async -> URL? {
+    private enum Event: Sendable { case probe(Int, Bool), grace }
+
+    /// Tries every connection at once. Connections are sorted best first; once one answers, the better ones get only
+    /// `grace` more seconds, so an address that never answers (home, while away) can't hold everything up. The one that
+    /// worked last time (`preferred`) wins at once when it's on the home network.
+    public static func pick(_ server: PlexServer, http: PlexHTTP, preferred: URL? = nil, timeout: TimeInterval = 8,
+                            grace: TimeInterval = 0.6) async -> URL? {
         let urls = server.connections.compactMap { URL(string: $0) }
         guard !urls.isEmpty else { return nil }
-        return await withTaskGroup(of: (Int, Bool).self) { group in
+        return await withTaskGroup(of: Event.self) { group in
             for (i, url) in urls.enumerated() {
-                group.addTask {
-                    let local = url.host.map { NetworkPolicy.isPrivate(host: $0) } ?? false
-                    let probe = PlexHTTP.url(url, "/identity")
-                    do {
-                        _ = try await http.send("GET", probe, token: server.accessToken, timeout: local ? min(4, timeout) : timeout)
-                        return (i, true)
-                    } catch {
-                        return (i, false)
-                    }
-                }
+                group.addTask { .probe(i, await answers(url, server: server, http: http, timeout: timeout)) }
             }
             var state = Array(repeating: 0, count: urls.count) // 0 pending, 1 ok, -1 failed
-            for await (i, ok) in group {
-                state[i] = ok ? 1 : -1
-                for j in 0..<state.count {
-                    if state[j] == 1 { group.cancelAll(); return urls[j] }
-                    if state[j] == 0 { break }
+            var waiting = false
+            func best() -> URL? { state.firstIndex(of: 1).map { urls[$0] } }
+            for await event in group {
+                switch event {
+                case .grace:
+                    group.cancelAll()
+                    return best()
+                case .probe(let i, let ok):
+                    state[i] = ok ? 1 : -1
+                    if ok, urls[i] == preferred, isLocal(urls[i]) { group.cancelAll(); return urls[i] }
+                    if let first = state.firstIndex(where: { $0 != -1 }), state[first] == 1 { group.cancelAll(); return urls[first] }
+                    if ok, !waiting {
+                        waiting = true
+                        group.addTask { try? await Task.sleep(nanoseconds: UInt64(grace * 1_000_000_000)); return .grace }
+                    }
+                    if !state.contains(0) { group.cancelAll(); return best() }
                 }
             }
-            return nil
+            return best()
         }
+    }
+
+    /// On the home network, including Plex's names for a home address (192-168-1-20.….plex.direct).
+    public static func isLocal(_ url: URL) -> Bool {
+        guard let host = url.host else { return false }
+        if host.hasSuffix(".plex.direct"), let first = host.split(separator: ".").first {
+            return NetworkPolicy.isPrivate(host: first.replacingOccurrences(of: "-", with: "."))
+        }
+        return NetworkPolicy.isPrivate(host: host)
+    }
+
+    /// Answers, and is this server: at someone else's house the same home address can belong to a different one.
+    static func answers(_ url: URL, server: PlexServer, http: PlexHTTP, timeout: TimeInterval) async -> Bool {
+        guard let (data, _) = try? await http.send("GET", PlexHTTP.url(url, "/identity"), token: nil,
+                                                   timeout: isLocal(url) ? min(4, timeout) : timeout) else { return false }
+        guard let id = (try? JSONDecoder().decode(PlexContainer<PlexServerInfo>.self, from: data))?.mediaContainer.machineIdentifier else { return true }
+        return id == server.id
     }
 }
 
@@ -520,9 +543,11 @@ public struct PlexServerClient: Sendable {
     public let http: PlexHTTP
     /// Keeps saved responses apart per server and profile (the server's id); the same on every connection to it.
     public var cacheScope: String
+    /// No connection: library reads come only from what's saved on the device.
+    public var offline: Bool
 
-    public init(base: URL, token: String, http: PlexHTTP, cacheScope: String = "") {
-        self.base = base; self.token = token; self.http = http; self.cacheScope = cacheScope
+    public init(base: URL, token: String, http: PlexHTTP, cacheScope: String = "", offline: Bool = false) {
+        self.base = base; self.token = token; self.http = http; self.cacheScope = cacheScope; self.offline = offline
     }
 
     func url(_ path: String, _ query: [(String, String)] = []) -> URL { PlexHTTP.url(base, path, query) }
@@ -530,9 +555,9 @@ public struct PlexServerClient: Sendable {
     /// Library reads: from the server (saving the answer for next time), or with `PlexCache.cacheOnly` set, only
     /// from what's saved on the device.
     func container(_ path: String, _ query: [(String, String)] = [], headers: [String: String] = [:]) async throws -> PlexMetadataContainer {
-        let key = PlexCache.key([cacheScope.isEmpty ? base.absoluteString : cacheScope, token, path]
+        let key = PlexCache.key((cacheScope.isEmpty ? [base.absoluteString, token] : [cacheScope]) + [path]
             + query.map { "\($0.0)=\($0.1)" } + headers.sorted { $0.key < $1.key }.map { "\($0.key):\($0.value)" })
-        if PlexCache.cacheOnly {
+        if offline || PlexCache.cacheOnly {
             guard let data = PlexCache.store?.get(key) else { throw PlexError.cacheMiss }
             return try Self.decode(data)
         }
@@ -570,6 +595,17 @@ public struct PlexServerClient: Sendable {
         if let title, !title.isEmpty { q.append(("title", title)) }
         let c = try await container("/library/sections/\(section)/all", q,
                                     headers: ["X-Plex-Container-Start": String(start), "X-Plex-Container-Size": String(size)])
+        return (c.metadata, c.totalSize ?? c.metadata.count)
+    }
+
+    /// A page of everything in a library with only what lists need, for the copy kept on the device (`LibraryIndex`),
+    /// which has its own place on disk.
+    public func libraryPage(section: String, start: Int, size: Int) async throws -> (items: [PlexMetadata], total: Int) {
+        let q = [("sort", "titleSort"), ("excludeElements", "Media,Role,Director,Writer,Producer,Country,Collection,Guid,Rating,Image,UltraBlurColors,Label"),
+                 ("excludeFields", "tagline,file")]
+        let (data, _) = try await http.send("GET", url("/library/sections/\(section)/all", q), token: token,
+                                            headers: ["X-Plex-Container-Start": String(start), "X-Plex-Container-Size": String(size)], timeout: 60)
+        let c = try Self.decode(data)
         return (c.metadata, c.totalSize ?? c.metadata.count)
     }
 

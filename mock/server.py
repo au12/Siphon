@@ -336,6 +336,9 @@ PORT = 32400
 # ---------------------------------------------------------------------------------------------- HTTP
 
 
+LATENCY = float(os.environ.get("MOCK_LATENCY", "0"))
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "MockPlex/1.0"
@@ -504,6 +507,16 @@ class Handler(BaseHTTPRequestHandler):
     def route(self, method):
         u = urlparse(self.path)
         p, q = u.path.rstrip("/") or "/", parse_qs(u.query)
+
+        # Two more addresses for the connection tests: one that takes five seconds, one that's somebody else's server.
+        if p == "/slow/identity":
+            time.sleep(5)
+            return self.send_json(self.mc(machineIdentifier=MACHINE, version="1.43.4.10903", claimed=True))
+        if p == "/other/identity":
+            return self.send_json(self.mc(machineIdentifier="someone-elses-server", version="1.43.4.10903", claimed=True))
+        # MOCK_LATENCY (seconds): plex.tv and the server answer as slowly as they do in real life.
+        if LATENCY:
+            time.sleep(LATENCY)
 
         # Trackers (Trakt, Simkl, AniList, MyAnimeList) ----------------------------------------------------
         if p.startswith(("/trakt/", "/simkl/", "/anilist/", "/mal/")) or p == "/mock/trackers":

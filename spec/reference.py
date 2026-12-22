@@ -12,6 +12,7 @@ case and must produce exactly the results stored in the case files, which this f
 Rounding is always half away from zero (floor(x + 0.5) for the positive values used here), and
 x^0.75 is computed as sqrt(x) * sqrt(sqrt(x)) so every language gets bit-identical results.
 """
+import unicodedata
 import json
 import math
 import os
@@ -490,7 +491,67 @@ def transfer_gate(settings, env, override=False):
     return {"allowed": True, "reason": None}
 
 
+# ---------------------------------------------------------------- browsing the saved library
+
+def fold(s):
+    """Lower case without accents."""
+    return "".join(c for c in unicodedata.normalize("NFKD", s) if unicodedata.category(c) != "Mn").lower()
+
+
+def title_key(item):
+    if item.get("titleSort"):
+        return fold(item["titleSort"])
+    f = fold(item["title"])
+    for article in ("the ", "a ", "an "):
+        if f.startswith(article) and len(f) > len(article):
+            return f[len(article):]
+    return f
+
+
+def fully_watched(item):
+    if item["type"] in ("show", "season"):
+        total = item.get("leafCount") or 0
+        return total > 0 and (item.get("viewedLeafCount") or 0) >= total
+    return (item.get("viewCount") or 0) > 0
+
+
+def browse(items, query, available):
+    """A library screen's items in order, and where each letter starts (when sorted by title)."""
+    words = fold(query.get("text") or "").split()
+    out = []
+    for it in items:
+        if query.get("unwatched") and fully_watched(it):
+            continue
+        if query.get("downloaded") and it["ratingKey"] not in available:
+            continue
+        if query.get("genre") and query["genre"] not in it.get("genres", []):
+            continue
+        if not all(w in fold(it["title"]) for w in words):
+            continue
+        out.append(it)
+    out.sort(key=lambda it: (title_key(it).encode(), it["ratingKey"].encode()))
+    sort = query.get("sort") or "titleSort"
+    if sort != "titleSort":
+        field = sort.split(":")[0]
+
+        def value(it):
+            if field == "rating":
+                return it["audienceRating"] if it.get("audienceRating") is not None else it.get("rating")
+            return it.get(field)
+        known = [it for it in out if value(it) is not None]
+        known.sort(key=value, reverse=True)  # stable, so equal values stay in title order
+        out = known + [it for it in out if value(it) is None]
+    letters = {}
+    if sort == "titleSort":
+        for i, it in enumerate(out):
+            k = title_key(it)[:1]
+            letters.setdefault(k.upper() if "a" <= k <= "z" else "#", i)
+    return {"keys": [it["ratingKey"] for it in out], "letters": [[k, v] for k, v in letters.items()]}
+
+
 def run_library_case(case):
+    if case["kind"] == "browse":
+        return browse(case["items"], case["query"], case["available"])
     kind = case["kind"]
     if kind == "rule":
         return rule_plan(case["rule"], case["episodes"], case["records"], case["now"])

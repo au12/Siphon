@@ -15,6 +15,24 @@ final class LibraryTests: XCTestCase {
             let name = c["name"] as! String
             let expect = c["expect"] as! [String: Any]
             switch c["kind"] as! String {
+            case "browse":
+                // Written the way it's saved (genres as tags), so the round trip to disk is covered too.
+                let items = try (c["items"] as! [[String: Any]]).map { raw -> PlexMetadata in
+                    var o = raw
+                    let genres: [String] = (raw["genres"] as? [String]) ?? []
+                    o["Genre"] = genres.map { ["tag": $0] } as [[String: String]]
+                    let item = try decode(PlexMetadata.self, o)
+                    return try JSONDecoder().decode(PlexMetadata.self, from: JSONEncoder().encode(item))
+                }
+                let q = c["query"] as! [String: Any]
+                let query = LibraryQuery(sort: q["sort"] as? String ?? "titleSort", unwatched: q["unwatched"] as? Bool ?? false,
+                                         downloaded: q["downloaded"] as? Bool ?? false, genre: q["genre"] as? String, text: q["text"] as? String ?? "")
+                let out = query.apply(items, available: Set(c["available"] as! [String]))
+                XCTAssertEqual(out.map(\.ratingKey), expect["keys"] as? [String], "\(name) keys")
+                if query.sort == "titleSort" {
+                    let letters = (expect["letters"] as! [[Any]]).map { "\($0[0])\(($0[1] as! NSNumber).intValue)" }
+                    XCTAssertEqual(LibraryQuery.letters(out).map { "\($0.letter)\($0.index)" }, letters, "\(name) letters")
+                }
             case "rule":
                 let rule = try decode(RuleSpec.self, c["rule"]!)
                 let episodes = try decode([RuleEpisode].self, c["episodes"]!)
