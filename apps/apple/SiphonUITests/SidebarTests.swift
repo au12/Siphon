@@ -168,12 +168,19 @@ final class SignInTests: XCTestCase {
         field.typeText(text)
     }
 
+    private var shownPassword: String? {
+        app.descendants(matching: .any).matching(identifier: "signin-password").firstMatch.value as? String
+    }
+
     func testWrongPasswordThenTwoStepThenSignedIn() {
         type("signin-login", "twostep")
         type("signin-password", "wrong")
         app.buttons["signin-submit"].tap()
         XCTAssertTrue(app.staticTexts["That email, username or password isn't right."].waitForExistence(timeout: 10))
-        type("signin-password", "siphon-demo")
+        // With the password showing, so the test can tell a wrong answer from a key the simulator dropped.
+        app.buttons["Show password"].tap()
+        for _ in 0..<3 where shownPassword != "siphon-demo" { type("signin-password", "siphon-demo") }
+        XCTAssertEqual(shownPassword, "siphon-demo", "the password should show as typed")
         app.buttons["signin-submit"].tap()
         let code = app.descendants(matching: .any).matching(identifier: "signin-code").firstMatch
         let asked = code.waitForExistence(timeout: 15)
