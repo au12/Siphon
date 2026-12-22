@@ -131,7 +131,7 @@ final class TourTests: XCTestCase {
         see(element("Recommended"), "the quality list")
         sleep(2)
         shot("09-quality")
-        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Download' AND NOT label CONTAINS 'Chapter'")).allElementsBoundByIndex.last ?? button("Download"), "Download on the quality sheet")
+        tap(button("Download · "), "Download on the quality sheet")
         sleep(2)
         shot("10-show-downloading")
         tap(element("2. "), "the second episode")

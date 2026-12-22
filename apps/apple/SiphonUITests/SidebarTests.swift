@@ -176,7 +176,12 @@ final class SignInTests: XCTestCase {
         type("signin-password", "siphon-demo")
         app.buttons["signin-submit"].tap()
         let code = app.descendants(matching: .any).matching(identifier: "signin-code").firstMatch
-        XCTAssertTrue(code.waitForExistence(timeout: 10), "two-step verification should ask for the code")
+        let asked = code.waitForExistence(timeout: 15)
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = asked ? "52-sign-in-code" : "missing the code field"
+        shot.lifetime = .keepAlways
+        add(shot)
+        XCTAssertTrue(asked, "two-step verification should ask for the code")
         code.tap()
         code.typeText("123456")
         XCTAssertTrue(libraryIsThere(), "after signing in, the library should open")

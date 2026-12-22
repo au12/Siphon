@@ -227,9 +227,19 @@ struct SplitNav: View {
     @State private var visit = 0
     @State private var selection: NavItem? = Demo.screen.flatMap(NavItem.init(tab:)) ?? .home
 
+    /// On iPad the rows are buttons: a List that keeps its own selection can't tell that the row you are on was tapped
+    /// again, and a tap gesture beside it stops the taps. The Mac's list keeps its own, for the arrow keys.
+    private func sidebar<Rows: View>(@ViewBuilder _ rows: () -> Rows) -> some View {
+        #if os(iOS)
+        List(content: rows).listStyle(.sidebar).labelStyle(SidebarLabelStyle())
+        #else
+        List(selection: $selection, content: rows)
+        #endif
+    }
+
     var body: some View {
         NavigationSplitView {
-            List(selection: $selection) {
+            sidebar {
                 Section {
                     Label("Home", systemImage: "house").place(.home, $selection, $visit)
                     Label("Search", systemImage: "magnifyingglass").place(.search, $selection, $visit)
@@ -294,13 +304,38 @@ struct SplitNav: View {
 
 private struct Visit: Hashable { var place: NavItem?; var number: Int }
 
+/// A sidebar row on iPad. Tapping the one you are on goes back to its start, as tapping a tab again does.
+private struct SidebarPlace<Row: View>: View {
+    var item: NavItem
+    @Binding var selection: NavItem?
+    @Binding var visit: Int
+    var row: Row
+    @Environment(\.theme) private var theme
+    var body: some View {
+        let here = selection == item
+        Button { if here { visit += 1 } else { selection = item } } label: {
+            row.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(here ? theme.surface3 : .clear))
+        .accessibilityAddTraits(here ? .isSelected : [])
+    }
+}
+
+private struct SidebarLabelStyle: LabelStyle {
+    @Environment(\.theme) private var theme
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 12) {
+            configuration.icon.foregroundStyle(theme.accent).frame(width: 26)
+            configuration.title.foregroundStyle(theme.text)
+        }
+    }
+}
+
 extension View {
-    /// A sidebar row's place. Tapping the one you are on goes back to its start, as tapping a tab again does.
     @ViewBuilder fileprivate func place(_ item: NavItem, _ selection: Binding<NavItem?>, _ visit: Binding<Int>) -> some View {
         #if os(iOS)
-        self.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-            .simultaneousGesture(TapGesture().onEnded { if selection.wrappedValue == item { visit.wrappedValue += 1 } })
-            .tag(item)
+        SidebarPlace(item: item, selection: selection, visit: visit, row: self)
         #else
         self.tag(item)
         #endif
@@ -322,21 +357,33 @@ struct LibrarySidebarRow: View {
     }
 }
 
-/// The sidebar's Downloads row. Its badge (downloads in progress) lives in its own view, so the count changing redraws
+/// The sidebar's Downloads row. Its count (downloads in progress) lives in its own view, so the count changing redraws
 /// only this row, not the whole sidebar list, and the row's selection tag stays outermost. In 0.3.0 the badge sat after
 /// the tag and was worked out in the sidebar itself, and tapping Downloads on iPad did nothing. SidebarTests checks
 /// that every sidebar item opens.
 struct DownloadsSidebarRow: View {
     @Environment(DownloadManager.self) private var downloads
     var body: some View {
-        Label("Downloads", systemImage: "arrow.down.circle").badge(downloads.marks.workingCount)
+        HStack { Label("Downloads", systemImage: "arrow.down.circle"); Spacer(); SidebarCount(count: downloads.marks.workingCount) }
     }
 }
 
 struct QueueSidebarRow: View {
     @State private var queue = PlayQueue.shared
     var body: some View {
-        Label("Queue", systemImage: "list.bullet").badge(queue.items.count)
+        HStack { Label("Queue", systemImage: "list.bullet"); Spacer(); SidebarCount(count: queue.items.count) }
+    }
+}
+
+/// How many are waiting, in the accent so it's seen.
+private struct SidebarCount: View {
+    var count: Int
+    @Environment(\.theme) private var theme
+    var body: some View {
+        if count > 0 {
+            Text("\(count)").font(.ui(.caption).weight(.bold)).monospacedDigit().foregroundStyle(theme.onAccent)
+                .padding(.horizontal, 8).padding(.vertical, 2).background(theme.accent, in: Capsule())
+        }
     }
 }
 
