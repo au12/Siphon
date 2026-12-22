@@ -27,7 +27,25 @@ permissions:
   contents: write
 
 jobs:
+  # The mock server's test videos, rendered where ffmpeg is quick to have.
+  media:
+    name: Test videos
+    if: inputs.only != 'android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          cd mock && python3 -c "import server; server.ensure_media()" && ls -la media
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mock-media
+          path: mock/media
+          retention-days: 1
+
   apple:
+    needs: media
     name: ${{ matrix.kind == 'iphone' && 'iPhone' || 'iPad' }}
     if: inputs.only != 'android' && inputs.only != 'mac'
     runs-on: ${{ inputs.runner }}
@@ -42,8 +60,18 @@ jobs:
       - name: Xcode 26
         run: bash apps/apple/scripts/select-xcode.sh
 
+      # Not from Homebrew, which builds from source on the Intel Macs. Only the engines part needs ffmpeg itself.
       - name: Tools
-        run: brew install xcodegen ffmpeg
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP" && echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          [ "${{ inputs.part }}" = tour ] || brew install ffmpeg
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: mock-media
+          path: mock/media
 
       - name: Mock Plex server
         run: |
@@ -164,6 +192,7 @@ jobs:
           retention-days: 7
 
   mac:
+    needs: media
     name: Mac
     if: inputs.part != 'engines' && (inputs.only == 'both' || inputs.only == 'apple' || inputs.only == 'mac')
     runs-on: ${{ inputs.runner }}
@@ -174,8 +203,17 @@ jobs:
       - name: Xcode 26
         run: bash apps/apple/scripts/select-xcode.sh
 
+      # Not from Homebrew, which builds from source on the Intel Macs. Only the engines part needs ffmpeg itself.
       - name: Tools
-        run: brew install xcodegen ffmpeg
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP" && echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: mock-media
+          path: mock/media
 
       - name: Mock Plex server
         run: |
