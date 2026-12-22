@@ -98,6 +98,7 @@ jobs:
             MARKETING_VERSION="$(cat ../../VERSION)" CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= > test.log 2>&1 || failed=1
           grep -E "error:|Test Case|TEST (SUCCEEDED|FAILED)" test.log | tee "$RUNNER_TEMP/out/${{ matrix.kind }}-tour.txt" || true
           grep -A150 "TOUR-TEST" test.log | head -1500 > "$RUNNER_TEMP/out/${{ matrix.kind }}-tour-tree.txt" || true
+          head -c 60000 "$RUNNER_TEMP/out/${{ matrix.kind }}-tour-tree.txt" || true
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/tour.xcresult" --output-path "$RUNNER_TEMP/shots" || true
           OUT="$RUNNER_TEMP/out" SHOTS="$RUNNER_TEMP/shots" KIND=${{ matrix.kind }} python3 - <<'PY' || true
           import json, os, re, shutil

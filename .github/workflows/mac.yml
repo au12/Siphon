@@ -2,6 +2,12 @@ name: Mac app
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Which Mac to build on (GitHub is sometimes short of Apple silicon ones)
+        type: choice
+        options: [macos-26, macos-26-intel]
+        default: macos-26
   workflow_call:
     inputs:
       version:
@@ -18,7 +24,7 @@ permissions:
 jobs:
   build:
     name: Test and build the Mac app
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 60
     defaults:
       run:
@@ -56,8 +62,10 @@ jobs:
 
       - name: Generate Xcode project
         run: |
-          brew install xcodegen
-          xcodegen generate
+          curl -sSfL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
 
       - name: Developer ID certificates
         run: bash scripts/apple-sign.sh setup
