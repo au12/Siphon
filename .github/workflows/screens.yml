@@ -17,6 +17,11 @@ on:
         type: choice
         options: [all, tour, engines]
         default: all
+      runner:
+        description: The Mac to run on; the Intel ones are slower, for when GitHub has no other free
+        type: choice
+        options: [macos-26, macos-26-intel, macos-15-intel]
+        default: macos-26
 
 permissions:
   contents: write
@@ -25,7 +30,7 @@ jobs:
   apple:
     name: ${{ matrix.kind == 'iphone' && 'iPhone' || 'iPad' }}
     if: inputs.only != 'android' && inputs.only != 'mac'
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -161,7 +166,7 @@ jobs:
   mac:
     name: Mac
     if: inputs.part != 'engines' && (inputs.only == 'both' || inputs.only == 'apple' || inputs.only == 'mac')
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
