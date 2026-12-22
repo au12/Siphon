@@ -128,6 +128,12 @@ class TourTest {
             "Movies", "TV Shows", "Music", "Collections", "Playlists" -> {
                 tapTab("Library")
                 if (find(place, exact = true) == null) tapTab("Library")
+                // The row of places goes on past the edge of a small phone.
+                if (find(place, exact = true) == null) find("Movies", exact = true)?.let {
+                    val y = Rect().also(it::getBoundsInScreen).centerY()
+                    shell("input swipe ${metrics.widthPixels * 4 / 5} $y ${metrics.widthPixels / 5} $y 300")
+                    Thread.sleep(700)
+                }
                 tap(place, exact = true)
             }
             "Settings" -> { tapTab("Home"); tap("Settings and profile") }
