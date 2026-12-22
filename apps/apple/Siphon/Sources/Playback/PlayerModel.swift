@@ -332,6 +332,8 @@ final class PlayerModel {
             ("sub-auto", "no"), ("subs-fallback", "yes"), ("subs-match-os-language", "yes"),
             ("target-colorspace-hint", hdr ? "yes" : "no"), ("demuxer-max-bytes", "150MiB"), ("cache", "yes"),
         ]
+        // End-to-end runs keep mpv's own account of what it did beside the app's log.
+        if Demo.server != nil { opts.append(("log-file", Log.shared.fileURL.deletingLastPathComponent().appendingPathComponent("mpv-log.txt").path)) }
         opts += subtitleStyle.mpvOptions
         switch subtitleStyle.font {
         case "serif": opts.append(("sub-font", "Georgia"))

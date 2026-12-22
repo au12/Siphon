@@ -18,6 +18,10 @@ struct RootView: View {
                 SignInView().transition(.opacity)
             case .signedIn:
                 MainView().transition(.opacity)
+                    #if os(macOS)
+                    // The player covers the window, so the page's title and buttons step aside.
+                    .toolbar(app.playing != nil || app.streaming != nil ? .hidden : .automatic, for: .windowToolbar)
+                    #endif
             }
             #if os(macOS)
             if let r = app.playing {
