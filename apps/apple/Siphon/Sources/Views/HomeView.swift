@@ -129,6 +129,25 @@ struct StatusNotices: View {
     }
 }
 
+/// One line for a screen that needs its room: no connection, and what the grey means. A tap tries again.
+struct OfflineLine: View {
+    @Environment(Session.self) private var session
+    @Environment(\.theme) private var theme
+    var body: some View {
+        Button { session.retry() } label: {
+            HStack(spacing: 9) {
+                Image(systemName: "wifi.slash").font(.system(size: 14)).foregroundStyle(theme.accent)
+                Text("Offline. Greyed-out titles need your server.").font(.ui(.footnote)).foregroundStyle(theme.text2).lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Tries again")
+    }
+}
+
 /// One tap into each library, with how much is in it.
 struct LibraryTiles: View {
     @Environment(Session.self) private var session

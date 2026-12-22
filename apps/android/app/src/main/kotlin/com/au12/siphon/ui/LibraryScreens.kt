@@ -178,7 +178,7 @@ private fun VideoLibrary(nav: Nav, section: PlexDirectory) {
                 horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 item(key = "head", span = full) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (state.link is Session.Link.Offline) StatusNotices(nav)
+                        if (state.link is Session.Link.Offline) OfflineLine { app.session.retry() }
                         if (!searching) Modes(mode) { mode = it; LibraryMemory.setMode(section.key, it) }
                         SearchField(text, { text = it }, "Find in ${section.title}")
                         if (!searching) Filters(query, filtered, shown?.genres ?: emptyList(), ::change)

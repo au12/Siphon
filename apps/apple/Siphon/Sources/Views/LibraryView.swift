@@ -113,7 +113,7 @@ struct VideoLibraryView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    if case .offline = session.link { StatusNotices() }
+                    if case .offline = session.link { OfflineLine() }
                     if !searching {
                         Picker("Show", selection: $mode) {
                             Text("All").tag("library")

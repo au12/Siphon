@@ -29,13 +29,19 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -43,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -54,6 +61,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import com.au12.siphon.DeviceMarks
 import com.au12.siphon.SiphonApp
 import com.au12.siphon.core.DownloadRecord
@@ -62,8 +71,8 @@ import com.au12.siphon.core.Format
 import com.au12.siphon.core.PlexMetadata
 import com.au12.siphon.player.PlayQueue
 import com.au12.siphon.player.PlayerActivity
-import kotlinx.coroutines.launch
 import java.io.File
+import kotlinx.coroutines.launch
 
 /** A short message at the foot of the screen. */
 fun toast(text: String) = Toast.makeText(SiphonApp.instance, text, Toast.LENGTH_SHORT).show()
@@ -293,6 +302,43 @@ fun SeeAll(text: String, onClick: () -> Unit) {
     Row(Modifier.clip(RoundedCornerShape(50)).clickable(role = Role.Button, onClick = onClick).padding(start = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, color = t.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = t.accent, modifier = Modifier.size(20.dp))
+    }
+}
+
+/**
+ * A panel that rises from the bottom, open to its full height. When what's in it grows while it opens (a list that was
+ * still loading), Material leaves it where it was first headed, with its buttons below the screen; [settle] is whatever
+ * changes its height, and each change moves it to where it belongs.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Sheet(onDismiss: () -> Unit, vararg settle: Any?, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val t = LocalSiphon.current
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = t.bg) {
+        // The panel is a window of its own, so the system's buttons need telling about the theme here too.
+        val view = LocalView.current
+        val window = (view.parent as? DialogWindowProvider)?.window
+        if (window != null) SideEffect {
+            window.isNavigationBarContrastEnforced = false
+            WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = t.isLight
+        }
+        LaunchedEffect(*settle) {
+            repeat(3) { withFrameNanos { } }
+            sheet.expand()
+        }
+        content()
+    }
+}
+
+/** One line for a screen that needs its room: no connection, and what the grey means. A tap tries again. */
+@Composable
+fun OfflineLine(modifier: Modifier = Modifier, onRetry: () -> Unit) {
+    val t = LocalSiphon.current
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(50)).clickable(onClickLabel = "Try again", role = Role.Button, onClick = onRetry).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(SiphonIcons.Offline, null, tint = t.accent, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(9.dp))
+        Text("Offline. Greyed-out titles need your server.", color = t.text2, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

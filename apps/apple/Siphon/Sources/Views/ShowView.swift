@@ -187,9 +187,7 @@ struct ShowView: View {
                 if !Device.isPhone { shuffleButton; downloadMenu(pack, episodes, ready); keepButton; watchedButton(pack); Spacer(minLength: 0) } else { shuffleButton.labelStyle(.iconOnly) }
             }
             if Device.isPhone {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) { downloadMenu(pack, episodes, ready); keepButton; watchedButton(pack) }
-                }
+                FlowRow(spacing: 10) { downloadMenu(pack, episodes, ready); keepButton; watchedButton(pack) }.frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }

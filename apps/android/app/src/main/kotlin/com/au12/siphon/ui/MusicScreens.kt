@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -263,7 +262,7 @@ fun NowPlayingSheet(onDismiss: () -> Unit) {
     var scrub by remember { mutableStateOf<Float?>(null) }
     var tab by remember { mutableStateOf("lyrics") }
     val track = queue.getOrNull(index)
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = t.bg) {
+    Sheet(onDismiss, track == null, tab) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (track == null) { EmptyState("Nothing playing", "Pick an album or a playlist to listen to."); return@Column }
             Row(verticalAlignment = Alignment.CenterVertically) {

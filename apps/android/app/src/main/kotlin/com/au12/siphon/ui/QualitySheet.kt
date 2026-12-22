@@ -18,10 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -54,7 +51,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Picks a quality for a title or a batch of episodes, with the size and what it will look like, and starts the download. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QualitySheet(items: List<PlexMetadata>, onDismiss: () -> Unit) {
     val t = LocalSiphon.current
@@ -104,7 +100,7 @@ fun QualitySheet(items: List<PlexMetadata>, onDismiss: () -> Unit) {
         selected = options.firstOrNull { it.preset.id == pref && !it.unavailable }?.preset?.id ?: recommended
     }
     val choice = options.firstOrNull { it.preset.id == selected }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = t.bg) {
+    Sheet(onDismiss, full == null && error == null, selected, pastLimit) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val first = items.first()
             Text(if (items.size == 1) (if (first.type == "episode") "${first.grandparentTitle ?: ""} · ${first.episodeLabel ?: ""}" else first.title) else "${items.size} episodes",

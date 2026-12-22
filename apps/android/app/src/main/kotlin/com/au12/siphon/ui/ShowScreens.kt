@@ -257,7 +257,7 @@ private fun ShowActions(pack: ShowPack, info: PlexMetadata, season: Int?, episod
     if (isWide()) FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { main(Modifier); queueButton(); shuffle("Shuffle"); rest() }
     else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { main(Modifier.weight(1f)); queueButton(); shuffle("") }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) { rest() }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { rest() }
     }
 }
 
@@ -369,7 +369,7 @@ fun DetailScreen(nav: Nav, item: PlexMetadata) {
                 if (isWide()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { play(Modifier); more() }
                 else {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { play(Modifier.weight(1f)) }
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) { more() }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { more() }
                 }
                 m.progress?.takeIf { !m.isWatched }?.let { p ->
                     Column(Modifier.widthIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { ThinBar(p); m.timeLabel?.let { Text(it, color = t.text3, fontSize = 12.sp) } }

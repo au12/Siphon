@@ -108,9 +108,13 @@ class TourTest {
     private fun scrollTo(label: String) {
         repeat(6) {
             if (find(label) != null) return
-            shell("input swipe ${metrics.widthPixels * 2 / 3} ${metrics.heightPixels * 3 / 4} ${metrics.widthPixels * 2 / 3} ${metrics.heightPixels / 3} 300")
-            Thread.sleep(700)
+            swipeUp()
         }
+    }
+
+    private fun swipeUp() {
+        shell("input swipe ${metrics.widthPixels * 2 / 3} ${metrics.heightPixels * 3 / 4} ${metrics.widthPixels * 2 / 3} ${metrics.heightPixels / 3} 300")
+        Thread.sleep(700)
     }
 
     private fun back() { shell("input keyevent 4"); Thread.sleep(700) }
@@ -235,8 +239,8 @@ class TourTest {
         see("Plex account"); wait(1)
         shot("30-settings")
         listOf("Plex account", "Server", "Trackers", "Streaming quality", "Player", "Subtitles", "Downloads", "Storage", "Look", "Help and support", "About").forEachIndexed { i, page ->
-            scrollTo(page)
-            tap(lastOnPage(page))
+            repeat(6) { if (onPage(page) == null) swipeUp() }
+            tap(onPage(page) ?: throw AssertionError("No $page row in Settings"))
             wait(1)
             shot("%02d-settings-%s".format(31 + i, page.lowercase().replace(' ', '-')))
             back()
@@ -244,13 +248,12 @@ class TourTest {
         }
     }
 
-    private fun lastOnPage(label: String): AccessibilityNodeInfo {
-        see(label)
+    private fun onPage(label: String): AccessibilityNodeInfo? {
         ui.clearCache()
         val all = mutableListOf<Pair<Rect, AccessibilityNodeInfo>>()
         windows().forEach { w -> walk(w.root) { n -> if (n.isVisibleToUser && n.text?.toString()?.startsWith(label) == true) all += Rect().also { n.getBoundsInScreen(it) } to n } }
         val bar = metrics.heightPixels - 80 * metrics.density
-        return all.filter { if (wide) it.first.left > 250 * metrics.density else it.first.centerY() < bar }.minBy { it.first.top }.second
+        return all.filter { if (wide) it.first.left > 250 * metrics.density else it.first.centerY() < bar }.minByOrNull { it.first.top }?.second
     }
 
     /** No connection at all: the same library, at once, with what isn't on the device greyed out. */
@@ -265,7 +268,7 @@ class TourTest {
         see("Offline", 60_000); wait(1)
         shot("41-offline-home")
         go("Movies")
-        see("Brass Garden", 5_000); wait(1)
+        see("8 movies", 5_000); wait(1)
         shot("42-offline-movies")
         go("TV Shows")
         // A show never opened while online, so it can only come from the copy made in the background.

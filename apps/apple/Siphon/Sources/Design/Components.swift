@@ -433,3 +433,43 @@ extension DownloadRecord {
         }
     }
 }
+
+/// Buttons side by side, going on to a next line when they don't fit, so none is ever off the edge of the screen.
+struct FlowRow: Layout {
+    var spacing: CGFloat = 10
+
+    private func lines(_ width: CGFloat, _ subviews: Subviews) -> [(height: CGFloat, items: [(index: Int, size: CGSize)])] {
+        var lines: [(height: CGFloat, items: [(index: Int, size: CGSize)])] = []
+        var used: CGFloat = 0
+        for (i, view) in subviews.enumerated() {
+            let size = view.sizeThatFits(.unspecified)
+            if lines.isEmpty || used + spacing + size.width > width {
+                lines.append((size.height, [(i, size)]))
+                used = size.width
+            } else {
+                lines[lines.count - 1].items.append((i, size))
+                lines[lines.count - 1].height = max(lines[lines.count - 1].height, size.height)
+                used += spacing + size.width
+            }
+        }
+        return lines
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let all = lines(proposal.width ?? .infinity, subviews)
+        let width = all.map { line in line.items.reduce(0) { $0 + $1.size.width } + spacing * CGFloat(line.items.count - 1) }.max() ?? 0
+        return CGSize(width: width, height: all.reduce(0) { $0 + $1.height } + spacing * CGFloat(max(all.count - 1, 0)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for line in lines(bounds.width, subviews) {
+            var x = bounds.minX
+            for item in line.items {
+                subviews[item.index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(item.size))
+                x += item.size.width + spacing
+            }
+            y += line.height + spacing
+        }
+    }
+}
