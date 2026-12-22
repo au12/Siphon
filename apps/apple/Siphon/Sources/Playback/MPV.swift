@@ -219,11 +219,13 @@ final class MPVMetalLayer: CAMetalLayer {
         set { if Int(newValue.width) > 1 && Int(newValue.height) > 1 { super.drawableSize = newValue } }
     }
 
+    /// Set from mpv's video thread, but only the main thread may change it. Never wait for the main thread here: it may
+    /// be asking mpv something, which mpv answers only once its video is set up, and the two would wait for good.
     override var wantsExtendedDynamicRangeContent: Bool {
         get { super.wantsExtendedDynamicRangeContent }
         set {
             if Thread.isMainThread { super.wantsExtendedDynamicRangeContent = newValue } else {
-                DispatchQueue.main.sync { super.wantsExtendedDynamicRangeContent = newValue }
+                DispatchQueue.main.async { self.wantsExtendedDynamicRangeContent = newValue }
             }
         }
     }

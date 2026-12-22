@@ -250,6 +250,7 @@ jobs:
             SIPHON_DEMO=http://127.0.0.1:32400 "$app/Contents/MacOS/Siphon" "$@" >> "$out/mac-tour-log.txt" 2>&1 &
             pid=$!; sleep "${WAIT:-14}"
             if kill -0 $pid 2>/dev/null; then echo "$name: running" >> "$out/mac-tour.txt"; else echo "$name: THE APP ENDED" >> "$out/mac-tour.txt"; fi
+            if [ -n "${WAIT:-}" ]; then sample $pid 2 -file "$out/mac-sample-$name.txt" >/dev/null 2>&1 || true; fi
             window=$("$RUNNER_TEMP/window" $pid || true)
             screencapture -x -o ${window:+-l$window} "$out/mac-tour-$name.png" || echo "$name: no picture" >> "$out/mac-tour.txt"
             kill $pid 2>/dev/null || true

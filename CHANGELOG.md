@@ -21,6 +21,7 @@ Siphon is rebuilt. Your whole library lives on the device, so it opens at once a
 ### Fixed
 - **Signing in.** Signing in with an email and password stopped halfway: closing the sign-in screen cancelled the steps that follow it. It now carries on until your library is open, tries again by itself when Plex is slow, and says what went wrong when something does.
 - **A sign-in that has run out** no longer empties the app. Your library and downloads stay, and a line on Home asks you to sign in again.
+- **A video that could freeze as it started** on iPhone, iPad and Mac, when the player and the app each waited for the other, now always starts.
 
 ### Faster
 - **Pages open from the device first.** Libraries, shows and searches in a library no longer wait for the server. Siphon checks for changes in the background and only fetches what's different.
