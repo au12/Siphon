@@ -39,7 +39,7 @@ struct DownloadsView: View {
                 }
             }
             .listRowBackground(Color.clear).listRowSeparator(.hidden)
-            .listRowInsets(EdgeInsets(top: 5, leading: Screen.margin, bottom: 5, trailing: Screen.margin))
+            .listRowInsets(EdgeInsets(top: 5, leading: Screen.listMargin, bottom: 5, trailing: Screen.listMargin))
 
             if downloads.records.isEmpty {
                 EmptyState(icon: "arrow.down.circle", title: "Take something with you",

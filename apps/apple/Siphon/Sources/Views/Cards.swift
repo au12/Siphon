@@ -165,6 +165,14 @@ struct PosterStrip: View {
 
 enum Screen {
     static var margin: CGFloat { Device.isPhone ? 16 : 24 }
+    /// The same margin for a row in a list, which brings some of its own on iPad and all of it on the Mac.
+    static var listMargin: CGFloat {
+        #if os(macOS)
+        0
+        #else
+        Device.isPhone ? 16 : 8
+        #endif
+    }
 }
 
 /// Everything in one of the server's rows.

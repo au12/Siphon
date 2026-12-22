@@ -73,7 +73,7 @@ struct QueueView: View {
                 .padding(.vertical, 6)
             }
             .listRowBackground(Color.clear).listRowSeparator(.hidden)
-            .listRowInsets(EdgeInsets(top: 4, leading: Screen.margin, bottom: 4, trailing: Screen.margin))
+            .listRowInsets(EdgeInsets(top: 4, leading: Screen.listMargin, bottom: 4, trailing: Screen.listMargin))
             .moveDisabled(true)
 
             Section {
