@@ -226,7 +226,7 @@ jobs:
         run: |
           set -o pipefail
           xcodegen generate
-          xcodebuild -project Siphon.xcodeproj -scheme Siphon -configuration Debug -destination 'generic/platform=macOS' \
+          xcodebuild -project Siphon.xcodeproj -scheme SiphonMac -configuration Debug -destination 'generic/platform=macOS' \
             -derivedDataPath build MARKETING_VERSION="$(cat ../../VERSION)" CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= build \
             2>&1 | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
           grep -q "BUILD SUCCEEDED" build.log
