@@ -478,7 +478,7 @@ struct NowPlayingView: View {
                         Text("Up next").tag("queue")
                     }
                     .pickerStyle(.segmented)
-                    if tab == "lyrics" { LyricsView() } else { QueueView() }
+                    if tab == "lyrics" { LyricsView() } else { MusicQueueView() }
                 } else {
                     EmptyState(icon: "music.note", title: "Nothing playing", message: "Pick an album or a playlist to listen to.")
                 }
@@ -529,7 +529,7 @@ struct LyricsView: View {
     }
 }
 
-struct QueueView: View {
+struct MusicQueueView: View {
     @Environment(\.theme) private var theme
     var body: some View {
         let player = MusicPlayer.shared
