@@ -236,18 +236,33 @@ jobs:
         run: |
           out="$RUNNER_TEMP/out"; mkdir -p "$out"
           app=apps/apple/build/Build/Products/Debug/Siphon.app
+          # Only Siphon's own window: the runner's desktop puts its own questions on the screen.
+          cat > "$RUNNER_TEMP/window.swift" <<'SWIFT'
+          import CoreGraphics
+          let pid = Int(CommandLine.arguments[1])!
+          let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+          let mine = all.filter { $0["kCGWindowOwnerPID"] as? Int == pid && $0["kCGWindowLayer"] as? Int == 0 }
+          if let id = mine.first?["kCGWindowNumber"] as? Int { print(id) }
+          SWIFT
+          swiftc -o "$RUNNER_TEMP/window" "$RUNNER_TEMP/window.swift"
           place() { # picture-name launch-args...
             name=$1; shift
             SIPHON_DEMO=http://127.0.0.1:32400 "$app/Contents/MacOS/Siphon" "$@" >> "$out/mac-tour-log.txt" 2>&1 &
             pid=$!; sleep 14
             if kill -0 $pid 2>/dev/null; then echo "$name: running" >> "$out/mac-tour.txt"; else echo "$name: THE APP ENDED" >> "$out/mac-tour.txt"; fi
-            screencapture -x "$out/mac-tour-$name.png" || echo "$name: no picture" >> "$out/mac-tour.txt"
-            kill $pid 2>/dev/null; wait $pid 2>/dev/null || true
+            window=$("$RUNNER_TEMP/window" $pid || true)
+            screencapture -x -o ${window:+-l$window} "$out/mac-tour-$name.png" || echo "$name: no picture" >> "$out/mac-tour.txt"
+            kill $pid 2>/dev/null || true
+            wait $pid 2>/dev/null || true
           }
           place 01-home -screen home; place 14-search -screen search; place 15-downloads -screen downloads -demoQueue YES
-          place 21-queue -demoPlayQueue YES -screen queue; place 30-settings -screen settings
+          sleep 5; place 16-downloads-later -screen downloads
+          place 20-queue-playing -demoPlayQueue YES; place 21-queue -screen queue; place 30-settings -screen settings
+          for engine in native mpv; do place 6-player-$engine -screen downloads -demoPlay $engine -demoSubs YES; done
           curl -s http://127.0.0.1:32400/mock/offline > /dev/null
           place 41-offline-home -screen home; place 45-offline-queue -screen queue; place 46-offline-downloads -screen downloads
+          sleep 5; for f in ~/Library/Logs/DiagnosticReports/Siphon*.ips; do [ -f "$f" ] && cp "$f" "$out/mac-crash-$(basename "$f" .ips | tr -c 'A-Za-z0-9\n' '-').txt"; done || true
+          find ~/Library -name siphon-log.txt -exec cp {} "$out/mac-log.txt" \; 2>/dev/null || true
           cat "$out/mac-tour.txt"
 
       - uses: actions/upload-artifact@v4
