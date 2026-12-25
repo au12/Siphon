@@ -28,9 +28,7 @@ struct PlayerSurface: View {
     @State private var mouse = CGPoint.zero
     @State private var heldUntil = Date.distantPast
     @GestureState private var holding = false
-    #if os(iOS)
-    private var keyWay: String { Demo.server == nil ? "app" : UserDefaults.standard.string(forKey: "demoKeys") ?? "app" }
-    #else
+    #if os(macOS)
     @FocusState private var focused: Bool
     #endif
 
@@ -81,10 +79,8 @@ struct PlayerSurface: View {
             if !on { heldUntil = Date() }
         }
         #if os(iOS)
-        .background {
-            if keyWay == "app" { PlayerKeys.Target(action: key) }
-            if keyWay == "buttons" { KeyboardCommands(action: key) }
-        }
+        .background { KeyboardCommands(action: key) }
+        .onAppear { TouchLog.start() }
         #else
         .focusable()
         .focusEffectDisabled()
@@ -185,7 +181,7 @@ struct PlayerSurface: View {
     private var topBar: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: narrow ? 10 : 14) {
-                Button(action: onClose) { Image(systemName: "xmark").font(.ui(.headline)) }
+                Button { Log.info("Close tapped"); onClose() } label: { Image(systemName: "xmark").font(.ui(.headline)) }
                     .buttonStyle(PlayerButtonStyle()).accessibilityLabel("Close")
                 if !narrow { titles }
                 Spacer(minLength: 0)
@@ -564,7 +560,16 @@ private struct KeyboardCommands: View {
                 command("Next chapter", "]")
                 command("Next title", "n")
                 command("Playback info", "i")
-                ForEach(0..<10, id: \.self) { n in command("Jump to \(n * 10) %", KeyEquivalent(Character(String(n)))) }
+                command("Jump to 0 %", "0")
+                command("Jump to 10 %", "1").accessibilityHidden(true)
+                command("Jump to 20 %", "2").accessibilityRepresentation { EmptyView() }
+                command("Jump to 30 %", "3").accessibilityElement(children: .ignore).accessibilityHidden(true)
+                command("Jump to 40 %", "4").accessibilityLabel("").accessibilityHidden(true)
+                command("Jump to 50 %", "5").buttonStyle(Unseen())
+                command("Jump to 60 %", "6").buttonStyle(Unseen()).accessibilityHidden(true)
+                command("Jump to 70 %", "7").hidden()
+                command("Jump to 80 %", "8").frame(width: 0, height: 0).clipped()
+                command("Jump to 90 %", "9").accessibilityElement(children: .contain).accessibilityHidden(true)
             }
         }
         .opacity(0)
@@ -582,6 +587,43 @@ private struct KeyboardCommands: View {
         }
         .keyboardShortcut(key, modifiers: modifiers)
     }
+}
+#endif
+
+#if os(iOS)
+private struct Unseen: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Color.clear.frame(width: 1, height: 1) }
+}
+
+/// Demo only: what each touch in the player lands on.
+@MainActor final class TouchLog: NSObject, UIGestureRecognizerDelegate {
+    static let shared = TouchLog()
+    static func start() {
+        guard Demo.server != nil else { return }
+        Task {
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+                for w in scene.windows where !(w.gestureRecognizers ?? []).contains(where: { $0.name == "touchlog" }) {
+                    let g = UITapGestureRecognizer(target: shared, action: #selector(tapped))
+                    g.name = "touchlog"
+                    g.cancelsTouchesInView = false
+                    g.delegate = shared
+                    w.addGestureRecognizer(g)
+                }
+            }
+        }
+    }
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        let w = g.view as? UIWindow
+        let at = touch.location(in: w)
+        var chain: [String] = []
+        var v = touch.view
+        while let u = v, chain.count < 5 { chain.append("\(type(of: u))\(u.frame.integral)"); v = u.superview }
+        Log.info("Touch at \(Int(at.x)),\(Int(at.y)) in \(w.map { String(describing: type(of: $0)) } ?? "?"): \(chain.joined(separator: " < ")) recognizers \((touch.gestureRecognizers ?? []).map { "\(type(of: $0)):\($0.state.rawValue)" }.joined(separator: ","))")
+        return true
+    }
+    @objc private func tapped(_ g: UIGestureRecognizer) { Log.info("Touch: tap ended") }
 }
 #endif
 
