@@ -16,7 +16,7 @@ struct SignInView: View {
     @Environment(\.theme) private var theme
     @Environment(\.openURL) private var openURL
 
-    private enum Field: Hashable { case login, password, code }
+    private enum Field: Hashable { case login, password, shownPassword, code }
     @State private var login = ""
     @State private var password = ""
     @State private var code = ""
@@ -78,7 +78,7 @@ struct SignInView: View {
     private var form: some View {
         VStack(spacing: 14) {
             VStack(spacing: 0) {
-                field(icon: "person") {
+                field(icon: "person", .login) {
                     TextField("Email or username", text: $login)
                         .textContentType(.username)
                         .autocorrectionDisabled()
@@ -88,28 +88,22 @@ struct SignInView: View {
                         #endif
                         .submitLabel(.next)
                         .focused($focus, equals: .login)
-                        .onSubmit { focus = .password }
+                        .onSubmit { focus = passwordFocus }
                         .accessibilityIdentifier("signin-login")
                 }
                 Divider().overlay(theme.line)
-                field(icon: "lock") {
-                    Group {
-                        if showPassword {
-                            TextField("Password", text: $password)
-                        } else {
-                            SecureField("Password", text: $password)
-                        }
+                field(icon: "lock", passwordFocus) {
+                    // Both fields stay, and the keyboard moves between them. Swapping one for the other left the
+                    // keyboard with a field that was gone, so nothing typed after "Show password" arrived.
+                    ZStack {
+                        passwordField(SecureField("Password", text: $password), .password, visible: !showPassword)
+                        passwordField(TextField("Password", text: $password), .shownPassword, visible: showPassword)
                     }
-                    .textContentType(.password)
-                    .autocorrectionDisabled()
-                    #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                    #endif
-                    .submitLabel(needsCode ? .next : .go)
-                    .focused($focus, equals: .password)
-                    .onSubmit { if needsCode { focus = .code } else { submit() } }
-                    .accessibilityIdentifier("signin-password")
-                    Button { showPassword.toggle() } label: {
+                    Button {
+                        let typing = focus == .password || focus == .shownPassword
+                        showPassword.toggle()
+                        if typing { focus = passwordFocus }
+                    } label: {
                         Image(systemName: showPassword ? "eye.slash" : "eye").foregroundStyle(theme.text3)
                     }
                     .buttonStyle(.plain)
@@ -117,7 +111,7 @@ struct SignInView: View {
                 }
                 if needsCode {
                     Divider().overlay(theme.line)
-                    field(icon: "number") {
+                    field(icon: "number", .code) {
                         TextField("6-digit code from your authenticator", text: $code)
                             .textContentType(.oneTimeCode)
                             #if os(iOS)
@@ -171,7 +165,7 @@ struct SignInView: View {
         }
     }
 
-    private func field<Content: View>(icon: String, @ViewBuilder _ content: () -> Content) -> some View {
+    private func field<Content: View>(icon: String, _ which: Field, @ViewBuilder _ content: () -> Content) -> some View {
         HStack(spacing: 12) {
             Image(systemName: icon).foregroundStyle(theme.text3).frame(width: 20)
             content()
@@ -180,13 +174,34 @@ struct SignInView: View {
         .foregroundStyle(theme.text)
         .padding(.horizontal, 16)
         .frame(minHeight: 52)
+        // The text itself is only a thin line of the row.
+        .contentShape(Rectangle())
+        .onTapGesture { if focus != which { focus = which } }
+    }
+
+    private var passwordFocus: Field { showPassword ? .shownPassword : .password }
+
+    private func passwordField(_ text: some View, _ which: Field, visible: Bool) -> some View {
+        text
+            .textContentType(.password)
+            .autocorrectionDisabled()
+            #if os(iOS)
+            .textInputAutocapitalization(.never)
+            #endif
+            .submitLabel(needsCode ? .next : .go)
+            .focused($focus, equals: which)
+            .onSubmit { if needsCode { focus = .code } else { submit() } }
+            .opacity(visible ? 1 : 0)
+            .allowsHitTesting(visible)
+            .accessibilityHidden(!visible)
+            .accessibilityIdentifier(visible ? "signin-password" : "signin-password-hidden")
     }
 
     private func submit() {
         guard !working else { return }
         let login = login.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !login.isEmpty else { error = "Enter the email or username of your Plex account."; focus = .login; return }
-        guard !password.isEmpty else { error = "Enter your Plex password."; focus = .password; return }
+        guard !password.isEmpty else { error = "Enter your Plex password."; focus = passwordFocus; return }
         if needsCode && code.count < 6 { error = "Enter the 6-digit code from your authenticator app."; focus = .code; return }
         error = nil
         working = true

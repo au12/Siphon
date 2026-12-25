@@ -28,7 +28,9 @@ struct PlayerSurface: View {
     @State private var mouse = CGPoint.zero
     @State private var heldUntil = Date.distantPast
     @GestureState private var holding = false
+    #if os(macOS)
     @FocusState private var focused: Bool
+    #endif
 
     /// The play queue always moves on; otherwise Settings decides whether the next episode plays by itself.
     private var autoNext: Bool { prefs.autoplayNext || !PlayQueue.shared.isEmpty }
@@ -62,7 +64,7 @@ struct PlayerSurface: View {
         .animation(.spring(duration: 0.3), value: flash)
         .task(id: HideKey(last: lastInteraction, paused: model.paused, scrubbing: scrubbing != nil)) {
             try? await Task.sleep(nanoseconds: 3_500_000_000)
-            guard !Task.isCancelled, !model.paused, scrubbing == nil else { return }
+            guard !Task.isCancelled, !model.paused, scrubbing == nil, !holdsControls else { return }
             controls = false
             #if os(macOS)
             if NSApp.isActive { NSCursor.setHiddenUntilMouseMoves(true) }
@@ -76,18 +78,32 @@ struct PlayerSurface: View {
             model.holdFast(on)
             if !on { heldUntil = Date() }
         }
+        #if os(iOS)
+        .background { KeyboardCommands(action: key) }
+        #else
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
         .onAppear { focused = true }
-        .onKeyPress(phases: [.down, .repeat], action: key)
-        #if os(macOS)
+        .onKeyPress(phases: [.down, .repeat]) { press in
+            // Shortcuts with Command belong to the system and the menus.
+            guard press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
+            return key(press.characters.lowercased(), press.key, press.modifiers.contains(.shift), press.phase == .repeat) ? .handled : .ignored
+        }
         .onContinuousHover { hover in
             guard case .active(let at) = hover, abs(at.x - mouse.x) + abs(at.y - mouse.y) > 2 else { return }
             mouse = at
             if !controls || Date().timeIntervalSince(lastInteraction) > 0.5 { poke() }
         }
         #endif
+    }
+
+    /// VoiceOver and Switch Control move through the controls one by one, so for them the controls stay.
+    private var holdsControls: Bool {
+        #if os(iOS)
+        if UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning { return true }
+        #endif
+        return Demo.server != nil && UserDefaults.standard.bool(forKey: "demoHoldControls")
     }
 
     private struct HideKey: Equatable { var last: Date; var paused: Bool; var scrubbing: Bool }
@@ -134,7 +150,7 @@ struct PlayerSurface: View {
                 Button { model.togglePause(); poke() } label: {
                     Image(systemName: model.paused ? "play.fill" : "pause.fill").font(.system(size: 44)).frame(width: 68, height: 68).contentShape(Rectangle())
                 }
-                .accessibilityLabel(model.paused ? "Play" : "Pause")
+                .accessibilityLabel(model.paused ? "Play" : "Pause").accessibilityIdentifier("player-play")
                 Button { model.skip(10); poke() } label: { Image(systemName: "goforward.10").font(.system(size: 30)).frame(width: 56, height: 56).contentShape(Rectangle()) }
                     .accessibilityLabel("Forward 10 seconds")
             }
@@ -165,7 +181,7 @@ struct PlayerSurface: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: narrow ? 10 : 14) {
                 Button(action: onClose) { Image(systemName: "xmark").font(.ui(.headline)) }
-                    .buttonStyle(PlayerButtonStyle()).accessibilityLabel("Close")
+                    .buttonStyle(PlayerButtonStyle()).accessibilityLabel("Close").accessibilityIdentifier("player-close")
                 if !narrow { titles }
                 Spacer(minLength: 0)
                 if model.canPictureInPicture {
@@ -441,7 +457,9 @@ struct PlayerSurface: View {
     private func toggleControls() {
         // The tap that ends holding for double speed isn't one for the controls.
         guard Date().timeIntervalSince(heldUntil) > 0.35 else { return }
+        #if os(macOS)
         focused = true
+        #endif
         controls.toggle()
         if controls { lastInteraction = Date() }
     }
@@ -470,12 +488,11 @@ struct PlayerSurface: View {
         Task { try? await Task.sleep(nanoseconds: 600_000_000); if flash == symbol { flash = nil } }
     }
 
-    /// Keyboards on the Mac and iPad. Listed in docs/playback.md.
-    private func key(_ press: KeyPress) -> KeyPress.Result {
-        guard !locked, model.error == nil else { return .ignored }
-        let far = press.modifiers.contains(.shift)
-        switch press.key {
-        case .space: model.togglePause()
+    /// Keyboards on the Mac and iPad. Listed in docs/playback.md. Says whether the key did something.
+    private func key(_ character: String, _ key: KeyEquivalent, _ far: Bool, _ held: Bool) -> Bool {
+        guard !locked, model.error == nil else { return false }
+        switch key {
+        case .space: if !held { model.togglePause() }
         case .leftArrow: model.skip(far ? -60 : -10)
         case .rightArrow: model.skip(far ? 60 : 10)
         #if os(macOS)
@@ -484,38 +501,86 @@ struct PlayerSurface: View {
         #endif
         case .escape:
             #if os(macOS)
-            if let w = NSApp.keyWindow, w.styleMask.contains(.fullScreen) { w.toggleFullScreen(nil); return .handled }
+            if let w = NSApp.keyWindow, w.styleMask.contains(.fullScreen) { w.toggleFullScreen(nil); return true }
             #endif
-            onClose()
-            return .handled
+            if !held { onClose() }
+            return true
         default:
-            // Shortcuts with Command belong to the system and the menus.
-            guard press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
-            switch press.characters.lowercased() {
-            case "k": model.togglePause()
+            switch character {
+            case "k": if !held { model.togglePause() }
             case "j": model.skip(-10)
             case "l": model.skip(10)
-            case "c": model.cycleSubtitles()
+            case "c": if !held { model.cycleSubtitles() }
             case "[": model.previousChapter()
             case "]": model.nextChapter()
-            case "n": if next != nil, press.phase == .down { onNext() }
-            case "i": showInfo.toggle()
+            case "n": if next != nil, !held { onNext() }
+            case "i": if !held { showInfo.toggle() }
             #if os(macOS)
-            case "m": model.toggleMute()
-            case "f": toggleFullScreen()
+            case "m": if !held { model.toggleMute() }
+            case "f": if !held { toggleFullScreen() }
             #endif
             case let d where d.count == 1 && d.first!.isASCII && d.first!.isNumber: model.seek(to: model.duration * Double(d)! / 10)
-            default: return .ignored
+            default: return false
             }
         }
         poke()
-        return .handled
+        return true
     }
 
     #if os(macOS)
     private func toggleFullScreen() { NSApp.keyWindow?.toggleFullScreen(nil) }
     #endif
 }
+
+#if os(iOS)
+/// The keys of a keyboard connected to an iPad or iPhone, as shortcuts of buttons nobody sees. Nothing in the player may
+/// hold the keyboard (a focusable view, or a first responder of our own): the on-screen keyboard then comes up over the
+/// picture as soon as one of the player's menus opens.
+private struct KeyboardCommands: View {
+    var action: (_ character: String, _ key: KeyEquivalent, _ shift: Bool, _ held: Bool) -> Bool
+    @State private var last = Last()
+
+    private final class Last { var name = ""; var at = Date.distantPast }
+
+    var body: some View {
+        ZStack {
+            command("Play or pause", .space)
+            command("Play or pause", "k")
+            command("Back 10 seconds", .leftArrow)
+            command("Forward 10 seconds", .rightArrow)
+            command("Back 1 minute", .leftArrow, .shift)
+            command("Forward 1 minute", .rightArrow, .shift)
+            command("Back 10 seconds", "j")
+            command("Forward 10 seconds", "l")
+            command("Close", .escape)
+            Group {
+                command("Next subtitles", "c")
+                command("Previous chapter", "[")
+                command("Next chapter", "]")
+                command("Next title", "n")
+                command("Playback info", "i")
+                ForEach(0..<10, id: \.self) { n in command("Jump to \(n * 10) %", KeyEquivalent(Character(String(n)))) }
+            }
+        }
+        .opacity(0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func command(_ name: String, _ key: KeyEquivalent, _ modifiers: EventModifiers = []) -> some View {
+        Button(name) {
+            // A key held down presses the button again and again, with nothing that says so.
+            let held = last.name == name && Date().timeIntervalSince(last.at) < 0.2
+            last.name = name
+            last.at = Date()
+            _ = action(String(key.character), key, modifiers.contains(.shift), held)
+        }
+        .keyboardShortcut(key, modifiers: modifiers)
+        // accessibilityHidden alone leaves a button with a shortcut there, for VoiceOver to come across.
+        .accessibilityRepresentation { EmptyView() }
+    }
+}
+#endif
 
 extension View {
     /// One of the small buttons under the timeline, big enough to hit.
@@ -539,18 +604,26 @@ private struct PlayerClock: View {
     }
 }
 
+/// Looks up the playing chapter as the picture plays; only a new one redraws the menu itself.
 private struct ChapterMenu: View {
     var model: PlayerModel
     var body: some View {
+        ChapterList(model: model, current: PlayerRules.chapter(model.chapters, at: Int64(model.position * 1000)))
+    }
+}
+
+private struct ChapterList: View {
+    var model: PlayerModel
+    var current: Int?
+    var body: some View {
         Menu {
-            // The playing chapter is looked up when the menu opens, so the button doesn't redraw as the picture plays.
-            let current = PlayerRules.chapter(model.chapters, at: Int64(model.now * 1000))
             ForEach(Array(model.chapters.enumerated()), id: \.offset) { i, c in
                 Button { model.seek(to: Double(c.startMs) / 1000) } label: {
                     if i == current { Label(title(c, i), systemImage: "checkmark") } else { Text(title(c, i)) }
                 }
             }
         } label: { Image(systemName: "list.bullet").playerIcon() }
+        .menuOrder(.fixed)
         .accessibilityLabel("Chapters")
     }
     private func title(_ c: Chapter, _ i: Int) -> String { "\(PlayerRules.chapterTitle(c, index: i)) · \(Format.clock(seconds: Double(c.startMs) / 1000))" }

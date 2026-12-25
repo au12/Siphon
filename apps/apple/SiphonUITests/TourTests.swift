@@ -260,14 +260,47 @@ final class TourTests: XCTestCase {
         shot("47-back-online")
     }
 
-    /// Shows the player's controls if they have faded, and pauses so that they stay.
+    /// The player's own buttons. The page under it stays in the hierarchy, with a Play button of its own. They have
+    /// identifiers because a symbol's name moves from the button to the picture in it once the controls have been locked.
+    private var playerPlay: XCUIElement { playerButton("player-play", "Play") }
+    private var playerPause: XCUIElement { playerButton("player-play", "Pause") }
+    private var playerClose: XCUIElement { playerButton("player-close", "Close") }
+    private func playerButton(_ id: String, _ label: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", id, label)).firstMatch
+    }
+
+    /// Shows the player's controls if they have faded, and pauses so that they stay. Faded controls aren't in the
+    /// hierarchy at all, and asking whether one is hittable just as it goes fails the test, so this only asks for its place.
     private func pausePlayer(file: StaticString = #filePath, line: UInt = #line) {
         see(app.sliders["player-timeline"], "the player", timeout: 30, file: file, line: line)
-        for _ in 0..<4 where !app.buttons["Play"].isHittable {
-            if app.buttons["Pause"].isHittable { app.buttons["Pause"].tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap() }
+        for _ in 0..<6 where !playerPlay.exists {
+            touch(playerPause)
             usleep(600_000)
         }
-        XCTAssertTrue(app.buttons["Play"].isHittable, "The player doesn't pause", file: file, line: line)
+        XCTAssertTrue(playerPlay.exists, "The player doesn't pause", file: file, line: line)
+    }
+
+    /// Closes the player, showing its controls first if they have faded.
+    private func closePlayer(file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<8 {
+            let there = playerClose.exists
+            touch(playerClose)
+            sleep(1)
+            if there, !playerClose.exists { return }
+        }
+        shot("the player that didn't close")
+        print("TOUR-TEST: the player doesn't close. Hierarchy:\n\(app.debugDescription)")
+        XCTFail("The player doesn't close", file: file, line: line)
+    }
+
+    /// Touches the middle of a control in the player, or the picture when the control has faded.
+    private func touch(_ e: XCUIElement) {
+        let place = e.exists ? e.frame : .zero
+        if place.isEmpty || !place.midX.isFinite {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+        } else {
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.midX, dy: place.midY)).tap()
+        }
     }
 
     /// Play on a title's page, which says Resume once it has been started.
@@ -275,42 +308,72 @@ final class TourTests: XCTestCase {
 
     /// The player: every menu, the chapter list, the lock, and opening and closing it again and again.
     func test5Player() {
+        app.launchArguments += ["-demoHoldControls", "YES"] // A slow simulator needs longer for a tap than they stay up.
         app.launch()
         go("Movies")
         tap(element("Field Notes"), "Field Notes") // An mp4 the built-in player streams as it is.
         for _ in 0..<5 {
             tap(startButton, "Play on the movie's page")
-            see(app.sliders["player-timeline"], "the player", timeout: 30)
-            if !app.buttons["Close"].isHittable { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap() }
-            tap(app.buttons["Close"].firstMatch, "Close in the player")
-            sleep(1)
+            pausePlayer()
+            closePlayer()
         }
         tap(startButton, "Play on the movie's page after closing the player five times")
         pausePlayer()
         shot("60-player")
-        tap(app.buttons["Chapters"].firstMatch, "the chapter list")
+        touch(app.buttons["Chapters"].firstMatch)
+        sleep(1)
+        shot("60-player-chapters")
         tap(button("The Letter"), "the second chapter")
         sleep(2)
         shot("61-player-chapter")
-        tap(app.buttons["Audio and subtitles"].firstMatch, "the audio and subtitles menu")
+        XCTAssertEqual(app.staticTexts["player-elapsed"].label, "0:07", "The chapter list doesn't move the picture")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "The on-screen keyboard is over the player")
+        touch(app.buttons["Audio and subtitles"].firstMatch)
         sleep(1)
         shot("62-player-tracks")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.7)).tap()
         sleep(1)
-        tap(app.buttons["More"].firstMatch, "the More menu")
+        touch(app.buttons["More"].firstMatch)
         sleep(1)
         shot("63-player-more")
         tap(button("Playback info"), "Playback info")
         sleep(2)
         shot("64-player-info")
         tap(app.buttons["Close playback info"].firstMatch, "the info panel's close button")
-        tap(app.buttons["More"].firstMatch, "the More menu")
+        touch(app.buttons["More"].firstMatch)
         tap(button("Lock the controls"), "Lock the controls")
         see(button("Unlock the controls"), "the unlock button")
         shot("65-player-locked")
         tap(button("Unlock the controls"), "the unlock button")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "The on-screen keyboard is over the player after its menus")
         pausePlayer()
-        tap(app.buttons["Close"].firstMatch, "Close in the player")
+        answersTouches("after its menus and the lock")
+        answersKeys()
+        answersTouches("after a key on a connected keyboard")
+        touch(app.buttons["Chapters"].firstMatch)
+        sleep(2)
+        shot("66-player-menu-after-keys")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "The on-screen keyboard is over the player after a key and a menu")
+        tap(button("Crossing"), "the third chapter")
+        closePlayer()
         see(startButton, "the movie's page after the player")
+    }
+
+    /// The play button, touched twice, plays and pauses.
+    private func answersTouches(_ when: String, file: StaticString = #filePath, line: UInt = #line) {
+        touch(playerPlay)
+        let played = playerPause.waitForExistence(timeout: 15)
+        if !played { shot("no answer to a touch"); print("TOUR-TEST: no answer to a touch \(when). Hierarchy:\n\(app.debugDescription)") }
+        XCTAssertTrue(played, "The player doesn't answer a touch \(when)", file: file, line: line)
+        touch(playerPause)
+        XCTAssertTrue(playerPlay.waitForExistence(timeout: 15), "The player doesn't pause at a touch \(when)", file: file, line: line)
+    }
+
+    /// K on a connected keyboard plays and pauses.
+    private func answersKeys(file: StaticString = #filePath, line: UInt = #line) {
+        app.typeKey("k", modifierFlags: [])
+        XCTAssertTrue(playerPause.waitForExistence(timeout: 15), "K doesn't play", file: file, line: line)
+        app.typeKey("k", modifierFlags: [])
+        XCTAssertTrue(playerPlay.waitForExistence(timeout: 15), "K doesn't pause", file: file, line: line)
     }
 }

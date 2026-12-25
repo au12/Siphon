@@ -165,6 +165,13 @@ final class SignInTests: XCTestCase {
         // A slow simulator can miss the first tap while the last sign-in is still answering, and typing with nothing
         // focused ends the test.
         for _ in 0..<4 where !(field.value(forKey: "hasKeyboardFocus") as? Bool ?? true) { sleep(1); field.tap() }
+        if !(field.value(forKey: "hasKeyboardFocus") as? Bool ?? true) {
+            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            shot.name = "no keyboard in \(id)"
+            shot.lifetime = .keepAlways
+            add(shot)
+            print("TOUR-TEST: no keyboard in \(id). Hierarchy:\n\(app.debugDescription)")
+        }
         if let current = field.value as? String, !current.isEmpty, !current.hasPrefix("Email"), current != "Password" {
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
         }
@@ -179,10 +186,13 @@ final class SignInTests: XCTestCase {
         type("signin-login", "twostep")
         type("signin-password", "wrong")
         app.buttons["signin-submit"].tap()
-        XCTAssertTrue(app.staticTexts["That email, username or password isn't right."].waitForExistence(timeout: 10))
+        let refused = app.staticTexts["That email, username or password isn't right."].waitForExistence(timeout: 30)
+        if !refused { print("TOUR-TEST: no answer to a wrong password. Hierarchy:\n\(app.debugDescription)") }
+        XCTAssertTrue(refused)
         // With the password showing, so the test can tell a wrong answer from a key the simulator dropped.
         app.buttons["Show password"].tap()
         for _ in 0..<3 where shownPassword != "siphon-demo" { type("signin-password", "siphon-demo") }
+        if shownPassword != "siphon-demo" { print("TOUR-TEST: the password wasn't typed. Hierarchy:\n\(app.debugDescription)") }
         XCTAssertEqual(shownPassword, "siphon-demo", "the password should show as typed")
         app.buttons["signin-submit"].tap()
         let code = app.descendants(matching: .any).matching(identifier: "signin-code").firstMatch

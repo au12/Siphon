@@ -34,6 +34,10 @@ FILES = {
     "hd.mp4": (["-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=24", "-f", "lavfi", "-i", "sine=frequency=550:sample_rate=48000",
                 "-t", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "30", "-c:a", "aac", "-b:a", "128k",
                 "-movflags", "+faststart"], b"\x00\x00\x00\x20ftypisom", "mp4"),
+    # Long enough that a slow simulator doesn't reach the end while it's being tapped, and small.
+    "long.mp4": (["-f", "lavfi", "-i", "testsrc=size=1280x720:rate=8", "-f", "lavfi", "-i", "sine=frequency=550:sample_rate=48000",
+                  "-t", "300", "-c:v", "libx264", "-preset", "veryfast", "-crf", "36", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "48k",
+                  "-movflags", "+faststart"], b"\x00\x00\x00\x20ftypisom", "mp4"),
     # Music (v0.3): short tones in three formats, so gapless playback and album downloads have something to play.
     "tone.m4a": (["-f", "lavfi", "-i", "sine=frequency=392:sample_rate=44100", "-t", "20", "-c:a", "aac", "-b:a", "160k",
                   "-movflags", "+faststart"], b"\x00\x00\x00\x20ftypM4A ", "mp4"),
@@ -81,7 +85,7 @@ MOVIES = [
     ("Low Tide Radio", 2025, "R", "A pirate DJ broadcasts the last night of a seaside town.", "hd.mp4", (58, 40, 90)),
     ("Brass Garden", 2023, "PG-13", "An inventor's automatons keep tending a garden after she is gone.", "fhd.mkv", (120, 84, 30)),
     ("Northbound", 2026, "PG-13", "Night trains, one suitcase and a promise to be home by morning.", "uhd.mkv", (25, 45, 80)),
-    ("Field Notes", 2022, "G", "A year in a meadow, told by the creatures who live in it.", "hd.mp4", (60, 98, 52)),
+    ("Field Notes", 2022, "G", "A year in a meadow, told by the creatures who live in it.", "long.mp4", (60, 98, 52)),
     ("The Long Exposure", 2025, "R", "A photographer finds the same stranger in every picture she took.", "fhd.mkv", (90, 30, 34)),
     ("Static Bloom", 2024, "PG-13", "A radio telescope picks up a song nobody wrote.", "uhd.mkv", (32, 70, 88)),
 ]
@@ -244,7 +248,7 @@ class Catalogue:
         size, duration = self.files[fname]
         container = FILES[fname][2]
         hdr = fname == "uhd.mkv"
-        width, height = (1920, 1080) if fname != "hd.mp4" else (1280, 720)
+        width, height = (1280, 720) if fname in ("hd.mp4", "long.mp4") else (1920, 1080)
         vcodec = "hevc" if hdr else "h264"
         acodec, channels = ("ac3", 6) if hdr else ("aac", 2)
         kbps = max(1, size * 8 // max(duration, 1))
