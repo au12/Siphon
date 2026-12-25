@@ -14,6 +14,10 @@ struct StreamPlayerScreen: View {
     @State private var current: StreamRequest?
     @State private var stage = "Starting…"
     @State private var error: String?
+    /// Runs the start that failed again.
+    @State private var failed: (() -> Void)?
+    /// Keeps the screen on while there's no player to do it.
+    @State private var hold = NSObject()
     @State private var next: PlexMetadata?
     @State private var findingSubtitles = false
     @State private var loading: Task<Void, Never>?
@@ -25,17 +29,18 @@ struct StreamPlayerScreen: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let model {
-                PlayerSurface(model: model, next: upNext, onClose: close, onNext: playNext,
+                PlayerSurface(model: model, next: upNext, onClose: close, onNext: playNext, onReopen: { restart(engine: $0) },
                               stream: model.item.stream.map { s in
-                                  StreamControls(quality: s.quality, detail: detail(s), change: { q in restart(quality: q, at: model.position) })
+                                  StreamControls(quality: s.quality, detail: detail(s), change: { q in restart(quality: q) })
                               },
                               onFindSubtitles: { findingSubtitles = true })
-                    .id(model.item.id + (model.item.stream?.session ?? "") + (model.item.stream?.quality ?? ""))
+                    .id(model.id)
             } else if let error {
                 VStack(spacing: 14) {
                     Image(systemName: "exclamationmark.triangle").font(.ui(.largeTitle)).foregroundStyle(theme.danger)
                     Text(error).foregroundStyle(.white).multilineTextAlignment(.center)
-                    Button("Close") { close() }.buttonStyle(PrimaryButtonStyle()).frame(width: 200)
+                    if let failed { Button("Try again") { failed() }.buttonStyle(PrimaryButtonStyle()).frame(width: 200) }
+                    Button("Close") { close() }.buttonStyle(SecondaryButtonStyle())
                 }
                 .padding(30).frame(maxWidth: 460)
             } else {
@@ -51,7 +56,7 @@ struct StreamPlayerScreen: View {
                 .padding(30)
             }
         }
-        .task { start(active, quality: active.quality, offsetMs: nil) }
+        .task { if model == nil && loading == nil { start(active, quality: active.quality, offsetMs: nil) } }
         .onDisappear { teardown() }
         .onChange(of: phase) { _, p in
             if p == .background { model?.appDidEnterBackground(); model?.saveProgress(force: true) }
@@ -71,48 +76,84 @@ struct StreamPlayerScreen: View {
         return s.isTranscode ? "Converting on the server · \(quality)" : "Playing the original from the server"
     }
 
-    private func start(_ req: StreamRequest, quality: String?, offsetMs: Int64?) {
+    /// What a new stream of the same title keeps from the one before it.
+    private struct Again {
+        var engine: String?
+        var tracks: ServerTracks?
+        var carry: PlayerCarry?
+    }
+
+    private func start(_ req: StreamRequest, quality: String?, offsetMs: Int64?, again: Again = Again()) {
         loading?.cancel()
         error = nil
+        failed = nil
+        // Connecting and converting can take longer than the screen stays on by itself.
+        DisplayAwake.set(true, for: hold)
         loading = Task {
             do {
-                let (item, engine) = try await StreamPreparer.prepare(req, quality: quality, offsetMs: offsetMs) { s in stage = s }
-                guard !Task.isCancelled, let context = item.stream else { return }
+                let (item, picked) = try await StreamPreparer.prepare(req, quality: quality, offsetMs: offsetMs, tracks: again.tracks) { s in
+                    if !Task.isCancelled { stage = s }
+                }
+                guard let context = item.stream else { return }
                 let reporter = StreamReporter(context: context)
-                let m = PlayerModel(item: item, engine: engine) { ms, duration, paused in reporter.progress(ms: ms, durationMs: duration, paused: paused) }
-                m.onTranscodeSeek = { t in restart(quality: context.quality, at: t) }
+                guard !Task.isCancelled else {
+                    // Closed while the server was getting ready: it mustn't go on converting for nobody.
+                    reporter.stop(ms: offsetMs ?? 0, durationMs: item.source.durationMs)
+                    return
+                }
+                let engine = item.urls.count > 1 ? "mpv" : again.engine ?? picked
+                let m = PlayerModel(item: item, engine: engine, carry: again.carry) { ms, duration, paused in
+                    reporter.progress(ms: ms, durationMs: duration, paused: paused)
+                }
+                m.onTranscodeSeek = { t in restart(at: t) }
+                m.onServerTracks = { tracks, carry in restart(tracks: tracks, carry: carry) }
+                m.onFallback = {
+                    Log.info("The built-in player gave up on the stream, so mpv takes over")
+                    restart(engine: "mpv")
+                }
                 self.reporter = reporter
                 model = m
                 m.start(style: prefs.subtitleStyle)
-                if prefs.autoplayNext {
-                    if let i = req.queue.firstIndex(of: req.ratingKey), i + 1 < req.queue.count {
-                        next = try? await context.client.metadata(req.queue[i + 1])
-                    } else if req.queue.isEmpty, let meta = try? await context.client.metadata(req.ratingKey) {
-                        next = await StreamPreparer.nextEpisode(after: meta, client: context.client)
-                    } else {
-                        next = nil
-                    }
+                DisplayAwake.set(false, for: hold)
+                if prefs.autoplayNext, next == nil {
+                    let following = await following(req, client: context.client)
+                    if !Task.isCancelled { next = following }
                 }
-            } catch is CancellationError {
             } catch {
+                guard !Task.isCancelled, !(error is CancellationError) else { return }
+                DisplayAwake.set(false, for: hold)
                 self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                failed = { start(req, quality: quality, offsetMs: offsetMs, again: again) }
                 Log.error("Streaming \(req.title) failed: \(self.error ?? "")")
             }
         }
     }
 
-    /// Another quality, or a seek in a transcoded stream: a new stream from where the person was.
-    private func restart(quality: String, at seconds: Double) {
-        let ms = Int64(seconds * 1000)
+    /// What the server has after this title: the next in its own list, or the next episode.
+    private func following(_ req: StreamRequest, client: PlexServerClient) async -> PlexMetadata? {
+        if let i = req.queue.firstIndex(of: req.ratingKey) {
+            return i + 1 < req.queue.count ? try? await client.metadata(req.queue[i + 1]) : nil
+        }
+        guard req.queue.isEmpty, let meta = try? await client.metadata(req.ratingKey) else { return nil }
+        return await StreamPreparer.nextEpisode(after: meta, client: client)
+    }
+
+    /// The same title from where the person was: another quality, player or audio track, or a seek in a conversion.
+    private func restart(quality: String? = nil, at seconds: Double? = nil, engine: String? = nil, tracks: ServerTracks? = nil, carry: PlayerCarry? = nil) {
+        guard let old = model, let context = old.item.stream else { return }
+        let again = Again(engine: engine ?? (quality == nil ? old.engine : nil), tracks: tracks ?? (context.isTranscode ? context.tracks : nil),
+                          carry: carry ?? old.carry())
+        let ms = Int64((seconds ?? old.now) * 1000)
         stopCurrent()
         stage = "Switching…"
-        start(active, quality: quality, offsetMs: ms)
+        start(active, quality: quality ?? context.quality, offsetMs: ms, again: again)
     }
 
     private func stopCurrent() {
         if let model {
+            let ms = Int64(model.now * 1000), duration = Int64(model.duration * 1000)
             model.close()
-            reporter?.stop(ms: Int64(model.position * 1000), durationMs: Int64(model.duration * 1000))
+            reporter?.stop(ms: ms, durationMs: duration)
         }
         model = nil
         reporter = nil
@@ -120,6 +161,7 @@ struct StreamPlayerScreen: View {
 
     private func teardown() {
         loading?.cancel()
+        DisplayAwake.set(false, for: hold)
         stopCurrent()
     }
 

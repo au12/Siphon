@@ -857,6 +857,32 @@ final class DownloadManager {
             let sub = LocalSubtitle(streamId: s.id, fileName: file, codec: s.codec, language: s.language, title: s.title, forced: s.forced)
             update(r.id) { rec in if !rec.subtitles.contains(where: { $0.streamId == s.id }) { rec.subtitles.append(sub) } }
         }
+        await savePreviews(r, item: item, client: client)
+    }
+
+    static let previewsFile = "previews.bif"
+    private var savingPreviews = Set<String>()
+
+    /// The pictures shown while dragging the timeline, when the server has made them: a few MB, so only when this
+    /// download may move bytes now. Nice to have, so a miss is no fault; playing the title tries again.
+    private func savePreviews(_ r: DownloadRecord, item: PlexMetadata, client: PlexServerClient) async {
+        let file = store.directory(r.id).appendingPathComponent(Self.previewsFile)
+        guard record(r.id) != nil, gate(r) == nil, !savingPreviews.contains(r.id), !FileManager.default.fileExists(atPath: file.path),
+              item.media.indices.contains(r.mediaIndex), item.media[r.mediaIndex].parts.count == 1,
+              let part = item.media[r.mediaIndex].parts.first, part.hasPreviews else { return }
+        savingPreviews.insert(r.id)
+        defer { savingPreviews.remove(r.id) }
+        guard let (data, _) = try? await client.http.send("GET", client.previewsURL(partId: part.id), token: client.token, timeout: 120),
+              Bif(data) != nil, record(r.id) != nil else { return }
+        try? data.write(to: file, options: .atomic)
+        Log.info("\(r.displayTitle): saved preview pictures (\(Format.bytes(Int64(data.count))))")
+    }
+
+    /// Fetches the preview pictures of a download made before they were saved, as it starts to play.
+    func savePreviews(_ r: DownloadRecord) async {
+        guard gate(r) == nil, !FileManager.default.fileExists(atPath: directory(r).appendingPathComponent(Self.previewsFile).path),
+              let client = await session.client(for: r.serverId), let item = try? await client.metadata(r.ratingKey) else { return }
+        await savePreviews(r, item: item, client: client)
     }
 
     /// A subtitle file found by subtitle search while watching a download: saved with it, so it works offline too.

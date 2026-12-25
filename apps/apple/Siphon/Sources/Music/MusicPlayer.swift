@@ -52,7 +52,11 @@ final class MusicPlayer {
     private var mpv: MPVHandle?
     private var pump: MPVEventPump?
     private var artwork: MPMediaItemArtwork?
-    private var commandsReady = false
+    private let remote = RemoteCommands()
+    private var interruptions: AudioInterruptions?
+    private var pausedByInterruption = false
+    /// Every track has played, so playing on means starting over.
+    private var finished = false
 
     private init() {}
 
@@ -70,13 +74,17 @@ final class MusicPlayer {
         queue = list
         index = first
         error = nil
+        finished = false
         ensurePlayer()
         guard let mpv else { return }
-        mpv.command(["playlist-clear"])
-        // The current track replaces anything playing; the rest queue behind it, so mpv can join them seamlessly.
-        mpv.command(["loadfile", path(queue[first]), "replace"])
-        for t in queue[(first + 1)...] { mpv.command(["loadfile", path(t), "append"]) }
-        mpv.set("pause", "no")
+        let paths = queue[first...].map(path)
+        mpv.perform { m in
+            m.command(["playlist-clear"])
+            // The current track replaces anything playing; the rest queue behind it, so mpv can join them seamlessly.
+            m.command(["loadfile", paths[0], "replace"])
+            for p in paths.dropFirst() { m.command(["loadfile", p, "append"]) }
+            m.set("pause", "no")
+        }
         paused = false
         trackChanged()
     }
@@ -86,10 +94,13 @@ final class MusicPlayer {
         guard isActive, let mpv else { play(tracks); return }
         let insertAt = index + 1
         queue.insert(contentsOf: tracks, at: insertAt)
-        for (i, t) in tracks.enumerated() {
-            mpv.command(["loadfile", path(t), "append"])
-            // Appended at the end; move each into place behind the current track.
-            mpv.command(["playlist-move", String(queue.count - tracks.count + i), String(insertAt + i)])
+        let paths = tracks.map(path), before = queue.count - tracks.count
+        mpv.perform { m in
+            for (i, p) in paths.enumerated() {
+                m.command(["loadfile", p, "append"])
+                // Appended at the end; move each into place behind the current track.
+                m.command(["playlist-move", String(before + i), String(insertAt + i)])
+            }
         }
     }
 
@@ -97,26 +108,33 @@ final class MusicPlayer {
 
     func resume() {
         guard let mpv else { return }
-        mpv.set("pause", "no")
+        let again = finished
+        finished = false
+        pausedByInterruption = false
+        mpv.perform { m in
+            if again { m.set("playlist-pos", "0") }
+            m.set("pause", "no")
+        }
         paused = false
         updateNowPlaying()
     }
 
     func pause() {
-        mpv?.set("pause", "yes")
+        mpv?.perform { $0.set("pause", "yes") }
         paused = true
+        pausedByInterruption = false
         updateNowPlaying()
     }
 
     func next() {
         guard index + 1 < queue.count else { return }
-        mpv?.command(["playlist-next", "force"])
+        mpv?.perform { $0.command(["playlist-next", "force"]) }
     }
 
     /// Back to the start of the track, or the previous track in the first three seconds.
     func previous() {
         if position > 3 || index == 0 { seek(to: 0); return }
-        mpv?.command(["playlist-prev", "force"])
+        mpv?.perform { $0.command(["playlist-prev", "force"]) }
     }
 
     /// Reorders the queue (a drag in Up next): the list here and mpv's playlist move together, and what's playing keeps playing.
@@ -128,7 +146,7 @@ final class MusicPlayer {
         var current = Array(queue.indices)
         for p in order.indices where current[p] != order[p] {
             guard let at = current.firstIndex(of: order[p]) else { continue }
-            mpv?.command(["playlist-move", String(at), String(p)])
+            mpv?.perform { $0.command(["playlist-move", String(at), String(p)]) }
             current.insert(current.remove(at: at), at: p)
         }
         let playing = index
@@ -138,12 +156,14 @@ final class MusicPlayer {
 
     func jump(to i: Int) {
         guard queue.indices.contains(i) else { return }
-        mpv?.set("playlist-pos", String(i))
+        finished = false
+        mpv?.perform { $0.set("playlist-pos", String(i)) }
     }
 
     func seek(to seconds: Double) {
-        position = max(0, seconds)
-        mpv?.command(["seek", String(format: "%.3f", position), "absolute"])
+        let t = max(0, seconds)
+        position = t
+        mpv?.perform { $0.command(["seek", String(format: "%.3f", t), "absolute"]) }
         updateNowPlaying()
     }
 
@@ -160,7 +180,43 @@ final class MusicPlayer {
         duration = 0
         paused = true
         lyrics = nil
-        clearRemoteCommands()
+        finished = false
+        interruptions?.stop()
+        interruptions = nil
+        if !remote.isEmpty {
+            remote.removeAll()
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        }
+        PlayerModel.releaseSound()
+    }
+
+    // MARK: Making way for video
+
+    /// A video starts: the music stops, and the lock screen's buttons are the video's.
+    func videoStarted() {
+        guard isActive else { return }
+        if !paused { pause() }
+        remote.removeAll()
+    }
+
+    /// The last video closed: the music is there to go on with.
+    func videoEnded() {
+        guard isActive, remote.isEmpty else { return }
+        setupRemoteCommands()
+        updateNowPlaying()
+    }
+
+    private func interrupted(_ began: Bool) {
+        if began {
+            guard !paused else { return }
+            pause()
+            pausedByInterruption = true
+        } else if pausedByInterruption {
+            #if os(iOS)
+            try? AVAudioSession.sharedInstance().setActive(true)
+            #endif
+            resume()
+        }
     }
 
     // MARK: mpv
@@ -180,22 +236,27 @@ final class MusicPlayer {
         ]
         guard let h = MPVHandle(options: opts) else { error = "The music player couldn't start."; return }
         mpv = h
-        for (name, format) in [("time-pos", MPV_FORMAT_DOUBLE), ("duration", MPV_FORMAT_DOUBLE), ("pause", MPV_FORMAT_FLAG),
-                               ("playlist-pos", MPV_FORMAT_INT64), ("idle-active", MPV_FORMAT_FLAG)] {
-            h.observe(name, format)
-        }
         let pump = MPVEventPump(handle: h) { [weak self] change in
             MainActor.assumeIsolated { self?.apply(change) }
         }
         self.pump = pump
-        pump.attach()
+        h.perform { h in
+            for (name, format) in [("time-pos", MPV_FORMAT_DOUBLE), ("duration", MPV_FORMAT_DOUBLE), ("pause", MPV_FORMAT_FLAG),
+                                   ("playlist-pos", MPV_FORMAT_INT64), ("idle-active", MPV_FORMAT_FLAG)] {
+                h.observe(name, format)
+            }
+            pump.attach()
+        }
+        interruptions = AudioInterruptions(interrupted: { [weak self] began in self?.interrupted(began) },
+                                           unplugged: { [weak self] in if self?.paused == false { self?.pause() } })
         setupRemoteCommands()
     }
 
     private func apply(_ change: MPVEventPump.Change) {
         switch change {
         case .double("time-pos", let v):
-            position = v
+            // Often enough for the bar and the lyrics, without redrawing them for every packet of sound.
+            if abs(v - position) >= 0.2 { position = v }
         case .double("duration", let v) where v > 0:
             duration = v
             updateNowPlaying()
@@ -208,7 +269,7 @@ final class MusicPlayer {
             }
         case .flag("idle-active", let v):
             // The end of the queue.
-            if v, !queue.isEmpty, index == queue.count - 1, position > 0 { paused = true; updateNowPlaying() }
+            if v, !queue.isEmpty, index == queue.count - 1, position > 0 { finished = true; paused = true; updateNowPlaying() }
         case .endFile(let failed, let message):
             if failed { error = "\(current?.title ?? "This track") couldn't be played: \(message)" }
         default:
@@ -246,7 +307,7 @@ final class MusicPlayer {
         let data = track.artworkFile.flatMap { try? Data(contentsOf: $0) }
         if data == nil, let thumb = track.thumb, let request = AppModel.shared.session.cover(thumb), let image = await ImageCache.shared.load(request) {
             guard current == track else { return }
-            artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+            artwork = PlayerModel.lockScreenArtwork(image)
             updateNowPlaying()
             return
         }
@@ -257,41 +318,25 @@ final class MusicPlayer {
         guard let image = NSImage(data: data) else { return }
         #endif
         guard current == track else { return }
-        artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+        artwork = PlayerModel.lockScreenArtwork(image)
         updateNowPlaying()
     }
 
     // MARK: Lock screen and Control Center
 
     private func setupRemoteCommands() {
-        guard !commandsReady else { return }
-        commandsReady = true
+        guard remote.isEmpty else { return }
         let c = MPRemoteCommandCenter.shared()
-        c.playCommand.addTarget { [weak self] _ in Task { @MainActor in self?.resume() }; return .success }
-        c.pauseCommand.addTarget { [weak self] _ in Task { @MainActor in self?.pause() }; return .success }
-        c.togglePlayPauseCommand.addTarget { [weak self] _ in Task { @MainActor in self?.togglePause() }; return .success }
-        c.nextTrackCommand.addTarget { [weak self] _ in Task { @MainActor in self?.next() }; return .success }
-        c.previousTrackCommand.addTarget { [weak self] _ in Task { @MainActor in self?.previous() }; return .success }
-        c.changePlaybackPositionCommand.addTarget { [weak self] event in
-            guard let e = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
-            let t = e.positionTime
-            Task { @MainActor in self?.seek(to: t) }
-            return .success
-        }
-    }
-
-    private func clearRemoteCommands() {
-        guard commandsReady else { return }
-        commandsReady = false
-        let c = MPRemoteCommandCenter.shared()
-        for cmd in [c.playCommand, c.pauseCommand, c.togglePlayPauseCommand, c.nextTrackCommand, c.previousTrackCommand, c.changePlaybackPositionCommand] {
-            cmd.removeTarget(nil)
-        }
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        remote.on(c.playCommand) { [weak self] in self?.resume() }
+        remote.on(c.pauseCommand) { [weak self] in self?.pause() }
+        remote.on(c.togglePlayPauseCommand) { [weak self] in self?.togglePause() }
+        remote.on(c.nextTrackCommand) { [weak self] in self?.next() }
+        remote.on(c.previousTrackCommand) { [weak self] in self?.previous() }
+        remote.onSeek { [weak self] t in self?.seek(to: t) }
     }
 
     private func updateNowPlaying() {
-        guard let track = current else { return }
+        guard let track = current, !remote.isEmpty else { return }
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: track.title,
             MPMediaItemPropertyPlaybackDuration: duration,
@@ -305,6 +350,9 @@ final class MusicPlayer {
         if let a = track.album { info[MPMediaItemPropertyAlbumTitle] = a }
         if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        #if os(macOS)
+        MPNowPlayingInfoCenter.default().playbackState = paused ? .paused : .playing
+        #endif
     }
 }
 

@@ -22,6 +22,12 @@ struct StreamContext {
     /// Transcoded HLS starts at the offset it was asked for, so the player's clock starts at zero there.
     var timeBase: Double
 
+    /// The file on the server, for its preview pictures and for picking tracks.
+    var partId: Int?
+    var hasPreviews = false
+    /// The tracks a conversion was asked for.
+    var tracks = ServerTracks()
+
     var isTranscode: Bool { plan.kind == .transcode }
 }
 
@@ -41,6 +47,9 @@ struct PlaybackItem {
     /// The show an episode belongs to, for remembered audio and subtitle choices.
     var showKey: String?
     var stream: StreamContext?
+    /// Saved with a download: the poster for the lock screen, and the pictures shown while dragging the timeline.
+    var artworkFile: URL?
+    var previewsFile: URL?
 
     var displayTitle: String { isEpisode ? [showTitle, episodeLabel].compactMap { $0 }.joined(separator: " · ") : title }
 

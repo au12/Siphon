@@ -25,10 +25,11 @@ struct RootView: View {
             }
             #if os(macOS)
             if let r = app.playing {
-                PlayerScreen(record: r).transition(.opacity).zIndex(10)
+                // A new title is a new player; without the id the old one would stay on the screen.
+                PlayerScreen(record: r).id(r.id).transition(.opacity).zIndex(10)
             }
             if let s = app.streaming {
-                StreamPlayerScreen(request: s).transition(.opacity).zIndex(11)
+                StreamPlayerScreen(request: s).id(s.id).transition(.opacity).zIndex(11)
             }
             #endif
         }
@@ -53,7 +54,7 @@ struct RootView: View {
             switch url.host {
             case "play":
                 let id = url.path.removingPercentEncoding.map { String($0.drop(while: { $0 == "/" })) } ?? ""
-                if let r = app.downloads.record(id), r.state == .ready { app.streaming = nil; app.playing = r } else { app.openTab = "downloads" }
+                if let r = app.downloads.record(id), r.state == .ready { app.open(r) } else { app.openTab = "downloads" }
             case "downloads", "home", "search", "library", "queue": app.openTab = url.host
             default: break
             }
@@ -72,10 +73,9 @@ struct RootView: View {
             Task { @MainActor in
             if app.showTogether { app.showTogether = false; try? await Task.sleep(nanoseconds: 700_000_000) }
             if let r = app.downloads.ready.first(where: { $0.serverId == item.serverId && $0.ratingKey == item.ratingKey }) {
-                if app.playing?.id != r.id { app.streaming = nil; app.playing = r }
+                if app.playingId != r.id { app.open(r) }
             } else if app.streaming?.ratingKey != item.ratingKey {
-                app.playing = nil
-                app.streaming = StreamRequest(serverId: item.serverId, ratingKey: item.ratingKey, title: item.title)
+                app.open(StreamRequest(serverId: item.serverId, ratingKey: item.ratingKey, title: item.title))
             }
             }
         }
