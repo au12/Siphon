@@ -187,7 +187,7 @@ struct SignInView: View {
         .frame(minHeight: 52)
         // The text itself is only a thin line of the row.
         .contentShape(Rectangle())
-        .onTapGesture { edit(which) }
+        .onTapGesture { if focus != which { focus = which } }
     }
 
     /// Puts the keyboard in a field, also when it's thought to be there already.

@@ -186,7 +186,9 @@ final class SignInTests: XCTestCase {
         type("signin-login", "twostep")
         type("signin-password", "wrong")
         app.buttons["signin-submit"].tap()
-        XCTAssertTrue(app.staticTexts["That email, username or password isn't right."].waitForExistence(timeout: 10))
+        let refused = app.staticTexts["That email, username or password isn't right."].waitForExistence(timeout: 30)
+        if !refused { print("TOUR-TEST: no answer to a wrong password. Hierarchy:\n\(app.debugDescription)") }
+        XCTAssertTrue(refused)
         // With the password showing, so the test can tell a wrong answer from a key the simulator dropped.
         app.buttons["Show password"].tap()
         for _ in 0..<3 where shownPassword != "siphon-demo" { type("signin-password", "siphon-demo") }

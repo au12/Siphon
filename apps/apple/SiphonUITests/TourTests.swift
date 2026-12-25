@@ -309,8 +309,6 @@ final class TourTests: XCTestCase {
         for _ in 0..<5 {
             tap(startButton, "Play on the movie's page")
             pausePlayer()
-            // The clip is 30 s long: from its start each time, or it ends and the queue plays on.
-            for _ in 0..<2 { touch(app.buttons["Back 10 seconds"].firstMatch) }
             closePlayer()
         }
         tap(startButton, "Play on the movie's page after closing the player five times")
