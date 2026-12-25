@@ -211,7 +211,11 @@ enum Demo {
 }
 
 #if os(iOS)
-final class AppDelegate: NSObject, UIApplicationDelegate {
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    // The player's keys. See PlayerKeys.
+    override var keyCommands: [UIKeyCommand]? { PlayerKeys.commands }
+    @objc func playerKey(_ command: UIKeyCommand) { PlayerKeys.pressed(command) }
+
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         _ = TransferService.shared.session
         Task { await AppModel.shared.start() }

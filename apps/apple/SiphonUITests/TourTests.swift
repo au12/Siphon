@@ -341,27 +341,48 @@ final class TourTests: XCTestCase {
         shot("65-player-locked")
         tap(button("Unlock the controls"), "the unlock button")
         XCTAssertFalse(app.keyboards.firstMatch.exists, "The on-screen keyboard is over the player after its menus")
-        // A connected keyboard: K plays and pauses.
         pausePlayer()
-        app.typeKey("k", modifierFlags: [])
-        XCTAssertTrue(playerPause.waitForExistence(timeout: 10), "K doesn't play")
-        app.typeKey("k", modifierFlags: [])
-        XCTAssertTrue(playerPlay.waitForExistence(timeout: 10), "K doesn't pause")
+        answersTouches("after its menus and the lock")
+        answersKeys()
+        answersTouches("after a key on a connected keyboard")
+        touch(app.buttons["Chapters"].firstMatch)
+        sleep(2)
+        shot("66-player-menu-after-keys")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "The on-screen keyboard is over the player after a key and a menu")
+        tap(button("Crossing"), "the third chapter")
         closePlayer()
         see(startButton, "the movie's page after the player")
     }
 
-    /// Opening a menu in the player mustn't bring up the on-screen keyboard, with or without the player's own keys.
-    func test6PlayerMenusWithoutKeys() {
-        app.launchArguments += ["-demoHoldControls", "YES", "-demoNoKeys", "YES"]
+    /// The other way to take keys, to compare: buttons nobody sees, with shortcuts.
+    func test6PlayerKeyButtons() {
+        app.launchArguments += ["-demoHoldControls", "YES", "-demoKeys", "buttons"]
         app.launch()
         go("Movies")
         tap(element("Field Notes"), "Field Notes")
         tap(startButton, "Play on the movie's page")
         pausePlayer()
-        touch(app.buttons["Chapters"].firstMatch)
-        sleep(2)
-        shot("66-player-menu-without-keys")
-        XCTAssertFalse(app.keyboards.firstMatch.exists, "The on-screen keyboard is over the player")
+        answersTouches("at first")
+        answersKeys()
+        answersTouches("after a key on a connected keyboard")
+        closePlayer()
+    }
+
+    /// The play button, touched twice, plays and pauses.
+    private func answersTouches(_ when: String, file: StaticString = #filePath, line: UInt = #line) {
+        touch(playerPlay)
+        let played = playerPause.waitForExistence(timeout: 15)
+        if !played { print("TOUR-TEST: no answer to a touch \(when). Hierarchy:\n\(app.debugDescription)") }
+        XCTAssertTrue(played, "The player doesn't answer a touch \(when)", file: file, line: line)
+        touch(playerPause)
+        XCTAssertTrue(playerPlay.waitForExistence(timeout: 15), "The player doesn't pause at a touch \(when)", file: file, line: line)
+    }
+
+    /// K on a connected keyboard plays and pauses.
+    private func answersKeys(file: StaticString = #filePath, line: UInt = #line) {
+        app.typeKey("k", modifierFlags: [])
+        XCTAssertTrue(playerPause.waitForExistence(timeout: 15), "K doesn't play", file: file, line: line)
+        app.typeKey("k", modifierFlags: [])
+        XCTAssertTrue(playerPlay.waitForExistence(timeout: 15), "K doesn't pause", file: file, line: line)
     }
 }

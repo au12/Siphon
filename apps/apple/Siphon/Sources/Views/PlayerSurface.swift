@@ -29,7 +29,7 @@ struct PlayerSurface: View {
     @State private var heldUntil = Date.distantPast
     @GestureState private var holding = false
     #if os(iOS)
-    private var keysOn: Bool { !(Demo.server != nil && UserDefaults.standard.bool(forKey: "demoNoKeys")) }
+    private var keyWay: String { Demo.server == nil ? "app" : UserDefaults.standard.string(forKey: "demoKeys") ?? "app" }
     #else
     @FocusState private var focused: Bool
     #endif
@@ -81,7 +81,10 @@ struct PlayerSurface: View {
             if !on { heldUntil = Date() }
         }
         #if os(iOS)
-        .background { if keysOn { KeyboardCommands(action: key) } }
+        .background {
+            if keyWay == "app" { PlayerKeys.Target(action: key) }
+            if keyWay == "buttons" { KeyboardCommands(action: key) }
+        }
         #else
         .focusable()
         .focusEffectDisabled()
@@ -604,18 +607,26 @@ private struct PlayerClock: View {
     }
 }
 
+/// Looks up the playing chapter as the picture plays; only a new one redraws the menu itself.
 private struct ChapterMenu: View {
     var model: PlayerModel
     var body: some View {
+        ChapterList(model: model, current: PlayerRules.chapter(model.chapters, at: Int64(model.position * 1000)))
+    }
+}
+
+private struct ChapterList: View {
+    var model: PlayerModel
+    var current: Int?
+    var body: some View {
         Menu {
-            // The playing chapter is looked up when the menu opens, so the button doesn't redraw as the picture plays.
-            let current = PlayerRules.chapter(model.chapters, at: Int64(model.now * 1000))
             ForEach(Array(model.chapters.enumerated()), id: \.offset) { i, c in
                 Button { model.seek(to: Double(c.startMs) / 1000) } label: {
                     if i == current { Label(title(c, i), systemImage: "checkmark") } else { Text(title(c, i)) }
                 }
             }
         } label: { Image(systemName: "list.bullet").playerIcon() }
+        .menuOrder(.fixed)
         .accessibilityLabel("Chapters")
     }
     private func title(_ c: Chapter, _ i: Int) -> String { "\(PlayerRules.chapterTitle(c, index: i)) · \(Format.clock(seconds: Double(c.startMs) / 1000))" }
