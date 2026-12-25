@@ -40,7 +40,7 @@ struct PlayerSurface: View {
         ZStack {
             picture
             if model.engine == "native" && model.overlayCues != nil { SubtitleOverlay(model: model).ignoresSafeArea() }
-            if (model.buffering || !model.hasPlayed) && !model.paused && model.error == nil {
+            if model.buffering && !model.paused || !model.hasPlayed, model.error == nil {
                 ProgressView().controlSize(.large).tint(.white).allowsHitTesting(false)
             }
             if let flash {

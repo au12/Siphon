@@ -236,7 +236,7 @@ fun PlayerScreen(model: PlayerModel, next: UpNext?, stream: StreamControls? = nu
                 }
             }
         }
-        if ((model.buffering || !model.hasPlayed) && !model.paused && model.error == null) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
+        if ((model.buffering && !model.paused || !model.hasPlayed) && model.error == null) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
 
         val visible = !model.inPip && !locked && model.error == null && (controls || model.paused)
         AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {

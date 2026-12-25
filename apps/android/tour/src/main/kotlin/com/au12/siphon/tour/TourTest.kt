@@ -119,6 +119,14 @@ class TourTest {
 
     private fun back() { shell("input keyevent 4"); Thread.sleep(700) }
 
+    /** Empties a field and types into it. */
+    private fun retype(label: String, text: String) {
+        tap(label)
+        shell("input keyevent 123" + " 67".repeat(20))
+        shell("input text $text")
+        Thread.sleep(500)
+    }
+
     private fun hideKeyboard() { if ("mInputShown=true" in shell("dumpsys input_method")) back() }
 
     /** Opens one of the app's places: a tab on a phone, a sidebar row on a tablet. */
@@ -318,16 +326,25 @@ class TourTest {
             tap("Sign in", exact = true)
             see("That email, username or password isn't right.")
             shot("51-sign-in-wrong")
-            tap("Password")
-            shell("input keyevent 123"); repeat(20) { shell("input keyevent 67") }
-            shell("input text siphon-demo")
+            // With the password showing, so a key the emulator dropped can be told from a wrong answer.
+            tap("Show", exact = true)
+            for (attempt in 1..4) {
+                retype("Password", "siphon-demo")
+                if (find("siphon-demo", exact = true) != null) break
+            }
+            see("siphon-demo", 1000, exact = true)
             hideKeyboard()
             tap("Sign in", exact = true)
-            tap("6-digit code")
-            shell("input text 123456")
-            shot("52-sign-in-code")
-            // The sixth digit signs in by itself.
-            see("Paper Comets", 60_000)
+            see("6-digit code")
+            for (attempt in 1..3) {
+                retype("6-digit code", "123456")
+                if (attempt == 1) shot("52-sign-in-code")
+                // The sixth digit signs in by itself.
+                val until = System.currentTimeMillis() + 60_000
+                while (find("Paper Comets") == null && find("That code isn't right") == null && System.currentTimeMillis() < until) wait(1)
+                if (find("Paper Comets") != null) break
+            }
+            see("Paper Comets", 1000)
             shot("53-signed-in")
         } finally { mock("latency?seconds=0") }
     }
@@ -387,7 +404,9 @@ class TourTest {
         tap("Unlock the controls")
         pausePlayer()
         tap("More", exact = true)
-        tap("Switch to"); wait(3)
+        // It takes over paused, with the picture where it was. (The emulator has no decoder for this file, so the
+        // built-in player hands it straight back to mpv: two changes of player.)
+        tap("Switch to"); wait(10)
         pausePlayer()
         shot("65-player-other-engine")
         tap("Close", exact = true)
