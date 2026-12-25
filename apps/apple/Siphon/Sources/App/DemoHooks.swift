@@ -20,6 +20,22 @@ struct DemoHooks: ViewModifier {
             app.playing = app.downloads.ready.first { which == "any" || $0.engine == which }
         }
         .task {
+            // Leak check: open and close the player this many times with each engine, some before the picture is there,
+            // then rest, so that `heap` can count what's still alive.
+            let times = UserDefaults.standard.integer(forKey: "demoReopen")
+            guard Demo.server != nil, times > 0 else { return }
+            for _ in 0..<60 where app.downloads.ready.isEmpty { try? await Task.sleep(nanoseconds: 500_000_000) }
+            for i in 0..<times {
+                for engine in ["native", "mpv"] {
+                    app.playing = app.downloads.ready.first { $0.engine == engine }
+                    try? await Task.sleep(nanoseconds: i % 2 == 0 ? 2_500_000_000 : 300_000_000)
+                    app.playing = nil
+                    try? await Task.sleep(nanoseconds: 700_000_000)
+                }
+            }
+            Log.info("Demo: opened and closed the player \(times * 2) times")
+        }
+        .task {
             // End-to-end runs: connect every tracker to the mock (device codes, a pasted token, MyAnimeList's exchange).
             guard Demo.server != nil, UserDefaults.standard.bool(forKey: "demoTrackers") else { return }
             let sync = TrackerSync.shared

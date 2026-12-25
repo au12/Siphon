@@ -331,4 +331,77 @@ class TourTest {
             shot("53-signed-in")
         } finally { mock("latency?seconds=0") }
     }
+
+    /** Shows the player's controls if they have faded, and pauses so that they stay. */
+    private fun pausePlayer() {
+        val until = System.currentTimeMillis() + 30_000
+        while (find("Play", exact = true) == null || find("Timeline") == null) {
+            if (System.currentTimeMillis() > until) { shot("missing-player"); throw AssertionError("The player doesn't pause") }
+            find("Pause", exact = true)?.let { tap(it) } ?: run {
+                if (find("Play", exact = true) == null) shell("input tap ${metrics.widthPixels / 2} ${metrics.heightPixels / 3}")
+                Thread.sleep(700)
+            }
+        }
+    }
+
+    /** Play on a title's page, which says Resume once it has been started. */
+    private fun startPlaying() {
+        see("Queue")
+        tap(highest(if (find("Resume") != null) "Resume" else "Play"))
+    }
+
+    /** Whether a window holds the screen on, as the power manager sees it. */
+    private fun screenHeld() = "WindowManager" in shell("dumpsys power").lines().filter { "SCREEN_BRIGHT_WAKE_LOCK" in it }.joinToString()
+
+    private fun count(what: String) = Regex("$what:\\s+(\\d+)").find(shell("dumpsys meminfo com.au12.siphon"))?.groupValues?.get(1)?.toInt() ?: -1
+
+    /** The player: every menu, the chapters, the lock, the screen staying on, and nothing left behind after closing it. */
+    @Test fun t7_player() {
+        launch()
+        see("Paper Comets", 60_000)
+        go("Movies")
+        see("Brass Garden")
+        scrollTo("Northbound")
+        tap("Northbound") // An mkv; whichever player suits it.
+        see("Queue"); wait(1)
+        startPlaying()
+        wait(4)
+        assertTrue("the screen may sleep while a video plays", screenHeld())
+        pausePlayer()
+        shot("60-player")
+        wait(12)
+        assertTrue("the screen is still held on long after a pause", !screenHeld())
+        tap("Chapters", exact = true)
+        tap("The Letter"); wait(2)
+        shot("61-player-chapter")
+        tap("Audio, subtitles"); wait(1)
+        shot("62-player-tracks")
+        back()
+        tap("More", exact = true); wait(1)
+        shot("63-player-more")
+        tap("Playback info"); wait(2)
+        shot("64-player-info")
+        tap("Close playback info")
+        tap("More", exact = true)
+        tap("Lock the controls")
+        tap("Unlock the controls")
+        pausePlayer()
+        tap("More", exact = true)
+        tap("Switch to"); wait(3)
+        pausePlayer()
+        shot("65-player-other-engine")
+        tap("Close", exact = true)
+        see("Queue"); wait(1)
+        // Opened and closed again and again: the closed players must be gone.
+        repeat(8) {
+            startPlaying(); wait(if (it % 2 == 0) 0 else 3)
+            back(); wait(1)
+        }
+        see("Queue")
+        shell("am send-trim-memory com.au12.siphon RUNNING_CRITICAL"); wait(8)
+        val activities = count("Activities")
+        println("PLAYER-TEST: after closing ten players: $activities activities, ${count("Views")} views")
+        assertTrue("$activities activities are alive after closing the player", activities in 1..3)
+        assertTrue("the screen is held on after the player closed", !screenHeld())
+    }
 }

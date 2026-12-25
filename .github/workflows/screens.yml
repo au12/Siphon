@@ -265,6 +265,13 @@ jobs:
           place 20-queue-playing -demoPlayQueue YES; place 21-queue -screen queue; place 30-settings -screen settings
           place 6-player-native -screen downloads -demoPlay native -demoSubs YES
           WAIT=40 place 6-player-mpv -screen downloads -demoPlay mpv -demoSubs YES
+          # Leaks: the player opened and closed ten times, then what's still alive.
+          SIPHON_DEMO=http://127.0.0.1:32400 "$app/Contents/MacOS/Siphon" -screen downloads -demoReopen 5 >> "$out/mac-tour-log.txt" 2>&1 &
+          pid=$!; sleep 45
+          if kill -0 $pid 2>/dev/null; then echo "reopen: running" >> "$out/mac-tour.txt"; else echo "reopen: THE APP ENDED" >> "$out/mac-tour.txt"; fi
+          heap $pid 2>/dev/null | grep -E "Siphon|AVPlayer|CAMetalLayer|Physical" > "$out/mac-heap.txt" || true
+          leaks $pid 2>/dev/null | head -80 > "$out/mac-leaks.txt" || true
+          kill $pid 2>/dev/null || true; wait $pid 2>/dev/null || true
           curl -s http://127.0.0.1:32400/mock/offline > /dev/null
           place 41-offline-home -screen home; place 45-offline-queue -screen queue; place 46-offline-downloads -screen downloads
           sleep 5; for f in ~/Library/Logs/DiagnosticReports/Siphon*.ips; do [ -f "$f" ] && cp "$f" "$out/mac-crash-$(basename "$f" .ips | tr -c 'A-Za-z0-9\n' '-').txt"; done || true
