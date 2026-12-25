@@ -80,10 +80,6 @@ struct PlayerSurface: View {
         }
         #if os(iOS)
         .background { KeyboardCommands(action: key) }
-        .onAppear { Log.info("Player surface appears") }
-        .onDisappear { Log.info("Player surface disappears") }
-        .onChange(of: visible) { _, v in Log.info("Controls visible: \(v)") }
-        .onChange(of: locked) { _, v in Log.info("Locked: \(v)") }
         #else
         .focusable()
         .focusEffectDisabled()
@@ -154,7 +150,7 @@ struct PlayerSurface: View {
                 Button { model.togglePause(); poke() } label: {
                     Image(systemName: model.paused ? "play.fill" : "pause.fill").font(.system(size: 44)).frame(width: 68, height: 68).contentShape(Rectangle())
                 }
-                .accessibilityLabel(model.paused ? "Play" : "Pause")
+                .accessibilityLabel(model.paused ? "Play" : "Pause").accessibilityIdentifier("player-play")
                 Button { model.skip(10); poke() } label: { Image(systemName: "goforward.10").font(.system(size: 30)).frame(width: 56, height: 56).contentShape(Rectangle()) }
                     .accessibilityLabel("Forward 10 seconds")
             }
@@ -184,8 +180,8 @@ struct PlayerSurface: View {
     private var topBar: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: narrow ? 10 : 14) {
-                Button { Log.info("Close tapped"); onClose() } label: { Image(systemName: "xmark").font(.ui(.headline)) }
-                    .buttonStyle(PlayerButtonStyle()).accessibilityLabel("Close")
+                Button(action: onClose) { Image(systemName: "xmark").font(.ui(.headline)) }
+                    .buttonStyle(PlayerButtonStyle()).accessibilityLabel("Close").accessibilityIdentifier("player-close")
                 if !narrow { titles }
                 Spacer(minLength: 0)
                 if model.canPictureInPicture {

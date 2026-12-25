@@ -260,10 +260,14 @@ final class TourTests: XCTestCase {
         shot("47-back-online")
     }
 
-    /// The player's own buttons. The page under it stays in the hierarchy, with a Play button of its own.
-    private var playerPlay: XCUIElement { app.buttons.matching(identifier: "play.fill").firstMatch }
-    private var playerPause: XCUIElement { app.buttons.matching(identifier: "pause.fill").firstMatch }
-    private var playerClose: XCUIElement { app.buttons.matching(NSPredicate(format: "identifier == 'xmark' AND label == 'Close'")).firstMatch }
+    /// The player's own buttons. The page under it stays in the hierarchy, with a Play button of its own. They have
+    /// identifiers because a symbol's name moves from the button to the picture in it once the controls have been locked.
+    private var playerPlay: XCUIElement { playerButton("player-play", "Play") }
+    private var playerPause: XCUIElement { playerButton("player-play", "Pause") }
+    private var playerClose: XCUIElement { playerButton("player-close", "Close") }
+    private func playerButton(_ id: String, _ label: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", id, label)).firstMatch
+    }
 
     /// Shows the player's controls if they have faded, and pauses so that they stay. Faded controls aren't in the
     /// hierarchy at all, and asking whether one is hittable just as it goes fails the test, so this only asks for its place.
@@ -354,9 +358,6 @@ final class TourTests: XCTestCase {
         closePlayer()
         see(startButton, "the movie's page after the player")
     }
-
-    func test7PlayerAgain() { test5Player() }
-    func test8PlayerOnceMore() { test5Player() }
 
     /// The play button, touched twice, plays and pauses.
     private func answersTouches(_ when: String, file: StaticString = #filePath, line: UInt = #line) {
