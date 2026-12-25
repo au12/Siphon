@@ -29,8 +29,7 @@ struct PlayerSurface: View {
     @State private var heldUntil = Date.distantPast
     @GestureState private var holding = false
     #if os(iOS)
-    /// Counts up when a tap should give the keyboard's keys back to the player.
-    @State private var keyboardTurns = 0
+    private var keysOn: Bool { !(Demo.server != nil && UserDefaults.standard.bool(forKey: "demoNoKeys")) }
     #else
     @FocusState private var focused: Bool
     #endif
@@ -82,7 +81,7 @@ struct PlayerSurface: View {
             if !on { heldUntil = Date() }
         }
         #if os(iOS)
-        .background { KeyboardCommands(attention: keyboardTurns, action: key) }
+        .background { if keysOn { KeyboardCommands(action: key) } }
         #else
         .focusable()
         .focusEffectDisabled()
@@ -460,9 +459,7 @@ struct PlayerSurface: View {
     private func toggleControls() {
         // The tap that ends holding for double speed isn't one for the controls.
         guard Date().timeIntervalSince(heldUntil) > 0.35 else { return }
-        #if os(iOS)
-        keyboardTurns += 1
-        #else
+        #if os(macOS)
         focused = true
         #endif
         controls.toggle()
@@ -538,59 +535,49 @@ struct PlayerSurface: View {
 }
 
 #if os(iOS)
-/// The keys of a keyboard connected to an iPad or iPhone. SwiftUI's own way (a focusable view with onKeyPress) counts as
-/// a place to type there, so the on-screen keyboard came up over the picture once a menu closed.
-private struct KeyboardCommands: UIViewRepresentable {
-    var attention: Int
+/// The keys of a keyboard connected to an iPad or iPhone, as shortcuts of buttons nobody sees. Nothing in the player may
+/// hold the keyboard (a focusable view, or a first responder of our own): the on-screen keyboard then comes up over the
+/// picture as soon as one of the player's menus opens.
+private struct KeyboardCommands: View {
     var action: (_ character: String, _ key: KeyEquivalent, _ shift: Bool, _ held: Bool) -> Bool
+    @State private var last = Last()
 
-    func makeUIView(context: Context) -> Catcher { Catcher() }
-    func updateUIView(_ view: Catcher, context: Context) {
-        view.action = action
-        if view.attention != attention {
-            view.attention = attention
-            view.becomeFirstResponder()
+    private final class Last { var name = ""; var at = Date.distantPast }
+
+    var body: some View {
+        ZStack {
+            command("Play or pause", .space)
+            command("Play or pause", "k")
+            command("Back 10 seconds", .leftArrow)
+            command("Forward 10 seconds", .rightArrow)
+            command("Back 1 minute", .leftArrow, .shift)
+            command("Forward 1 minute", .rightArrow, .shift)
+            command("Back 10 seconds", "j")
+            command("Forward 10 seconds", "l")
+            command("Close", .escape)
+            Group {
+                command("Next subtitles", "c")
+                command("Previous chapter", "[")
+                command("Next chapter", "]")
+                command("Next title", "n")
+                command("Playback info", "i")
+                ForEach(0..<10, id: \.self) { n in command("Jump to \(n * 10) %", KeyEquivalent(Character(String(n)))) }
+            }
         }
+        .opacity(0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
-    final class Catcher: UIView {
-        var action: ((String, KeyEquivalent, Bool, Bool) -> Bool)?
-        var attention = 0
-        private var last = ""
-        private var lastAt = Date.distantPast
-
-        private static let special: [(String, KeyEquivalent)] = [
-            (" ", .space), (UIKeyCommand.inputLeftArrow, .leftArrow), (UIKeyCommand.inputRightArrow, .rightArrow), (UIKeyCommand.inputEscape, .escape),
-        ]
-
-        private lazy var commands: [UIKeyCommand] = {
-            let far = [UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow].map {
-                UIKeyCommand(input: $0, modifierFlags: .shift, action: #selector(pressed))
-            }
-            let plain = (Self.special.map(\.0) + "kjlc[]ni0123456789".map(String.init)).map {
-                UIKeyCommand(input: $0, modifierFlags: [], action: #selector(pressed))
-            }
-            (far + plain).forEach { $0.wantsPriorityOverSystemBehavior = true }
-            return far + plain
-        }()
-
-        override var canBecomeFirstResponder: Bool { true }
-        override var keyCommands: [UIKeyCommand]? { commands }
-
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            if window != nil { becomeFirstResponder() }
+    private func command(_ name: String, _ key: KeyEquivalent, _ modifiers: EventModifiers = []) -> some View {
+        Button(name) {
+            // A key held down presses the button again and again, with nothing that says so.
+            let held = last.name == name && Date().timeIntervalSince(last.at) < 0.2
+            last.name = name
+            last.at = Date()
+            _ = action(String(key.character), key, modifiers.contains(.shift), held)
         }
-
-        /// A key held down sends its command again and again, with nothing in it that says so.
-        @objc private func pressed(_ command: UIKeyCommand) {
-            guard let input = command.input else { return }
-            let held = input == last && Date().timeIntervalSince(lastAt) < 0.2
-            last = input
-            lastAt = Date()
-            let key = Self.special.first { $0.0 == input }?.1 ?? KeyEquivalent(Character(input))
-            _ = action?(input, key, command.modifierFlags.contains(.shift), held)
-        }
+        .keyboardShortcut(key, modifiers: modifiers)
     }
 }
 #endif
