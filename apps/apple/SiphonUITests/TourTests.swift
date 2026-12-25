@@ -303,6 +303,7 @@ final class TourTests: XCTestCase {
 
     /// The player: every menu, the chapter list, the lock, and opening and closing it again and again.
     func test5Player() {
+        app.launchArguments += ["-demoHoldControls", "YES"] // A slow simulator needs longer for a tap than they stay up.
         app.launch()
         go("Movies")
         tap(element("Field Notes"), "Field Notes") // An mp4 the built-in player streams as it is.

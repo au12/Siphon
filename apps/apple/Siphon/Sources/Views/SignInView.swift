@@ -16,7 +16,7 @@ struct SignInView: View {
     @Environment(\.theme) private var theme
     @Environment(\.openURL) private var openURL
 
-    private enum Field: Hashable { case login, password, code }
+    private enum Field: Hashable { case login, password, shownPassword, code }
     @State private var login = ""
     @State private var password = ""
     @State private var code = ""
@@ -88,32 +88,21 @@ struct SignInView: View {
                         #endif
                         .submitLabel(.next)
                         .focused($focus, equals: .login)
-                        .onSubmit { focus = .password }
+                        .onSubmit { focus = passwordFocus }
                         .accessibilityIdentifier("signin-login")
                 }
                 Divider().overlay(theme.line)
-                field(icon: "lock", .password) {
-                    Group {
-                        if showPassword {
-                            TextField("Password", text: $password)
-                        } else {
-                            SecureField("Password", text: $password)
-                        }
+                field(icon: "lock", passwordFocus) {
+                    // Both fields stay, and the keyboard moves between them. Swapping one for the other left the
+                    // keyboard with a field that was gone, so nothing typed after "Show password" arrived.
+                    ZStack {
+                        passwordField(SecureField("Password", text: $password), .password, visible: !showPassword)
+                        passwordField(TextField("Password", text: $password), .shownPassword, visible: showPassword)
                     }
-                    .textContentType(.password)
-                    .autocorrectionDisabled()
-                    #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                    #endif
-                    .submitLabel(needsCode ? .next : .go)
-                    .focused($focus, equals: .password)
-                    .onSubmit { if needsCode { focus = .code } else { submit() } }
-                    .accessibilityIdentifier("signin-password")
                     Button {
-                        // Showing or hiding the password swaps the field, and the keyboard would stay with the old one.
-                        let typing = focus == .password
+                        let typing = focus == .password || focus == .shownPassword
                         showPassword.toggle()
-                        if typing { edit(.password) }
+                        if typing { focus = passwordFocus }
                     } label: {
                         Image(systemName: showPassword ? "eye.slash" : "eye").foregroundStyle(theme.text3)
                     }
@@ -190,18 +179,29 @@ struct SignInView: View {
         .onTapGesture { if focus != which { focus = which } }
     }
 
-    /// Puts the keyboard in a field, also when it's thought to be there already.
-    private func edit(_ which: Field) {
-        guard focus == which else { focus = which; return }
-        focus = nil
-        DispatchQueue.main.async { focus = which }
+    private var passwordFocus: Field { showPassword ? .shownPassword : .password }
+
+    private func passwordField(_ text: some View, _ which: Field, visible: Bool) -> some View {
+        text
+            .textContentType(.password)
+            .autocorrectionDisabled()
+            #if os(iOS)
+            .textInputAutocapitalization(.never)
+            #endif
+            .submitLabel(needsCode ? .next : .go)
+            .focused($focus, equals: which)
+            .onSubmit { if needsCode { focus = .code } else { submit() } }
+            .opacity(visible ? 1 : 0)
+            .allowsHitTesting(visible)
+            .accessibilityHidden(!visible)
+            .accessibilityIdentifier(visible ? "signin-password" : "signin-password-hidden")
     }
 
     private func submit() {
         guard !working else { return }
         let login = login.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !login.isEmpty else { error = "Enter the email or username of your Plex account."; focus = .login; return }
-        guard !password.isEmpty else { error = "Enter your Plex password."; focus = .password; return }
+        guard !password.isEmpty else { error = "Enter your Plex password."; focus = passwordFocus; return }
         if needsCode && code.count < 6 { error = "Enter the 6-digit code from your authenticator app."; focus = .code; return }
         error = nil
         working = true

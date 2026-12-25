@@ -62,7 +62,7 @@ struct PlayerSurface: View {
         .animation(.spring(duration: 0.3), value: flash)
         .task(id: HideKey(last: lastInteraction, paused: model.paused, scrubbing: scrubbing != nil)) {
             try? await Task.sleep(nanoseconds: 3_500_000_000)
-            guard !Task.isCancelled, !model.paused, scrubbing == nil else { return }
+            guard !Task.isCancelled, !model.paused, scrubbing == nil, !holdsControls else { return }
             controls = false
             #if os(macOS)
             if NSApp.isActive { NSCursor.setHiddenUntilMouseMoves(true) }
@@ -88,6 +88,14 @@ struct PlayerSurface: View {
             if !controls || Date().timeIntervalSince(lastInteraction) > 0.5 { poke() }
         }
         #endif
+    }
+
+    /// VoiceOver and Switch Control move through the controls one by one, so for them the controls stay.
+    private var holdsControls: Bool {
+        #if os(iOS)
+        if UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning { return true }
+        #endif
+        return Demo.server != nil && UserDefaults.standard.bool(forKey: "demoHoldControls")
     }
 
     private struct HideKey: Equatable { var last: Date; var paused: Bool; var scrubbing: Bool }

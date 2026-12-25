@@ -192,6 +192,7 @@ final class SignInTests: XCTestCase {
         // With the password showing, so the test can tell a wrong answer from a key the simulator dropped.
         app.buttons["Show password"].tap()
         for _ in 0..<3 where shownPassword != "siphon-demo" { type("signin-password", "siphon-demo") }
+        if shownPassword != "siphon-demo" { print("TOUR-TEST: the password wasn't typed. Hierarchy:\n\(app.debugDescription)") }
         XCTAssertEqual(shownPassword, "siphon-demo", "the password should show as typed")
         app.buttons["signin-submit"].tap()
         let code = app.descendants(matching: .any).matching(identifier: "signin-code").firstMatch
