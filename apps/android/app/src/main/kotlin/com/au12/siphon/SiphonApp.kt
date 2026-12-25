@@ -324,6 +324,9 @@ class Prefs(context: Context) {
     /** How the picture sits on screen: "fit", "fill" or "stretch". */
     val videoScaling = flow(sp.getString("videoScaling", "fit")!!)
     val showSkipButtons = flow(sp.getBoolean("showSkipButtons", true))
+    /** Skip intros and credits without a tap. */
+    val autoSkipIntro = flow(sp.getBoolean("autoSkipIntro", false))
+    val autoSkipCredits = flow(sp.getBoolean("autoSkipCredits", false))
     val themeId = flow(sp.getString("themeId", "forest")!!)
     val accentHex = flow(sp.getString("accentHex", "")!!)
     /** Debug mode: a detailed log on this device, off again by itself after a week. */
@@ -375,6 +378,8 @@ class Prefs(context: Context) {
             "autoplayNext" -> autoplayNext.value = value as Boolean
             "videoScaling" -> videoScaling.value = value as String
             "showSkipButtons" -> showSkipButtons.value = value as Boolean
+            "autoSkipIntro" -> autoSkipIntro.value = value as Boolean
+            "autoSkipCredits" -> autoSkipCredits.value = value as Boolean
             "themeId" -> themeId.value = value as String
             "accentHex" -> accentHex.value = value as String
             "debugLog" -> {

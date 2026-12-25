@@ -302,6 +302,8 @@ private fun PlayerSettings() {
     val scaling by prefs.videoScaling.collectAsState()
     val next by prefs.autoplayNext.collectAsState()
     val skip by prefs.showSkipButtons.collectAsState()
+    val intro by prefs.autoSkipIntro.collectAsState()
+    val credits by prefs.autoSkipCredits.collectAsState()
     val tracks by prefs.rememberTracks.collectAsState()
     val native by prefs.preferNativeContainer.collectAsState()
     val software by prefs.avoidSoftwareDecode.collectAsState()
@@ -312,6 +314,8 @@ private fun PlayerSettings() {
     Block("Siphon remembers the languages you pick for each show and movie.") {
         SwitchRow("Play the next episode", next) { prefs.set("autoplayNext", it) }
         SwitchRow("Show skip intro and credits", skip) { prefs.set("showSkipButtons", it) }
+        SwitchRow("Skip intros by itself", intro) { prefs.set("autoSkipIntro", it) }
+        SwitchRow("Skip credits by itself", credits) { prefs.set("autoSkipCredits", it) }
         SwitchRow("Remember audio and subtitles", tracks) { prefs.set("rememberTracks", it) }
     }
     Block("Preferring the built-in player asks Plex to repackage MKV downloads as MP4, without re-encoding. Avoiding software decoding converts formats this device's chip can't play itself, which saves battery.") {

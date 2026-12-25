@@ -1,31 +1,18 @@
 package com.au12.siphon.player
 
-import android.app.PictureInPictureParams
 import android.content.Context
-import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Build
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.util.Rational
+import android.os.SystemClock
 import android.view.SurfaceHolder
 import android.view.SurfaceView
-import android.view.WindowManager
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.compose.runtime.collectAsState
+import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -36,128 +23,221 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.MediaSession
 import com.au12.siphon.AppLog
 import com.au12.siphon.SiphonApp
+import com.au12.siphon.core.Chapter
 import com.au12.siphon.core.DownloadRecord
 import com.au12.siphon.core.Format
+import com.au12.siphon.core.LocalSubtitle
 import com.au12.siphon.core.Marker
+import com.au12.siphon.core.PlayerRules
 import com.au12.siphon.core.PlexCodec
+import com.au12.siphon.core.Spec
 import com.au12.siphon.core.SubtitleCue
 import com.au12.siphon.core.SubtitleCues
 import com.au12.siphon.core.SubtitleStyle
-import com.au12.siphon.ui.PlayerScreen
-import com.au12.siphon.ui.SiphonTheme
+import com.au12.siphon.core.TrackMemory
+import com.au12.siphon.core.TrackOptionInfo
+import com.au12.siphon.core.TrackPicker
 import dev.jdtech.mpv.MPVLib
+import kotlinx.coroutines.CompletableDeferred
 import java.io.File
+import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
 
 data class TrackOption(val id: String, val title: String, val selected: Boolean, val language: String? = null)
 
 /** One playback of a download or a stream, on ExoPlayer or mpv, behind one set of controls. */
-class PlayerModel(private val context: Context, val item: PlaybackItem, val engine: String, val style: SubtitleStyle,
-                  private val preferSubtitles: Boolean = false) {
+@OptIn(UnstableApi::class)
+class PlayerModel(context: Context, val item: PlaybackItem, val engine: String, val style: SubtitleStyle,
+                  private val preferSubtitles: Boolean = false,
+                  /** Overrides the resume point: the other player taking over, or a second try. */
+                  startAt: Double? = null, private val carried: PlayerCarry? = null) {
+    private val context: Context = context.applicationContext
     /** The download being played, if it is one. */
     val record: DownloadRecord? get() = item.record
     private val files: List<File> get() = item.files
     private val subtitles = item.subtitles.toMutableList()
     /** A conversion starts at the resume point; positions on screen are from the start of the title. */
     private val timeBase: Double = (item.stream?.timeBaseMs ?: 0) / 1000.0
-    private val isTranscode = item.stream?.isTranscode == true
+    val isTranscode = item.stream?.isTranscode == true
     private val reporter = item.stream?.let { StreamReporter(it) }
     private val remembers = SiphonApp.instance.prefs.rememberTracks.value
     private var appliedMemory = false
     private var reportedWatched = false
+
     /** A seek in a stream the server converts: the stream restarts at the new point. */
     var onTranscodeSeek: ((Double) -> Unit)? = null
-    var position by mutableStateOf((item.stream?.timeBaseMs ?: 0) / 1000.0)
-    var duration by mutableStateOf(item.source.durationMs / 1000.0)
-    var paused by mutableStateOf(false)
-    var buffering by mutableStateOf(false)
-    var ended by mutableStateOf(false)
-    var error by mutableStateOf<String?>(null)
-    var speed by mutableStateOf(1.0)
+    /** A conversion carries one audio track and no subtitles of its own; another choice restarts it. */
+    var onServerTracks: ((ServerTracks, PlayerCarry) -> Unit)? = null
+    /** The built-in player can't go on with this file; mpv takes over from here. */
+    var onFallback: (() -> Unit)? = null
+
+    var duration by mutableDoubleStateOf(item.source.durationMs / 1000.0); private set
+    private val first: Double = when {
+        isTranscode -> timeBase
+        startAt != null -> startAt
+        // A stream's offset was chosen already (the resume point, or where another quality was picked).
+        item.record == null -> maxOf(0.0, item.offsetMs / 1000.0)
+        // A download resumes unless that's in the first moments or nearly the end.
+        else -> (item.offsetMs / 1000.0).let { if (it > 20 && (duration <= 0 || it < duration * 0.95)) it else 0.0 }
+    }
+    /** Where the playhead is, exactly. */
+    @Volatile var now: Double = first; private set
+    /** The same for the screen, in quarter-second steps, so the controls aren't redrawn for every frame. */
+    var position by mutableDoubleStateOf(first); private set
+    var paused by mutableStateOf(carried?.paused ?: false); private set
+    var buffering by mutableStateOf(false); private set
+    var ended by mutableStateOf(false); private set
+    var error by mutableStateOf<String?>(null); private set
+    var speed by mutableDoubleStateOf(carried?.speed ?: 1.0); private set
+    /** Playing fast for as long as a finger is held down. */
+    var holdingFast by mutableStateOf(false); private set
+    /** The picture has moved at least once: until then there's no position worth saving, and saving one would wipe out the resume point. */
+    var hasPlayed by mutableStateOf(false); private set
+    /** The intro or credits the playhead is in, for the Skip button. */
+    var currentMarker by mutableStateOf<Marker?>(null); private set
+    var chapters by mutableStateOf<List<Chapter>>(item.source.chapters); private set
     /** "fit" (the whole picture), "fill" (fills the screen, trimming the edges) or "stretch". */
-    var scaling by mutableStateOf(SiphonApp.instance.prefs.videoScaling.value)
-    var audio by mutableStateOf<List<TrackOption>>(emptyList())
-    var subs by mutableStateOf<List<TrackOption>>(emptyList())
-    var cues by mutableStateOf<List<String>>(emptyList())
-    var cueBitmaps by mutableStateOf<List<Bitmap>>(emptyList())
+    var scaling by mutableStateOf(SiphonApp.instance.prefs.videoScaling.value); private set
+    var audio by mutableStateOf<List<TrackOption>>(emptyList()); private set
+    var subs by mutableStateOf<List<TrackOption>>(emptyList()); private set
+    var cues by mutableStateOf<List<String>>(emptyList()); private set
+    var cueBitmaps by mutableStateOf<List<Bitmap>>(emptyList()); private set
     var inPip by mutableStateOf(false)
-    /** The picture's shape on the built-in player, which draws to the whole surface; mpv letterboxes by itself. */
-    var videoAspect by mutableStateOf<Float?>(null)
+    /** The picture's shape. The built-in player draws to the whole surface; mpv letterboxes by itself. */
+    var videoAspect by mutableStateOf<Float?>(null); private set
     /** Subtitle timing offset; positive shows them later. */
-    var subtitleDelayMs by mutableStateOf(0)
-        private set
+    var subtitleDelayMs by mutableStateOf(carried?.subtitleDelayMs ?: 0); private set
+    /** Sound timing offset; positive plays it later. mpv only. */
+    var audioDelayMs by mutableStateOf(carried?.audioDelayMs ?: 0); private set
     /** A sidecar subtitle file drawn by Siphon over ExoPlayer, so styling and timing work the same as in mpv. */
-    var overlayCues by mutableStateOf<List<SubtitleCue>?>(null)
-        private set
+    var overlayCues by mutableStateOf<List<SubtitleCue>?>(null); private set
     private var overlayStreamId: Int? = null
+    val previews = PreviewPictures(item.previews, item.stream?.client, item.stream?.takeIf { it.hasPreviews }?.partId)
 
     var exo: ExoPlayer? = null
         private set
-    private var mpv: MPVLib? = null
     private val main = Handler(Looper.getMainLooper())
+    private var closed = false
     private var lastSaved = 0L
+    /** Where a seek is heading. Positions from before it arrives are ignored, so the playhead never jumps back. */
+    private var pendingSeek: Double? = null
+    private var pendingUntil = 0L
+    private var pausedAt = 0L
+    private val skippedMarkers = HashSet<Long>()
+    val remote = VideoRemote(this)
+    private var session: MediaSession? = null
+    private var sound: SoundFocus? = null
+
+    /** True until the first picture, and while a seek is on its way. */
+    val isSettling: Boolean get() = !hasPlayed || pendingSeek != null
+
     private val ticker = object : Runnable {
         override fun run() {
             exo?.let { p ->
-                position = p.currentPosition / 1000.0 + timeBase
-                if (!isTranscode && p.duration > 0) duration = p.duration / 1000.0
-                saveProgress()
+                if (!isTranscode && p.duration > 0 && p.duration / 1000.0 != duration) { duration = p.duration / 1000.0; remote.changed() }
+                if (p.playbackState == Player.STATE_READY) report(p.currentPosition / 1000.0 + timeBase)
             }
-            main.postDelayed(this, 500)
+            // Players report nothing while paused, and the server gives up on a conversion it hears nothing about.
+            if (item.stream != null && paused && !ended && !pausedTooLong()) saveProgress()
+            main.postDelayed(this, 250)
         }
     }
 
-    val startAt: Double
-        get() {
-            if (isTranscode) return 0.0
-            val offset = item.offsetMs / 1000.0
-            // A stream's offset was chosen already (resume point, or where a quality change happened).
-            if (item.record == null) return maxOf(0.0, offset)
-            return if (offset > 20 && (duration <= 0 || offset < duration * 0.95)) offset else 0.0
-        }
-
-    val currentMarker: Marker?
-        get() {
-            val ms = (position * 1000).toLong()
-            return item.source.markers.firstOrNull { (it.type == "intro" || it.type == "credits") && ms >= it.startMs && ms < it.endMs - 1000 }
-        }
+    /** After this long, a paused conversion is let go on the server and starts again when playing goes on. */
+    private fun pausedTooLong() = pausedAt > 0 && SystemClock.elapsedRealtime() - pausedAt > 30 * 60_000L
 
     fun start() {
+        if (paused) pausedAt = SystemClock.elapsedRealtime()
         if (engine == "native") startExo() else startMpv()
         main.post(ticker)
+        // Two sessions can't share an id, and the player before this one may still be closing.
+        session = runCatching { MediaSession.Builder(context, remote).setId("siphon-video-${nextSession++}").build() }.getOrNull()
+        SleepTimer.pause = { if (!closed) pause() }
     }
 
     // Controls
 
+    private fun markPaused(value: Boolean) {
+        if (paused == value) return
+        paused = value
+        pausedAt = if (value) SystemClock.elapsedRealtime() else 0
+        remote.changed()
+    }
+
     fun togglePause() = if (paused) play() else pause()
 
     fun play() {
+        if (closed) return
         if (ended) seek(0.0)
-        ended = false
-        paused = false
-        exo?.play() ?: mpv?.setPropertyBoolean("pause", false)
+        val restart = onTranscodeSeek
+        if (isTranscode && pausedTooLong() && restart != null) {
+            markPaused(false)
+            restart(now)
+            return
+        }
+        if (sound?.take() == false) return
+        markPaused(false)
+        exo?.play() ?: onMpv { it.setPropertyBoolean("pause", false) }
         together("play")
     }
 
     fun pause() {
-        paused = true
-        exo?.pause() ?: mpv?.setPropertyBoolean("pause", true)
+        if (closed) return
+        sound?.forgetInterruption()
+        markPaused(true)
+        exo?.pause() ?: onMpv { it.setPropertyBoolean("pause", true) }
         saveProgress(force = true)
         together("pause")
     }
 
     fun seek(seconds: Double) {
-        val t = seconds.coerceIn(0.0, if (duration > 0) duration - 1 else seconds)
+        if (closed) return
+        val t = seconds.coerceIn(0.0, if (duration > 0) maxOf(0.0, duration - 1) else maxOf(0.0, seconds))
+        // The end stopped the picture, not the person, so going back from there plays on.
+        val wasEnded = ended
+        ended = false
+        pendingSeek = t
+        pendingUntil = SystemClock.elapsedRealtime() + 4000
+        now = t
         position = t
+        updateMarker()
         together("seek", t)
-        if (isTranscode) onTranscodeSeek?.let { it(t); return }
+        if (wasEnded) markPaused(false)
         val local = maxOf(0.0, t - timeBase)
-        exo?.seekTo((local * 1000).toLong()) ?: mpv?.command(arrayOf("seek", "%.3f".format(java.util.Locale.US, local), "absolute"))
+        val restart = onTranscodeSeek
+        val p = exo
+        // Ahead or behind what the server has converted, the stream restarts there; within what's loaded, it needn't.
+        val loaded = p != null && t >= timeBase && local >= p.currentPosition / 1000.0 && local < p.bufferedPosition / 1000.0 - 1
+        if (isTranscode && restart != null && !loaded) { restart(t); return }
+        if (p != null) {
+            p.seekTo((local * 1000).toLong())
+            if (wasEnded) p.play()
+        } else {
+            onMpv {
+                it.command(arrayOf("seek", "%.3f".format(Locale.US, local), "absolute"))
+                if (wasEnded) it.setPropertyBoolean("pause", false)
+            }
+        }
+        remote.changed()
     }
 
-    fun skip(delta: Double) = seek(position + delta)
+    fun skip(delta: Double) = seek(PlayerRules.skipTarget(now, pendingSeek, delta, duration))
+
+    fun nextChapter() { PlayerRules.nextChapter(chapters, (now * 1000).toLong())?.let { seek(it / 1000.0) } }
+    fun previousChapter() = seek(PlayerRules.previousChapter(chapters, (now * 1000).toLong()) / 1000.0)
 
     /** Tells Watch Together about a change the person made, when this is the player it keeps in step. */
     private fun together(op: String, pos: Double? = null) {
@@ -168,63 +248,119 @@ class PlayerModel(private val context: Context, val item: PlaybackItem, val engi
     fun changeScaling(mode: String) {
         scaling = mode
         SiphonApp.instance.prefs.set("videoScaling", mode)
-        applyMpvScaling()
+        // mpv fills by zooming to the screen's shape (panscan) and stretches by dropping the picture's shape.
+        onMpv {
+            it.setPropertyString("panscan", if (mode == "fill") "1.0" else "0.0")
+            it.setPropertyString("keepaspect", if (mode == "stretch") "no" else "yes")
+        }
     }
 
-    /** mpv fills by zooming to the screen's shape (panscan) and stretches by dropping the picture's shape. */
-    private fun applyMpvScaling() {
-        mpv?.setPropertyString("panscan", if (scaling == "fill") "1.0" else "0.0")
-        mpv?.setPropertyString("keepaspect", if (scaling == "stretch") "no" else "yes")
+    fun changeSpeed(s: Double) { speed = s; applySpeed() }
+
+    /** Double speed while a finger is held down. */
+    fun holdFast(on: Boolean) {
+        if (on == holdingFast || on && paused) return
+        holdingFast = on
+        applySpeed()
     }
 
-    fun changeSpeed(s: Double) {
-        speed = s
-        exo?.setPlaybackSpeed(s.toFloat()) ?: mpv?.setPropertyString("speed", s.toString())
+    private fun applySpeed() {
+        val s = if (holdingFast) maxOf(2.0, speed) else speed
+        exo?.setPlaybackSpeed(s.toFloat()) ?: onMpv { it.setPropertyString("speed", s.toString()) }
     }
+
+    // Tracks
+
+    private val asked: ServerTracks get() = item.stream?.tracks ?: ServerTracks()
 
     fun selectAudio(id: String) {
-        if (remembers) audio.firstOrNull { it.id == id }?.language?.let { TrackMemoryStore.rememberAudio(item.serverId, item.showKey, it) }
-        if (exo != null) selectExo(C.TRACK_TYPE_AUDIO, id) else { mpv?.setPropertyString("aid", id); refreshMpvTracks() }
+        val language = audio.firstOrNull { it.id == id }?.language
+        if (remembers) language?.let { TrackMemoryStore.rememberAudio(item.serverId, item.showKey, it) }
+        val streamId = if (id.startsWith("s:")) id.drop(2).toIntOrNull() else null
+        when {
+            streamId != null -> {
+                val c = carry()
+                onServerTracks?.invoke(ServerTracks(streamId, asked.burn), c.copy(tracks = (c.tracks ?: TrackMemory()).copy(audioLanguage = language)))
+            }
+            exo != null -> selectExo(C.TRACK_TYPE_AUDIO, id)
+            else -> { onMpv { it.setPropertyString("aid", id) }; refreshMpvTracks() }
+        }
     }
 
     fun selectSubtitle(id: String?) {
         if (remembers) TrackMemoryStore.rememberSubtitles(item.serverId, item.showKey, id?.let { i -> subs.firstOrNull { it.id == i }?.language ?: "und" })
-        applySubtitle(id)
+        val burn = if (id?.startsWith("b:") == true) id.drop(2).toIntOrNull() else null
+        val restart = onServerTracks
+        if (burn != null) {
+            val c = carry()
+            restart?.invoke(ServerTracks(asked.audio, burn), c.copy(subtitleFile = null, tracks = c.tracks?.copy(subtitleMode = null)))
+        } else if (asked.burn != null && restart != null) {
+            // The subtitles in the picture go away only with a new conversion.
+            val c = carry()
+            val file = id?.let(::fileStreamId)
+            restart(ServerTracks(asked.audio, null), c.copy(subtitleFile = file, tracks = c.tracks?.copy(subtitleMode = if (file == null) "off" else null)))
+        } else {
+            applySubtitle(id)
+        }
     }
 
+    /** Next subtitle track, then off (the C key). */
+    fun cycleSubtitles() = selectSubtitle(subs.getOrNull(subs.indexOfFirst { it.selected } + 1)?.id)
+
     /** Adds a subtitle file found while watching (subtitle search) and shows it. */
-    fun addSubtitleFile(sub: com.au12.siphon.core.LocalSubtitle, file: File) {
+    fun addSubtitleFile(sub: LocalSubtitle, file: File) {
         subtitles += sub to file
-        val m = mpv
-        if (m != null) {
-            m.command(arrayOf("sub-add", file.path, "select", sub.title ?: "Subtitles", sub.language ?: ""))
+        if (exo == null) {
+            onMpv { it.command(arrayOf("sub-add", file.path, "select", sub.title ?: "Subtitles", sub.language ?: "")) }
             refreshMpvTracks()
         } else {
             applySubtitle("f:${sub.streamId}")
         }
     }
 
+    /** The subtitle file behind a track id, on either player. */
+    private fun fileStreamId(id: String): Int? {
+        if (id.startsWith("f:")) return id.drop(2).toIntOrNull()
+        val path = mpvTracks.firstOrNull { it.type == "sub" && "${it.id}" == id }?.file ?: return null
+        return subtitles.firstOrNull { it.second.path == path }?.first?.streamId
+    }
+
+    /** What the person has chosen so far, for the player that takes over. */
+    fun carry(): PlayerCarry {
+        val base = PlayerCarry(speed, subtitleDelayMs, audioDelayMs, paused && !ended)
+        // Its own tracks weren't known yet, so what came in goes on.
+        if (!appliedMemory) return base.copy(tracks = carried?.tracks, subtitleFile = carried?.subtitleFile)
+        val sub = subs.firstOrNull { it.selected }
+        return base.copy(
+            tracks = TrackMemory(audio.firstOrNull { it.selected }?.language,
+                if (sub == null) "off" else if (sub.language != null) "language" else null, sub?.language),
+            subtitleFile = sub?.let { fileStreamId(it.id) })
+    }
+
     // Remembered audio and subtitle choices: applied once, when the file's tracks are known.
 
+    private val memory: TrackMemory?
+        get() = carried?.tracks ?: if (remembers) TrackMemoryStore.memory(item.serverId, item.showKey) else null
+
     private fun applyMemoryOnExo(tracks: Tracks) {
-        if (appliedMemory || !remembers || tracks.groups.isEmpty()) return
-        val memory = TrackMemoryStore.memory(item.serverId, item.showKey) ?: run { appliedMemory = true; return }
+        if (appliedMemory || tracks.groups.isEmpty()) return
         appliedMemory = true
+        val memory = memory ?: return
         val audioIds = mutableListOf<String>()
-        val audioInfo = mutableListOf<com.au12.siphon.core.TrackOptionInfo>()
+        val audioInfo = mutableListOf<TrackOptionInfo>()
         val subIds = mutableListOf<String>()
-        val subInfo = mutableListOf<com.au12.siphon.core.TrackOptionInfo>()
+        val subInfo = mutableListOf<TrackOptionInfo>()
         tracks.groups.forEachIndexed { gi, g ->
             for (ti in 0 until g.length) {
                 val f = g.getTrackFormat(ti)
                 when (g.type) {
                     C.TRACK_TYPE_AUDIO -> {
-                        audioInfo += com.au12.siphon.core.TrackOptionInfo(audioIds.size, f.language, f.channelCount.takeIf { it > 0 },
+                        audioInfo += TrackOptionInfo(audioIds.size, f.language, f.channelCount.takeIf { it > 0 },
                             default = f.selectionFlags and C.SELECTION_FLAG_DEFAULT != 0, selected = g.isTrackSelected(ti))
                         audioIds += "$gi:$ti"
                     }
                     C.TRACK_TYPE_TEXT -> {
-                        subInfo += com.au12.siphon.core.TrackOptionInfo(subIds.size, f.language, forced = f.selectionFlags and C.SELECTION_FLAG_FORCED != 0,
+                        subInfo += TrackOptionInfo(subIds.size, f.language, forced = f.selectionFlags and C.SELECTION_FLAG_FORCED != 0,
                             text = f.sampleMimeType?.contains("pgs") != true)
                         subIds += "$gi:$ti"
                     }
@@ -232,42 +368,38 @@ class PlayerModel(private val context: Context, val item: PlaybackItem, val engi
             }
         }
         for ((sub, _) in subtitles) {
-            subInfo += com.au12.siphon.core.TrackOptionInfo(subIds.size, sub.language, forced = sub.forced, selected = overlayStreamId == sub.streamId, text = true)
+            subInfo += TrackOptionInfo(subIds.size, sub.language, forced = sub.forced, selected = overlayStreamId == sub.streamId, text = true)
             subIds += "f:${sub.streamId}"
         }
-        val (a, sIdx) = com.au12.siphon.core.TrackPicker.pick(audioInfo, subInfo, memory)
+        val (a, s) = TrackPicker.pick(audioInfo, subInfo, memory)
         a?.let { idx -> if (audioInfo.getOrNull(idx)?.selected != true) audioIds.getOrNull(idx)?.let { selectExo(C.TRACK_TYPE_AUDIO, it) } }
-        applySubtitle(sIdx?.let { subIds.getOrNull(it) })
+        // The file that was showing is up already.
+        if (carried?.subtitleFile != null && overlayStreamId == carried.subtitleFile) return
+        applySubtitle(s?.let { subIds.getOrNull(it) })
     }
 
     private fun applyMemoryOnMpv() {
-        if (appliedMemory || !remembers) return
-        val m = mpv ?: return
-        val memory = TrackMemoryStore.memory(item.serverId, item.showKey) ?: run { appliedMemory = true; return }
+        if (appliedMemory) return
         appliedMemory = true
-        val n = m.getPropertyInt("track-list/count") ?: 0
-        val audioInfo = mutableListOf<com.au12.siphon.core.TrackOptionInfo>()
-        val subInfo = mutableListOf<com.au12.siphon.core.TrackOptionInfo>()
-        val textCodecs = setOf("subrip", "srt", "ass", "ssa", "webvtt", "mov_text", "text", "ttml")
-        for (i in 0 until n) {
-            val id = m.getPropertyInt("track-list/$i/id") ?: continue
-            val lang = m.getPropertyString("track-list/$i/lang")
-            when (m.getPropertyString("track-list/$i/type")) {
-                "audio" -> audioInfo += com.au12.siphon.core.TrackOptionInfo(id, lang, m.getPropertyInt("track-list/$i/demux-channel-count"),
-                    default = m.getPropertyBoolean("track-list/$i/default"), selected = m.getPropertyBoolean("track-list/$i/selected"))
-                "sub" -> subInfo += com.au12.siphon.core.TrackOptionInfo(id, lang, forced = m.getPropertyBoolean("track-list/$i/forced"),
-                    text = m.getPropertyString("track-list/$i/codec") in textCodecs)
+        val tracks = mpvTracks
+        memory?.let { memory ->
+            val textCodecs = setOf("subrip", "srt", "ass", "ssa", "webvtt", "mov_text", "text", "ttml")
+            val audioInfo = tracks.filter { it.type == "audio" }.map { TrackOptionInfo(it.id, it.lang, it.channels, default = it.default, selected = it.selected) }
+            val subInfo = tracks.filter { it.type == "sub" }.map { TrackOptionInfo(it.id, it.lang, forced = it.forced, text = it.codec in textCodecs) }
+            val (a, sub) = TrackPicker.pick(audioInfo, subInfo, memory)
+            onMpv { m ->
+                a?.let { if (audioInfo.firstOrNull { o -> o.id == it }?.selected != true) m.setPropertyString("aid", "$it") }
+                m.setPropertyString("sid", sub?.toString() ?: "no")
             }
         }
-        val (a, sub) = com.au12.siphon.core.TrackPicker.pick(audioInfo, subInfo, memory)
-        a?.let { if (audioInfo.firstOrNull { o -> o.id == it }?.selected != true) m.setPropertyString("aid", "$it") }
-        m.setPropertyString("sid", sub?.toString() ?: "no")
+        val path = carried?.subtitleFile?.let { id -> subtitles.firstOrNull { it.first.streamId == id }?.second?.path }
+        tracks.firstOrNull { path != null && it.file == path }?.let { t -> onMpv { it.setPropertyString("sid", "${t.id}") } }
         refreshMpvTracks()
     }
 
     private fun applySubtitle(id: String?) {
         val p = exo
-        if (p == null) { mpv?.setPropertyString("sid", id ?: "no"); refreshMpvTracks(); return }
+        if (p == null) { onMpv { it.setPropertyString("sid", id ?: "no") }; refreshMpvTracks(); return }
         if (id != null && id.startsWith("f:")) {
             selectExo(C.TRACK_TYPE_TEXT, null)
             id.drop(2).toIntOrNull()?.let { loadOverlay(it) }
@@ -279,16 +411,38 @@ class PlayerModel(private val context: Context, val item: PlaybackItem, val engi
         refreshExoTracks(p.currentTracks)
     }
 
+    /** The file's audio tracks, for a conversion, which carries only one of them. */
+    private fun serverAudio(): List<TrackOption>? {
+        val all = item.source.audio
+        if (!isTranscode || all.size < 2) return null
+        val current = asked.audio ?: (all.firstOrNull { it.isDefault } ?: all.first()).id
+        return all.map { TrackOption("s:${it.id}", it.title ?: languageName(it.language) ?: "Track ${it.id}", it.id == current, it.language) }
+    }
+
+    /** Subtitles inside the file, for a conversion: the server draws the chosen one into the picture. */
+    private fun serverSubtitles(): List<TrackOption> = if (!isTranscode) emptyList() else item.source.subtitles.filter { !it.external || !it.isText }
+        .map { TrackOption("b:${it.id}", it.title ?: languageName(it.language) ?: "Subtitles", it.id == asked.burn, it.language) }
+
+    private fun languageName(code: String?) = code?.let { Locale.forLanguageTag(it).displayLanguage.ifEmpty { it } }
+
     /** Moves subtitles earlier (negative) or later (positive), on either player. */
     fun setSubtitleDelay(ms: Int) {
         subtitleDelayMs = ms.coerceIn(-60_000, 60_000)
-        mpv?.setPropertyString("sub-delay", "%.3f".format(java.util.Locale.US, subtitleDelayMs / 1000.0 - timeBase))
+        val delay = "%.3f".format(Locale.US, subtitleDelayMs / 1000.0 - timeBase)
+        onMpv { it.setPropertyString("sub-delay", delay) }
+    }
+
+    /** Moves the sound earlier (negative) or later (positive), for Bluetooth and TVs that lag. mpv only. */
+    fun setAudioDelay(ms: Int) {
+        audioDelayMs = ms.coerceIn(-10_000, 10_000)
+        val delay = "%.3f".format(Locale.US, audioDelayMs / 1000.0)
+        onMpv { it.setPropertyString("audio-delay", delay) }
     }
 
     /** The overlay text at the playhead, or "". */
     fun overlayText(): String {
         val cues = overlayCues ?: return ""
-        val ms = exo?.currentPosition?.let { it + (item.stream?.timeBaseMs ?: 0) } ?: (position * 1000).toLong()
+        val ms = exo?.currentPosition?.let { it + (item.stream?.timeBaseMs ?: 0) } ?: (now * 1000).toLong()
         return SubtitleCues.activeText(cues, ms, subtitleDelayMs.toLong())
     }
 
@@ -305,56 +459,189 @@ class PlayerModel(private val context: Context, val item: PlaybackItem, val engi
         overlayStreamId = streamId
     }
 
+    /** The other player, when it could play this too. */
+    val otherEngine: String?
+        get() = when {
+            engine == "native" -> "mpv"
+            files.size > 1 -> null
+            else -> "native"
+        }
+
+    // Position and the end
+
+    private fun report(seconds: Double) {
+        if (closed || seconds.isNaN()) return
+        pendingSeek?.let { target ->
+            if (abs(seconds - target) > 1.5 && SystemClock.elapsedRealtime() < pendingUntil) return
+            pendingSeek = null
+        }
+        if (!hasPlayed) hasPlayed = true
+        now = seconds
+        if (abs(seconds - position) >= 0.25) {
+            position = seconds
+            updateMarker()
+        }
+        saveProgress()
+    }
+
+    private fun updateMarker() { currentMarker = PlayerRules.marker(item.source.markers, (position * 1000).toLong()) }
+
+    /** True the first time the playhead comes to these credits or this intro, for skipping them without a tap. */
+    fun shouldSkipByItself(marker: Marker): Boolean = skippedMarkers.add(marker.startMs)
+
+    private fun reachedEnd() {
+        if (closed || ended) return
+        // A stream whose connection dies looks like one that's over.
+        if (item.stream != null && duration - now > maxOf(30.0, duration * 0.05)) { fail("The connection to the server was lost.", fallback = false); return }
+        ended = true
+        markPaused(true)
+        saveProgress(force = true)
+    }
+
+    private fun fail(message: String, fallback: Boolean = true) {
+        if (closed || error != null) return
+        AppLog.error("Player ($engine): $message at ${now.toInt()} s of ${item.displayTitle}")
+        val next = onFallback
+        if (fallback && engine == "native" && next != null) {
+            onFallback = null
+            // Not from inside the failing player's own callback.
+            main.post { if (!closed) next() }
+            return
+        }
+        saveProgress(force = true)
+        error = message
+    }
+
     fun saveProgress(force: Boolean = false) {
-        val now = System.currentTimeMillis()
-        if (!force && now - lastSaved < 10_000 || duration <= 0) return
-        lastSaved = now
+        val clock = SystemClock.elapsedRealtime()
+        if (closed || !hasPlayed || duration <= 0 || !force && clock - lastSaved < 10_000) return
+        lastSaved = clock
+        val ms = (now * 1000).toLong()
         val r = item.record
-        if (r != null) SiphonApp.instance.downloads.saveProgress(r.id, (position * 1000).toLong(), (duration * 1000).toLong())
-        else reporter?.progress((position * 1000).toLong(), (duration * 1000).toLong(), paused)
+        if (r != null) SiphonApp.instance.downloads.saveProgress(r.id, ms, (duration * 1000).toLong())
+        else reporter?.progress(ms, (duration * 1000).toLong(), paused)
         // A stream watched past 90 % goes to the trackers (a download does through its record).
-        if (item.stream != null && !reportedWatched && position >= duration * 0.9) {
+        if (item.stream != null && !reportedWatched && now >= duration * 0.9) {
             reportedWatched = true
             com.au12.siphon.trackers.TrackerSync.watched(item.serverId, item.ratingKey)
         }
     }
 
     fun release() {
+        if (closed) return
         saveProgress(force = true)
-        reporter?.stop((position * 1000).toLong(), (duration * 1000).toLong())
-        pendingLoad = null
-        main.removeCallbacks(ticker)
+        closed = true
+        reporter?.stop((now * 1000).toLong(), (duration * 1000).toLong())
+        onTranscodeSeek = null
+        onServerTracks = null
+        onFallback = null
+        remote.onNext = null
+        main.removeCallbacksAndMessages(null)
+        session?.release()
+        session = null
+        remote.release()
+        sound?.release()
         exo?.release()
         exo = null
-        mpv?.let { m -> runCatching { m.removeObserver(mpvObserver) }; runCatching { m.destroy() } }
-        mpv = null
+        if (engine != "native") {
+            // Off the main thread: mpv can take seconds to give up on a slow server. surfaceDestroyed waits for the picture part.
+            detached = mpvQueue.submit {
+                val m = mpv ?: return@submit
+                runCatching { m.removeObserver(mpvObserver) }
+                runCatching { m.setPropertyString("vo", "null"); m.detachSurface() }
+            }
+            mpvQueue.execute { mpv?.let { m -> mpv = null; runCatching { m.destroy() } } }
+            mpvQueue.shutdown()
+        }
+    }
+
+    // Playback info
+
+    /** What's playing and how, for the Playback info panel. */
+    suspend fun facts(): List<Pair<String, String>> {
+        val out = mutableListOf("Player" to if (engine == "native") "Built-in" else "mpv")
+        val s = item.stream
+        out += "From" to when {
+            s == null -> "This device"
+            s.isTranscode -> "Server, converted to ${Spec.streaming.firstOrNull { it.id == s.quality }?.name ?: s.quality}"
+            else -> "Server, original file"
+        }
+        val v = item.source.video
+        out += (if (s == null) "Made from" else "File") to listOfNotNull(item.source.container.uppercase(), v?.let { Format.codec(it.codec) },
+            v?.let { "${it.width} × ${it.height}" }, v?.let { Format.hdr(it.hdr) }).joinToString(" · ")
+        val p = exo
+        if (p != null) {
+            p.videoFormat?.let { f ->
+                out += "Video" to listOfNotNull(f.sampleMimeType?.substringAfter('/')?.uppercase(), "${f.width} × ${f.height}".takeIf { f.width > 0 },
+                    f.frameRate.takeIf { it > 0 }?.let { "%.3g fps".format(Locale.US, it) }).joinToString(" · ")
+            }
+            p.audioFormat?.let { f ->
+                out += "Audio" to listOfNotNull(f.sampleMimeType?.substringAfter('/')?.uppercase(), f.channelCount.takeIf { it > 0 }?.let { "$it channels" }).joinToString(" · ")
+            }
+            p.videoDecoderCounters?.let { out += "Dropped frames" to "${it.droppedBufferCount}" }
+            out += "Loaded ahead" to "${p.totalBufferedDuration / 1000} s"
+            return out
+        }
+        val answer = CompletableDeferred<List<Pair<String, String>>>()
+        val asked = onMpv { m -> answer.complete(runCatching { mpvFacts(m) }.getOrDefault(emptyList())) }
+        return if (asked) out + answer.await() else out
+    }
+
+    private fun mpvFacts(m: MPVLib): List<Pair<String, String>> {
+        val out = mutableListOf<Pair<String, String>>()
+        m.getPropertyString("video-codec")?.let { out += "Video" to it }
+        val decoder = m.getPropertyString("hwdec-current")
+        out += "Decoding" to if (decoder.isNullOrEmpty() || decoder == "no") "Software" else "Hardware ($decoder)"
+        val w = m.getPropertyInt("video-params/w")
+        val h = m.getPropertyInt("video-params/h")
+        if (w != null && h != null) out += "Picture" to "$w × $h" + (m.getPropertyDouble("container-fps")?.let { " at %.3g fps".format(Locale.US, it) } ?: "")
+        m.getPropertyString("audio-codec-name")?.let { out += "Audio" to listOfNotNull(it.uppercase(), m.getPropertyString("audio-params/hr-channels")).joinToString(" · ") }
+        val rate = (m.getPropertyDouble("video-bitrate") ?: 0.0) + (m.getPropertyDouble("audio-bitrate") ?: 0.0)
+        if (rate > 0) out += "Bitrate now" to "%.1f Mbps".format(Locale.US, rate / 1_000_000)
+        out += "Dropped frames" to "${(m.getPropertyInt("frame-drop-count") ?: 0) + (m.getPropertyInt("decoder-frame-drop-count") ?: 0)}"
+        m.getPropertyDouble("demuxer-cache-duration")?.let { out += "Loaded ahead" to "%.0f s".format(Locale.US, it) }
+        return out
     }
 
     // ExoPlayer
 
     private fun startExo() {
-        val http = androidx.media3.datasource.DefaultHttpDataSource.Factory().setConnectTimeoutMs(15_000).setReadTimeoutMs(30_000)
+        val http = DefaultHttpDataSource.Factory().setConnectTimeoutMs(15_000).setReadTimeoutMs(30_000)
         val player = ExoPlayer.Builder(context)
-            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(context, http)))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http)))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true)
+            // Streams keep the network awake too, or Wi-Fi can doze off under them.
+            .setWakeMode(if (item.url != null) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
             .build()
         exo = player
         // Sidecar files are drawn by Siphon (styling and timing like mpv); ExoPlayer handles the tracks inside the file.
         val media = item.url?.let { url ->
             MediaItem.Builder().setUri(url).apply { if (isTranscode) setMimeType(MimeTypes.APPLICATION_M3U8) }.build()
         } ?: MediaItem.Builder().setUri(Uri.fromFile(files[0])).build()
-        player.setMediaItem(media, (startAt * 1000).toLong())
+        player.setMediaItem(media, ((first - timeBase) * 1000).toLong())
         val defaultSub = item.source.subtitles.firstOrNull { it.isDefault }?.id
-        subtitles.firstOrNull { it.first.forced || it.first.streamId == defaultSub || preferSubtitles }?.let { loadOverlay(it.first.streamId) }
+        (subtitles.firstOrNull { it.first.streamId == carried?.subtitleFile }
+            ?: subtitles.firstOrNull { it.first.forced || it.first.streamId == defaultSub || preferSubtitles })?.let { loadOverlay(it.first.streamId) }
         player.addListener(object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) paused = false }
+            override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) markPaused(false) }
             override fun onPlaybackStateChanged(state: Int) {
                 buffering = state == Player.STATE_BUFFERING
-                if (state == Player.STATE_ENDED) { ended = true; paused = true; saveProgress(force = true) }
+                if (state == Player.STATE_ENDED) reachedEnd()
             }
-            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { paused = !playWhenReady }
-            override fun onPlayerError(e: PlaybackException) { error = "This file couldn't be played: ${e.errorCodeName}"; AppLog.error("ExoPlayer: ${e.message}") }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (closed || ended || paused != playWhenReady) return
+                // Headphones pulled out, or another app took the sound for good.
+                markPaused(!playWhenReady)
+                if (!playWhenReady) saveProgress(force = true)
+                together(if (playWhenReady) "play" else "pause")
+            }
+            override fun onPlayerError(e: PlaybackException) {
+                AppLog.error("ExoPlayer: ${e.errorCodeName}")
+                // The other player can't do better with a connection that's gone.
+                val network = e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED || e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+                fail(if (network) "The connection to the server was lost." else "This file couldn't be played: ${e.errorCodeName}", fallback = !network)
+            }
             override fun onTracksChanged(tracks: Tracks) { refreshExoTracks(tracks); applyMemoryOnExo(tracks) }
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) videoAspect = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
@@ -364,25 +651,26 @@ class PlayerModel(private val context: Context, val item: PlaybackItem, val engi
                 cueBitmaps = cueGroup.cues.mapNotNull { it.bitmap }
             }
         })
+        if (speed != 1.0) player.setPlaybackSpeed(speed.toFloat())
         player.prepare()
-        player.playWhenReady = true
+        player.playWhenReady = !paused
     }
 
     private fun refreshExoTracks(tracks: Tracks) {
         fun options(type: Int) = tracks.groups.withIndex().filter { it.value.type == type }.flatMap { (gi, g) ->
             (0 until g.length).map { ti ->
                 val f = g.getTrackFormat(ti)
-                val name = listOfNotNull(f.label, f.language?.let { java.util.Locale(it).displayLanguage }, f.sampleMimeType?.substringAfter('/')?.uppercase())
+                val name = listOfNotNull(f.label, languageName(f.language), f.sampleMimeType?.substringAfter('/')?.uppercase())
                     .distinct().joinToString(" · ").ifEmpty { "Track ${ti + 1}" }
                 TrackOption("$gi:$ti", name, g.isTrackSelected(ti), f.language)
             }
         }
-        audio = options(C.TRACK_TYPE_AUDIO)
+        audio = serverAudio() ?: options(C.TRACK_TYPE_AUDIO)
         val inside = options(C.TRACK_TYPE_TEXT).map { if (overlayCues != null) it.copy(selected = false) else it }
         subs = inside + subtitles.map { (s, _) ->
-            val name = listOfNotNull(s.title, s.language?.let { java.util.Locale(it).displayLanguage }).firstOrNull() ?: "Subtitles"
+            val name = s.title ?: languageName(s.language) ?: "Subtitles"
             TrackOption("f:${s.streamId}", name + (if (s.forced) " (forced)" else "") + " (file)", overlayStreamId == s.streamId, s.language)
-        }
+        } + serverSubtitles()
     }
 
     private fun selectExo(type: Int, id: String?) {
@@ -391,95 +679,141 @@ class PlayerModel(private val context: Context, val item: PlaybackItem, val engi
         if (id == null) {
             b.setTrackTypeDisabled(type, true)
         } else {
-            val (gi, ti) = id.split(":").map { it.toInt() }
+            val (gi, ti) = id.split(":").map { it.toIntOrNull() ?: return }
             val group = p.currentTracks.groups.getOrNull(gi) ?: return
             b.setTrackTypeDisabled(type, false).setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, ti))
         }
         p.trackSelectionParameters = b.build()
     }
 
-    // mpv
+    // mpv. Every call runs on its own thread: mpv can take a moment to answer (a slow server, a decoder starting), and
+    // the main thread must never wait for it.
+
+    private val mpvQueue by lazy { Executors.newSingleThreadExecutor { Thread(it, "siphon-mpv") } }
+    /** Touched only on [mpvQueue]. */
+    private var mpv: MPVLib? = null
+    /** Done once mpv has let go of the surface, after [release]. */
+    @Volatile private var detached: Future<*>? = null
+
+    private fun onMpv(work: (MPVLib) -> Unit): Boolean {
+        if (engine == "native") return false
+        return try { mpvQueue.execute { mpv?.let(work) }; true } catch (e: RejectedExecutionException) { false }
+    }
+
+    private data class MpvTrack(val id: Int, val type: String, val lang: String?, val title: String?, val codec: String?, val selected: Boolean,
+                                val forced: Boolean, val default: Boolean, val channels: Int?, val file: String?)
+    private var mpvTracks: List<MpvTrack> = emptyList()
+
+    @Volatile private var latest = 0.0
+    private val reporting = AtomicBoolean(false)
 
     private val mpvObserver = object : MPVLib.EventObserver {
         override fun eventProperty(property: String, value: Double) {
+            if (property == "time-pos") {
+                // Once per frame from mpv; the main thread takes only the newest.
+                latest = value
+                if (reporting.compareAndSet(false, true)) main.post { reporting.set(false); report(latest + timeBase) }
+                return
+            }
             main.post {
                 when (property) {
-                    "time-pos" -> { position = value + timeBase; saveProgress() }
-                    "duration" -> if (value > 0 && !isTranscode) duration = value
+                    "duration" -> if (value > 0 && !isTranscode && value != duration) { duration = value; remote.changed() }
+                    "video-params/aspect" -> if (value > 0) videoAspect = value.toFloat()
                 }
             }
         }
         override fun eventProperty(property: String, value: Boolean) {
             main.post {
+                if (closed) return@post
                 when (property) {
-                    "pause" -> paused = value
+                    "pause" -> if (!ended) markPaused(value)
                     "paused-for-cache" -> buffering = value
-                    "eof-reached" -> if (value) { ended = true; paused = true; saveProgress(force = true) }
+                    "eof-reached" -> if (value) reachedEnd()
                 }
             }
         }
-        override fun eventProperty(property: String, value: Long) { main.post { refreshMpvTracks() } }
+        override fun eventProperty(property: String, value: Long) { refreshMpvTracks() }
         override fun eventProperty(property: String) {}
         override fun eventProperty(property: String, value: String) {}
         override fun event(eventId: Int) {
             // keep-open means the end of the file pauses there; END_FILE only comes from an error.
-            if (eventId == MPVLib.MpvEvent.MPV_EVENT_END_FILE && !ended && mpv != null) main.post {
-                if (!ended && mpv != null) this@PlayerModel.error = "This file couldn't be played."
-            }
-            if (eventId == MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED) main.post {
-                val default = item.source.subtitles.firstOrNull { it.isDefault }?.id
-                subtitles.forEachIndexed { i, (s, f) ->
-                    val select = s.forced || s.streamId == default || (preferSubtitles && i == 0)
-                    mpv?.command(arrayOf("sub-add", f.path, if (select) "select" else "auto", s.title ?: "Subtitles", s.language ?: ""))
-                }
-                refreshMpvTracks()
+            if (eventId == MPVLib.MpvEvent.MPV_EVENT_END_FILE) main.post { if (!ended) fail("This file couldn't be played.") }
+            if (eventId == MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED) main.post { if (!closed) loadedInMpv() }
+        }
+    }
+
+    private fun loadedInMpv() {
+        val default = item.source.subtitles.firstOrNull { it.isDefault }?.id
+        val adds = subtitles.mapIndexed { i, (s, f) ->
+            val select = s.forced || s.streamId == default || (preferSubtitles && i == 0)
+            arrayOf("sub-add", f.path, if (select) "select" else "auto", s.title ?: "Subtitles", s.language ?: "")
+        }
+        val wantsChapters = chapters.isEmpty() && !isTranscode
+        onMpv { m ->
+            adds.forEach { m.command(it) }
+            val tracks = readTracks(m)
+            val found = if (wantsChapters) readChapters(m) else emptyList()
+            main.post {
+                if (closed) return@post
+                if (found.size > 1) chapters = found
+                show(tracks)
                 applyMemoryOnMpv()
             }
         }
     }
 
     private fun startMpv() {
-        val m = runCatching { MPVLib.create(context) }.getOrNull() ?: run { error = "The player couldn't start."; return }
-        mpv = m
-        // libass needs fonts: a config folder with a fonts.conf over the system fonts, and one font as the fallback.
-        val configDir = MpvFonts.configDir(context)
+        sound = SoundFocus(context, movie = true, pause = { if (!paused) pause() }, resume = { play() }).also { if (!paused) it.take() }
+        val app = context
+        val streaming = item.url != null
         // No video output until the SurfaceView's surface exists: with "gpu" and no surface, mpv gives up on the
         // picture for the whole file ("Missing surface pointer"). surfaceCreated switches to "gpu".
         val options = mutableListOf("vo" to "null", "gpu-context" to "android", "opengl-es" to "yes", "hwdec" to "mediacodec,mediacodec-copy",
             "hwdec-codecs" to "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1", "ao" to "audiotrack,opensles", "keep-open" to "yes", "idle" to "yes",
-            "config" to "yes", "config-dir" to configDir.path, "terminal" to "no", "input-default-bindings" to "no", "load-scripts" to "no",
-            "sub-auto" to "no", "subs-fallback" to "yes", "force-window" to "no", "demuxer-max-bytes" to "150MiB", "save-position-on-quit" to "no",
+            "config" to "yes", "terminal" to "no", "input-default-bindings" to "no", "load-scripts" to "no",
+            "sub-auto" to "no", "subs-fallback" to "yes", "force-window" to "no", "save-position-on-quit" to "no",
             "panscan" to (if (scaling == "fill") "1.0" else "0.0"), "keepaspect" to (if (scaling == "stretch") "no" else "yes"))
+        options += if (streaming) listOf("cache" to "yes", "demuxer-max-bytes" to "96MiB", "demuxer-max-back-bytes" to "32MiB", "network-timeout" to "30",
+            // Picks the connection up again when it drops.
+            "stream-lavf-o" to "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=8")
+        // A file on the device needs no big cache: that only takes memory from everything else.
+        else listOf("cache" to "no", "demuxer-max-bytes" to "48MiB", "demuxer-max-back-bytes" to "16MiB")
         options += style.mpvOptions
-        when (style.font) {
-            "serif" -> options += "sub-font" to "serif"
-            "mono" -> options += "sub-font" to "monospace"
-            else -> options += "sub-font" to "sans-serif"
+        options += "sub-font" to when (style.font) { "serif" -> "serif"; "mono" -> "monospace"; else -> "sans-serif" }
+        if (first - timeBase > 0) {
+            options += "start" to "%.1f".format(Locale.US, first - timeBase)
+            // Until it's there, whatever mpv reports isn't where the person was.
+            pendingSeek = first
+            pendingUntil = SystemClock.elapsedRealtime() + 20_000
         }
-        if (startAt > 0) options += "start" to "%.1f".format(java.util.Locale.US, startAt)
+        if (speed != 1.0) options += "speed" to speed.toString()
+        if (paused) options += "pause" to "yes"
+        if (audioDelayMs != 0) options += "audio-delay" to "%.3f".format(Locale.US, audioDelayMs / 1000.0)
         // Subtitle files are timed from the start of the title; a conversion starts at the resume point.
-        if (timeBase > 0) options += "sub-delay" to "%.3f".format(java.util.Locale.US, -timeBase)
-        if (item.url != null) options += listOf("cache" to "yes", "network-timeout" to "20")
-        for ((k, v) in options) {
-            // mpv 0.39 renamed a few subtitle options; an older libmpv refuses the new name, so try the old one.
-            if (m.setOptionString(k, v) < 0) SubtitleStyle.legacyNames[k]?.let { m.setOptionString(it, v) }
+        val subDelay = subtitleDelayMs / 1000.0 - timeBase
+        if (subDelay != 0.0) options += "sub-delay" to "%.3f".format(Locale.US, subDelay)
+        val log = SiphonApp.instance.prefs.debugLog.value
+        mpvQueue.execute {
+            val m = runCatching { MPVLib.create(app) }.getOrNull() ?: run { main.post { fail("The player couldn't start.") }; return@execute }
+            mpv = m
+            // libass needs fonts: a config folder with a fonts.conf over the system fonts, and one font as the fallback.
+            m.setOptionString("config-dir", MpvFonts.configDir(app).path)
+            for ((k, v) in options) {
+                // mpv 0.39 renamed a few subtitle options; an older libmpv refuses the new name, so try the old one.
+                if (m.setOptionString(k, v) < 0) SubtitleStyle.legacyNames[k]?.let { m.setOptionString(it, v) }
+            }
+            m.init()
+            m.addObserver(mpvObserver)
+            if (log) m.addLogObserver(MpvLog())
+            for ((name, format) in listOf("time-pos" to MPVLib.MpvFormat.MPV_FORMAT_DOUBLE, "duration" to MPVLib.MpvFormat.MPV_FORMAT_DOUBLE,
+                "video-params/aspect" to MPVLib.MpvFormat.MPV_FORMAT_DOUBLE, "pause" to MPVLib.MpvFormat.MPV_FORMAT_FLAG,
+                "paused-for-cache" to MPVLib.MpvFormat.MPV_FORMAT_FLAG, "eof-reached" to MPVLib.MpvFormat.MPV_FORMAT_FLAG,
+                "track-list/count" to MPVLib.MpvFormat.MPV_FORMAT_INT64, "aid" to MPVLib.MpvFormat.MPV_FORMAT_INT64,
+                "sid" to MPVLib.MpvFormat.MPV_FORMAT_INT64)) m.observeProperty(name, format)
         }
-        m.init()
-        m.addObserver(mpvObserver)
-        if (SiphonApp.instance.prefs.debugLog.value) m.addLogObserver(MpvLog())
-        m.observeProperty("time-pos", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
-        m.observeProperty("duration", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
-        m.observeProperty("pause", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
-        m.observeProperty("paused-for-cache", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
-        m.observeProperty("eof-reached", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
-        m.observeProperty("track-list/count", MPVLib.MpvFormat.MPV_FORMAT_INT64)
-        m.observeProperty("aid", MPVLib.MpvFormat.MPV_FORMAT_INT64)
-        m.observeProperty("sid", MPVLib.MpvFormat.MPV_FORMAT_INT64)
-        val target = item.url ?: if (files.size == 1) files[0].path else "edl://" + files.joinToString(";") { "%${it.path.toByteArray().size}%${it.path}" }
         // Load once the surface is there (mpv-android does the same), or after a moment regardless, so sound never waits on it.
-        pendingLoad = target
-        if (surfaceReady) loadPending()
-        else main.postDelayed({ loadPending() }, 3000)
+        pendingLoad = item.url ?: if (files.size == 1) files[0].path else "edl://" + files.joinToString(";") { "%${it.path.toByteArray().size}%${it.path}" }
+        if (surfaceReady) loadPending() else main.postDelayed({ loadPending() }, 3000)
     }
 
     private var pendingLoad: String? = null
@@ -488,40 +822,70 @@ class PlayerModel(private val context: Context, val item: PlaybackItem, val engi
     private fun loadPending() {
         val target = pendingLoad ?: return
         pendingLoad = null
-        mpv?.command(arrayOf("loadfile", target, "replace"))
+        onMpv { it.command(arrayOf("loadfile", target, "replace")) }
     }
 
-    fun refreshMpvTracks() {
-        val m = mpv ?: return
-        val n = m.getPropertyInt("track-list/count") ?: 0
-        val list = (0 until n).mapNotNull { i ->
-            val id = m.getPropertyInt("track-list/$i/id") ?: return@mapNotNull null
-            val type = m.getPropertyString("track-list/$i/type") ?: return@mapNotNull null
-            val lang = m.getPropertyString("track-list/$i/lang")
-            val title = m.getPropertyString("track-list/$i/title")
-            val codec = m.getPropertyString("track-list/$i/codec")
-            val name = listOfNotNull(title, lang?.let { java.util.Locale(it).displayLanguage }, codec?.let { Format.codec(PlexCodec.normalize(it)) })
-                .distinct().joinToString(" · ").ifEmpty { "Track $id" }
-            Triple(type, TrackOption("$id", name, m.getPropertyBoolean("track-list/$i/selected") == true, lang), Unit)
+    private val refreshing = AtomicBoolean(false)
+
+    /** Reads the tracks on mpv's thread; several changes at once are read together. */
+    private fun refreshMpvTracks() {
+        if (!refreshing.compareAndSet(false, true)) return
+        val asked = onMpv { m ->
+            refreshing.set(false)
+            val tracks = readTracks(m)
+            main.post { if (!closed) show(tracks) }
         }
-        audio = list.filter { it.first == "audio" }.map { it.second }
-        subs = list.filter { it.first == "sub" }.map { it.second }
+        if (!asked) refreshing.set(false)
+    }
+
+    private fun readTracks(m: MPVLib): List<MpvTrack> = (0 until (m.getPropertyInt("track-list/count") ?: 0)).mapNotNull { i ->
+        val at = "track-list/$i"
+        MpvTrack(m.getPropertyInt("$at/id") ?: return@mapNotNull null, m.getPropertyString("$at/type") ?: return@mapNotNull null,
+            m.getPropertyString("$at/lang"), m.getPropertyString("$at/title"), m.getPropertyString("$at/codec"),
+            m.getPropertyBoolean("$at/selected") == true, m.getPropertyBoolean("$at/forced") == true, m.getPropertyBoolean("$at/default") == true,
+            m.getPropertyInt("$at/demux-channel-count"), m.getPropertyString("$at/external-filename"))
+    }
+
+    /** The chapters inside the file, for a title Plex has none for. */
+    private fun readChapters(m: MPVLib): List<Chapter> {
+        val n = m.getPropertyInt("chapter-list/count") ?: 0
+        val starts = (0 until n).map { ((m.getPropertyDouble("chapter-list/$it/time") ?: 0.0) * 1000).toLong() }
+        val end = ((m.getPropertyDouble("duration") ?: 0.0) * 1000).toLong()
+        return starts.mapIndexed { i, s -> Chapter(m.getPropertyString("chapter-list/$i/title"), s, starts.getOrNull(i + 1) ?: maxOf(end, s)) }
+    }
+
+    private fun show(tracks: List<MpvTrack>) {
+        mpvTracks = tracks
+        fun options(type: String) = tracks.filter { it.type == type }.map { t ->
+            val name = listOfNotNull(t.title, languageName(t.lang), t.codec?.let { Format.codec(PlexCodec.normalize(it)) })
+                .distinct().joinToString(" · ").ifEmpty { "Track ${t.id}" }
+            TrackOption("${t.id}", name, t.selected, t.lang)
+        }
+        audio = serverAudio() ?: options("audio")
+        subs = options("sub") + serverSubtitles()
     }
 
     /** SurfaceView plumbing for whichever engine is playing. */
-    val surfaceCallback = object : SurfaceHolder.Callback {
+    private val surfaceCallback = object : SurfaceHolder.Callback {
         override fun surfaceCreated(holder: SurfaceHolder) {
+            if (closed) return
             surfaceReady = true
             exo?.setVideoSurfaceHolder(holder)
-            mpv?.let { it.attachSurface(holder.surface); it.setOptionString("force-window", "yes"); it.setPropertyString("vo", "gpu") }
+            val surface = holder.surface
+            onMpv { it.attachSurface(surface); it.setOptionString("force-window", "yes"); it.setPropertyString("vo", "gpu") }
             loadPending()
         }
         override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-            mpv?.setPropertyString("android-surface-size", "${width}x$height")
+            onMpv { it.setPropertyString("android-surface-size", "${width}x$height") }
         }
         override fun surfaceDestroyed(holder: SurfaceHolder) {
             surfaceReady = false
-            mpv?.let { it.setPropertyString("vo", "null"); it.setOptionString("force-window", "no"); it.detachSurface() }
+            if (engine == "native") return
+            // The surface is gone when this returns, so mpv has to have let go of it by then.
+            val gone = detached ?: try {
+                mpvQueue.submit { mpv?.let { it.setPropertyString("vo", "null"); it.setOptionString("force-window", "no"); it.detachSurface() } }
+            } catch (e: RejectedExecutionException) { return }
+            runCatching { gone.get(3, TimeUnit.SECONDS) }.onFailure { AppLog.error("mpv took too long to let go of the screen") }
         }
     }
 
@@ -529,282 +893,8 @@ class PlayerModel(private val context: Context, val item: PlaybackItem, val engi
         view.holder.addCallback(surfaceCallback)
         if (view.holder.surface?.isValid == true) surfaceCallback.surfaceCreated(view.holder)
     }
-}
 
-class PlayerActivity : ComponentActivity() {
-    companion object {
-        /** The open player, so a Watch Together guest can swap it when the host moves on to another title. */
-        private var current: java.lang.ref.WeakReference<PlayerActivity>? = null
-
-        /** A guest opens what the host plays: their download when they have it, otherwise a stream from the server. */
-        fun openForTogether(context: Context, item: WatchTogetherSession.HostItem) {
-            // An open player takes the new title in place (onNewIntent).
-            val r = SiphonApp.instance.downloads.record(item.serverId, item.ratingKey)?.takeIf { it.state == com.au12.siphon.core.DownloadState.READY }
-            if (r != null) start(context, r.id) else stream(context, item.serverId, item.ratingKey)
-        }
-
-        fun start(context: Context, id: String) {
-            context.startActivity(Intent(context, PlayerActivity::class.java).putExtra("id", id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
-
-        /** Streams a title from the server; [queue] is what plays after it (a playlist or collection). */
-        fun stream(context: Context, serverId: String, ratingKey: String, queue: List<String> = emptyList(), quality: String? = null) {
-            context.startActivity(Intent(context, PlayerActivity::class.java).putExtra("serverId", serverId).putExtra("ratingKey", ratingKey)
-                .putExtra("queue", queue.toTypedArray()).putExtra("quality", quality).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
-    }
-
-    private var model by mutableStateOf<PlayerModel?>(null)
-    private var stage by mutableStateOf<String?>(null)
-    private var failure by mutableStateOf<String?>(null)
-    private var streamNext by mutableStateOf<com.au12.siphon.ui.UpNext?>(null)
-    private var streamNextKey: String? = null
-    private var request: StreamRequest? = null
-    private var preparing: kotlinx.coroutines.Job? = null
-    private val scope = kotlinx.coroutines.MainScope()
-    private var replacedByTogether = false
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        current = java.lang.ref.WeakReference(this)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            hide(WindowInsetsCompat.Type.systemBars())
-            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        }
-        val serverId = intent.getStringExtra("serverId")
-        val ratingKey = intent.getStringExtra("ratingKey")
-        if (serverId != null && ratingKey != null) {
-            request = StreamRequest(serverId, ratingKey, intent.getStringArrayExtra("queue")?.toList() ?: emptyList())
-            startStream(intent.getStringExtra("quality"), null)
-        } else if (!open(intent.getStringExtra("id"))) { finish(); return }
-        if (com.au12.siphon.Demo.server != null && com.au12.siphon.Demo.together) {
-            com.au12.siphon.Demo.together = false
-            scope.launch { demoTogether() }
-        }
-        if (com.au12.siphon.Demo.server != null && com.au12.siphon.Demo.next) {
-            Handler(Looper.getMainLooper()).postDelayed({ if (!isFinishing) { AppLog.info("Demo: going on to the next episode"); playNext() } }, 6000)
-        }
-        setContent {
-            SiphonTheme {
-                // Keyed by the model: the next episode gets a fresh surface and controls (the old ones belonged to the
-                // released player, so the picture stayed black and taps went nowhere).
-                val m = model
-                if (m != null) {
-                    key(m) {
-                        val stream = m.item.stream
-                        val queued by PlayQueue.items.collectAsState()
-                        val fromQueue = queued.firstOrNull(PlayQueue::canPlay)?.takeIf { m.record != null || request?.queue.isNullOrEmpty() }
-                        PlayerScreen(m,
-                            next = fromQueue?.let { com.au12.siphon.ui.UpNext(if (it.type == "episode") it.showTitle ?: it.title else it.title, it.episodeLabel) }
-                                ?: m.record?.let { r -> SiphonApp.instance.downloads.nextEpisode(r)?.let { com.au12.siphon.ui.UpNext.of(it) } } ?: streamNext,
-                            stream = stream?.let { s -> com.au12.siphon.ui.StreamControls(s.quality, if (s.isTranscode) "Converting on the server" else "Playing the original from the server") { q -> startStream(q, (m.position * 1000).toLong()) } },
-                            onClose = { finish() }, onNext = { playNext() }, onPip = { enterPip() })
-                    }
-                } else {
-                    com.au12.siphon.ui.StreamLoading(stage, failure, onClose = { finish() }, onRetry = { startStream(null, null) })
-                }
-            }
-        }
-    }
-
-    /** The player is single-task: a new title while it's open (the queue, a Watch Together guest) replaces this one. */
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        val serverId = intent.getStringExtra("serverId")
-        val ratingKey = intent.getStringExtra("ratingKey")
-        if (serverId != null && ratingKey != null) {
-            preparing?.cancel()
-            model?.release(); model = null
-            streamNext = null; streamNextKey = null
-            request = StreamRequest(serverId, ratingKey, intent.getStringArrayExtra("queue")?.toList() ?: emptyList())
-            startStream(intent.getStringExtra("quality"), null)
-        } else {
-            intent.getStringExtra("id")?.let { open(it) }
-        }
-    }
-
-    /** End-to-end runs: host, join from a second session over loopback, pause from the guest, check the host paused. */
-    private suspend fun demoTogether() {
-        val together = WatchTogether.get(this)
-        for (i in 0 until 40) { if ((model?.duration ?: 0.0) > 0) break; kotlinx.coroutines.delay(500) }
-        val host = model ?: run { AppLog.error("Demo: Watch Together had no player to host"); return }
-        together.startHosting(this, host)
-        kotlinx.coroutines.delay(2000)
-        val guest = WatchTogetherSession("Demo guest", opensPlayer = false)
-        guest.join("127.0.0.1")
-        for (i in 0 until 20) { if (guest.hostItem != null) break; kotlinx.coroutines.delay(500) }
-        if (guest.hostItem == null) { AppLog.error("Demo: Watch Together guest couldn't join"); guest.stop(); return }
-        guest.command("pause")
-        for (i in 0 until 20) { if (host.paused) break; kotlinx.coroutines.delay(250) }
-        AppLog.info("Demo: Watch Together guest saw ${guest.hostItem?.title}, ${together.people.size} joined, host ${if (host.paused) "paused" else "still playing"} after the guest paused")
-        guest.command("play")
-        kotlinx.coroutines.delay(4000)
-        AppLog.info("Demo: Watch Together guest got ${guest.received} messages; host ${if (host.paused) "paused" else "playing"}")
-        guest.stop()
-    }
-
-    private fun open(id: String?): Boolean {
-        val engine = SiphonApp.instance.downloads
-        val r = id?.let { engine.record(it) } ?: return false
-        val prefs = SiphonApp.instance.prefs
-        val choice = if (prefs.engine.value == "auto") r.engine else if (r.parts.size > 1) "mpv" else prefs.engine.value
-        val files = r.parts.indices.map { engine.file(r, it) }
-        val subs = r.subtitles.map { it to File(engine.dir(r), it.fileName) }
-        model?.release()
-        model = PlayerModel(this, PlaybackItem.of(r, files, subs), choice, prefs.subtitleStyle.value,
-            preferSubtitles = com.au12.siphon.Demo.server != null && com.au12.siphon.Demo.subs).also { it.start() }
-        SiphonApp.instance.rules.playingId = r.id
-        AppLog.info("Playing ${r.displayTitle} in $choice")
-        return true
-    }
-
-    private fun playNext() {
-        val current = model ?: return
-        val r = current.record
-        // The playback queue comes first, unless a stream is playing its own list (a playlist or collection).
-        if (r != null || request?.queue.isNullOrEmpty()) {
-            val q = PlayQueue.take()
-            if (q != null) {
-                val d = PlayQueue.download(q)
-                if (d != null) { open(d.id); return }
-                request = StreamRequest(q.serverId, q.ratingKey)
-                model?.release(); model = null
-                startStream(null, 0)
-                return
-            }
-        }
-        if (r != null) {
-            val next = SiphonApp.instance.downloads.nextEpisode(r) ?: return
-            open(next.id)
-            return
-        }
-        val key = streamNextKey ?: return
-        val req = request ?: return
-        request = req.copy(ratingKey = key, queue = req.queue.dropWhile { it != key }.drop(1))
-        startStream(current.item.stream?.quality.takeIf { it != null && request?.queue?.isNotEmpty() == true }, 0)
-    }
-
-    /** Prepares a stream (the original, or a conversion by the server) and plays it; again for a new quality or a seek in a conversion. */
-    private fun startStream(quality: String?, offsetMs: Long?) {
-        val req = request ?: return
-        preparing?.cancel()
-        failure = null
-        stage = "Starting…"
-        preparing = scope.launch {
-            try {
-                val p = StreamPreparer.prepare(req, quality, offsetMs) { stage = it }
-                model?.release()
-                val prefs = SiphonApp.instance.prefs
-                val m = PlayerModel(this@PlayerActivity, p.item, p.engine, prefs.subtitleStyle.value)
-                val chosen = p.item.stream?.quality
-                m.onTranscodeSeek = { t -> startStream(chosen, (t * 1000).toLong()) }
-                model = m.also { it.start() }
-                stage = null
-                findNext(req, p)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                AppLog.error("Stream failed: ${e.message}")
-                failure = e.message ?: "The stream couldn't start."
-                stage = null
-            }
-        }
-    }
-
-    private suspend fun findNext(req: StreamRequest, p: StreamPreparer.Prepared) {
-        streamNext = null
-        streamNextKey = null
-        val client = p.item.stream?.client ?: return
-        val nextKey = req.queue.firstOrNull() ?: StreamPreparer.nextEpisode(p.meta, client)?.ratingKey ?: return
-        val meta = runCatching { client.metadata(nextKey) }.getOrNull() ?: return
-        streamNextKey = nextKey
-        streamNext = com.au12.siphon.ui.UpNext(meta.title, meta.episodeLabel)
-    }
-
-    private fun enterPip() {
-        val params = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
-        if (Build.VERSION.SDK_INT >= 31) params.setAutoEnterEnabled(true).setSeamlessResizeEnabled(true)
-        runCatching { enterPictureInPictureMode(params.build()) }
-    }
-
-    override fun onUserLeaveHint() {
-        super.onUserLeaveHint()
-        if (Build.VERSION.SDK_INT < 31 && model?.paused == false) enterPip()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        if (Build.VERSION.SDK_INT >= 31) {
-            runCatching { setPictureInPictureParams(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).setAutoEnterEnabled(true).build()) }
-        }
-    }
-
-    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
-        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        model?.inPip = isInPictureInPictureMode
-    }
-
-    override fun onPause() {
-        super.onPause()
-        model?.saveProgress(force = true)
-    }
-
-    override fun onStop() {
-        super.onStop()
-        if (!isInPictureInPictureMode) model?.pause()
-    }
-
-    override fun onDestroy() {
-        // Leaving the player leaves Watch Together, unless a guest is only switching to the host's next title.
-        if (isFinishing && !replacedByTogether) WatchTogether.get(this).stop()
-        if (current?.get() === this) current = null
-        preparing?.cancel()
-        scope.cancel()
-        model?.release()
-        model = null
-        val app = SiphonApp.instance
-        app.rules.playingId = null
-        app.scope.launch {
-            app.downloads.syncWatchState()
-            app.rules.refresh(force = true, reason = "player closed")
-        }
-        super.onDestroy()
-    }
-}
-
-/** Fonts for mpv's subtitles on Android, where libass finds none by itself. */
-object MpvFonts {
-    fun configDir(context: Context): File {
-        val dir = File(context.filesDir, "mpv").apply { mkdirs() }
-        val conf = File(dir, "fonts.conf")
-        if (!conf.exists()) {
-            val cache = File(context.cacheDir, "fontconfig").apply { mkdirs() }
-            runCatching {
-                conf.writeText("""
-                    <?xml version="1.0"?>
-                    <fontconfig>
-                        <dir>/system/fonts</dir>
-                        <dir>/product/fonts</dir>
-                        <cachedir>${cache.path}</cachedir>
-                        <alias><family>sans-serif</family><prefer><family>Roboto</family><family>Noto Sans</family></prefer></alias>
-                        <alias><family>serif</family><prefer><family>Noto Serif</family></prefer></alias>
-                        <alias><family>monospace</family><prefer><family>Droid Sans Mono</family><family>Cutive Mono</family></prefer></alias>
-                    </fontconfig>
-                """.trimIndent())
-            }
-        }
-        // Without fontconfig, mpv uses subfont.ttf from its config folder as the font for everything.
-        val fallback = File(dir, "subfont.ttf")
-        if (!fallback.exists() || fallback.length() == 0L) {
-            listOf("Roboto-Regular.ttf", "RobotoStatic-Regular.ttf", "NotoSans-Regular.ttf", "DroidSans.ttf")
-                .map { File("/system/fonts", it) }.firstOrNull { it.exists() }
-                ?.let { runCatching { it.copyTo(fallback, overwrite = true) } }
-        }
-        return dir
-    }
+    private companion object { var nextSession = 0 }
 }
 
 /**

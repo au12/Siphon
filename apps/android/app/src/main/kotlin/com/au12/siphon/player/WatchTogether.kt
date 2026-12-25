@@ -73,7 +73,7 @@ class WatchTogetherSession(private val deviceName: String, private val opensPlay
         override fun run() {
             when (role) {
                 Role.Hosting -> broadcastState()
-                is Role.Joined -> { pingId += 1; pingSent[pingId] = System.nanoTime(); sendHost(Together.Message("ping", id = pingId)) }
+                is Role.Joined -> { pingId += 1; pingSent.keys.removeAll { it < pingId - 5 }; pingSent[pingId] = System.nanoTime(); sendHost(Together.Message("ping", id = pingId)) }
                 Role.Off -> return
             }
             main.postDelayed(this, 3000)
@@ -106,7 +106,7 @@ class WatchTogetherSession(private val deviceName: String, private val opensPlay
         if (item.showTitle != null) listOfNotNull(item.showTitle, item.episodeLabel).joinToString(" · ") else item.title
 
     private fun hello() = Together.Message("hello", name = deviceName, title = title, serverId = serverId, ratingKey = ratingKey,
-        playing = player?.paused?.not() ?: false, pos = player?.position)
+        playing = player?.paused?.not() ?: false, pos = player?.now)
 
     // Hosting
 
@@ -168,7 +168,7 @@ class WatchTogetherSession(private val deviceName: String, private val opensPlay
     fun broadcastState() {
         val p = player ?: return
         if (role != Role.Hosting) return
-        val m = Together.Message.state(!p.paused, p.position)
+        val m = Together.Message.state(!p.paused, p.now)
         guests.forEach { send(it.out, m) }
     }
 
@@ -275,7 +275,13 @@ class WatchTogetherSession(private val deviceName: String, private val opensPlay
 
     private fun follow(playing: Boolean, pos: Double) {
         val p = player ?: return
-        val action = Together.adjust(p.position, !p.paused, pos, playing, halfTrip)
+        // A seek on its way counts as done, and a stream still filling its buffer is left to it: correcting either would
+        // only start it over. A seek in a conversion starts a new one on the server, so that takes a bigger gap.
+        if (p.isSettling || p.buffering) {
+            if (playing == p.paused) { applyingRemote = true; if (playing) p.play() else p.pause(); applyingRemote = false }
+            return
+        }
+        val action = Together.adjust(p.now, !p.paused, pos, playing, halfTrip, tolerance = if (p.isTranscode) 6.0 else 1.0)
         applyingRemote = true
         when (action) {
             Together.Action.None -> {}
@@ -336,6 +342,7 @@ class WatchTogetherSession(private val deviceName: String, private val opensPlay
         people.clear()
         hostItem = null
         lastState = null
+        pingSent.clear()
         player = null
         if (!keepStatus) status = null
     }

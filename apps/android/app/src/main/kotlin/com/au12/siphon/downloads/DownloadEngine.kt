@@ -766,6 +766,48 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
             val sub = LocalSubtitle(s.id, name, s.codec, s.language, s.title, s.forced)
             update(r.id) { rec -> if (rec.subtitles.any { it.streamId == s.id }) rec else rec.copy(subtitles = rec.subtitles + sub) }
         }
+        savePreviews(r, item, client)
+    }
+
+    private val savingPreviews = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /**
+     * The pictures shown while dragging the timeline, when the server has made them: a few MB, so only when this download
+     * may move bytes now. Nice to have, so a miss is no fault; playing the title tries again.
+     */
+    private suspend fun savePreviews(r: DownloadRecord, item: PlexMetadata, client: PlexServerClient) {
+        val file = File(dir(r), PREVIEWS)
+        val part = item.media.getOrNull(r.mediaIndex)?.parts?.singleOrNull() ?: return
+        if (!part.hasPreviews || file.exists() || record(r.id) == null || gate(r) != null || !savingPreviews.add(r.id)) return
+        try {
+            val (bytes, _) = client.http.send("GET", client.previewsUrl(part.id), client.token, timeoutSeconds = 120)
+            if (com.au12.siphon.core.Bif.open(java.nio.ByteBuffer.wrap(bytes)) == null || record(r.id) == null) return
+            withContext(Dispatchers.IO) {
+                val tmp = File(file.path + ".tmp")
+                tmp.writeBytes(bytes)
+                tmp.renameTo(file)
+            }
+            AppLog.info("${r.displayTitle}: saved preview pictures (${com.au12.siphon.core.Format.bytes(bytes.size.toLong())})")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLog.info("${r.displayTitle}: no preview pictures: ${e.message}")
+        } finally {
+            savingPreviews.remove(r.id)
+        }
+    }
+
+    /** Fetches the preview pictures of a download made before they were saved, as it starts to play. */
+    suspend fun savePreviews(r: DownloadRecord) {
+        if (gate(r) != null || File(dir(r), PREVIEWS).exists()) return
+        val client = session.client(r.serverId) ?: return
+        val item = runCatching { client.metadata(r.ratingKey) }.getOrNull() ?: return
+        savePreviews(r, item, client)
+    }
+
+    companion object {
+        /** The timeline's preview pictures, beside the download's file. */
+        const val PREVIEWS = "previews.bif"
     }
 
     private val extrasTried = java.util.Collections.synchronizedSet(HashSet<String>())
