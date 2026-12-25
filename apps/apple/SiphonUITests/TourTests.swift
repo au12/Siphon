@@ -355,41 +355,8 @@ final class TourTests: XCTestCase {
         see(startButton, "the movie's page after the player")
     }
 
-    private func openPlayer() {
-        app.launchArguments += ["-demoHoldControls", "YES"]
-        app.launch()
-        go("Movies")
-        tap(element("Field Notes"), "Field Notes")
-        tap(startButton, "Play on the movie's page")
-        pausePlayer()
-    }
-    func test7CloseAfterChapters() {
-        openPlayer()
-        print("TOUR-TEST: tree with keys\n\(app.debugDescription)")
-        touch(app.buttons["Chapters"].firstMatch); sleep(1)
-        tap(button("The Letter"), "the second chapter"); sleep(1)
-        closePlayer()
-    }
-    func test7CloseAfterTracks() {
-        openPlayer()
-        touch(app.buttons["Audio and subtitles"].firstMatch); sleep(1)
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.7)).tap(); sleep(1)
-        closePlayer()
-    }
-    func test7CloseAfterInfo() {
-        openPlayer()
-        touch(app.buttons["More"].firstMatch); sleep(1)
-        touch(app.buttons.matching(NSPredicate(format: "label == 'Playback info'")).allElementsBoundByIndex.last!); sleep(2)
-        touch(app.buttons["Close playback info"].firstMatch); sleep(1)
-        closePlayer()
-    }
-    func test7CloseAfterLock() {
-        openPlayer()
-        touch(app.buttons["More"].firstMatch); sleep(1)
-        tap(button("Lock the controls"), "Lock the controls")
-        tap(button("Unlock the controls"), "the unlock button"); sleep(1)
-        closePlayer()
-    }
+    func test7PlayerAgain() { test5Player() }
+    func test8PlayerOnceMore() { test5Player() }
 
     /// The play button, touched twice, plays and pauses.
     private func answersTouches(_ when: String, file: StaticString = #filePath, line: UInt = #line) {

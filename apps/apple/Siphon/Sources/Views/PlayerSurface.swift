@@ -80,7 +80,7 @@ struct PlayerSurface: View {
         }
         #if os(iOS)
         .background { KeyboardCommands(action: key) }
-        .onAppear { TouchLog.start(); Log.info("Player surface appears") }
+        .onAppear { Log.info("Player surface appears") }
         .onDisappear { Log.info("Player surface disappears") }
         .onChange(of: visible) { _, v in Log.info("Controls visible: \(v)") }
         .onChange(of: locked) { _, v in Log.info("Locked: \(v)") }
@@ -583,39 +583,6 @@ private struct KeyboardCommands: View {
         // accessibilityHidden alone leaves a button with a shortcut there, for VoiceOver to come across.
         .accessibilityRepresentation { EmptyView() }
     }
-}
-#endif
-
-#if os(iOS)
-/// Demo only: what each touch in the player lands on.
-@MainActor final class TouchLog: NSObject, UIGestureRecognizerDelegate {
-    static let shared = TouchLog()
-    static func start() {
-        guard Demo.server != nil else { return }
-        Task {
-            try? await Task.sleep(nanoseconds: 1_000_000_000)
-            for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
-                for w in scene.windows where !(w.gestureRecognizers ?? []).contains(where: { $0.name == "touchlog" }) {
-                    let g = UITapGestureRecognizer(target: shared, action: #selector(tapped))
-                    g.name = "touchlog"
-                    g.cancelsTouchesInView = false
-                    g.delegate = shared
-                    w.addGestureRecognizer(g)
-                }
-            }
-        }
-    }
-    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
-    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        let w = g.view as? UIWindow
-        let at = touch.location(in: w)
-        var chain: [String] = []
-        var v = touch.view
-        while let u = v, chain.count < 5 { chain.append("\(type(of: u))\(u.frame.integral)"); v = u.superview }
-        Log.info("Touch at \(Int(at.x)),\(Int(at.y)) in \(w.map { String(describing: type(of: $0)) } ?? "?"): \(chain.joined(separator: " < ")) recognizers \((touch.gestureRecognizers ?? []).map { "\(type(of: $0)):\($0.state.rawValue)" }.joined(separator: ","))")
-        return true
-    }
-    @objc private func tapped(_ g: UIGestureRecognizer) { Log.info("Touch: tap ended") }
 }
 #endif
 
