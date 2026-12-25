@@ -49,7 +49,7 @@ jobs:
     name: ${{ matrix.kind == 'iphone' && 'iPhone' || 'iPad' }}
     if: inputs.only != 'android' && inputs.only != 'mac'
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 60
+    timeout-minutes: ${{ inputs.runner == 'macos-26' && 60 || 110 }}
     strategy:
       fail-fast: false
       matrix:
@@ -110,6 +110,10 @@ jobs:
                   if a["exportedFileName"].endswith(".png"): shutil.copy(f"{shots}/{a['exportedFileName']}", f"{out}/{kind}-tour-{name}.png")
           PY
           data=$(xcrun simctl get_app_container "$dev" com.au12.siphon data 2>/dev/null) && cp "$data/Library/Application Support/Logs/siphon-log.txt" "$RUNNER_TEMP/out/${{ matrix.kind }}-tour-log.txt" || true
+          # If the app ended: the report, and in the log what it was doing, in case the run is stopped before the upload.
+          for f in ~/Library/Logs/DiagnosticReports/Siphon*.ips; do [ -f "$f" ] && cp "$f" "$RUNNER_TEMP/out/${{ matrix.kind }}-tour-crash-$(basename "$f" .ips | tr -c 'A-Za-z0-9\n' '-').txt"; done || true
+          python3 scripts/crash-summary.py ~/Library/Logs/DiagnosticReports/Siphon*.ips || true
+          tail -60 "$RUNNER_TEMP/out/${{ matrix.kind }}-tour-log.txt" || true
           curl -s http://127.0.0.1:32400/mock/online > /dev/null
           [ -z "${failed:-}" ] || echo "::warning::The ${{ matrix.kind }} tour had failures"
 
@@ -271,6 +275,10 @@ jobs:
           if kill -0 $pid 2>/dev/null; then echo "reopen: running" >> "$out/mac-tour.txt"; else echo "reopen: THE APP ENDED" >> "$out/mac-tour.txt"; fi
           heap $pid 2>/dev/null | grep -E "Siphon|AVPlayer|CAMetalLayer|Physical" > "$out/mac-heap.txt" || true
           leaks $pid 2>/dev/null | head -80 > "$out/mac-leaks.txt" || true
+          # Who still holds a player that was closed.
+          for a in $(heap $pid --addresses='Siphon.PlayerModel|PlayerModel' 2>/dev/null | grep -oE '0x[0-9a-f]+' | sort -u | head -3); do
+            echo "== $a"; leaks $pid --traceTree=$a 2>/dev/null | grep -v '^$' | cut -c1-260 | head -150
+          done > "$out/mac-held.txt" || true
           kill $pid 2>/dev/null || true; wait $pid 2>/dev/null || true
           curl -s http://127.0.0.1:32400/mock/offline > /dev/null
           place 41-offline-home -screen home; place 45-offline-queue -screen queue; place 46-offline-downloads -screen downloads

@@ -162,6 +162,9 @@ final class SignInTests: XCTestCase {
         let field = app.descendants(matching: .any).matching(identifier: id).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 15), "no field \(id)")
         field.tap()
+        // A slow simulator can miss the first tap while the last sign-in is still answering, and typing with nothing
+        // focused ends the test.
+        for _ in 0..<4 where !(field.value(forKey: "hasKeyboardFocus") as? Bool ?? true) { sleep(1); field.tap() }
         if let current = field.value as? String, !current.isEmpty, !current.hasPrefix("Email"), current != "Password" {
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
         }
