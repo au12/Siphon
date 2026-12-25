@@ -269,11 +269,12 @@ jobs:
           place 20-queue-playing -demoPlayQueue YES; place 21-queue -screen queue; place 30-settings -screen settings
           place 6-player-native -screen downloads -demoPlay native -demoSubs YES
           WAIT=40 place 6-player-mpv -screen downloads -demoPlay mpv -demoSubs YES
-          # Leaks: the player opened and closed ten times, then what's still alive.
-          SIPHON_DEMO=http://127.0.0.1:32400 "$app/Contents/MacOS/Siphon" -screen downloads -demoReopen 5 >> "$out/mac-tour-log.txt" 2>&1 &
-          pid=$!; sleep 45
+          # Leaks: the player opened and closed thirty times, then what's still alive.
+          SIPHON_DEMO=http://127.0.0.1:32400 "$app/Contents/MacOS/Siphon" -screen downloads -demoReopen 15 >> "$out/mac-tour-log.txt" 2>&1 &
+          pid=$!; sleep 105
           if kill -0 $pid 2>/dev/null; then echo "reopen: running" >> "$out/mac-tour.txt"; else echo "reopen: THE APP ENDED" >> "$out/mac-tour.txt"; fi
           heap $pid 2>/dev/null | grep -E "Siphon|AVPlayer|CAMetalLayer|Physical" > "$out/mac-heap.txt" || true
+          grep -wE "PlayerModel|MPVHandle|MPVMetalLayer" "$out/mac-heap.txt" || true
           leaks $pid 2>/dev/null | head -80 > "$out/mac-leaks.txt" || true
           # Who still holds a player that was closed.
           for a in $(heap $pid --addresses='Siphon.PlayerModel|PlayerModel' 2>/dev/null | grep -oE '0x[0-9a-f]+' | sort -u | head -3); do
