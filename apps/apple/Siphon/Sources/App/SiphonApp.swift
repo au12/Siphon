@@ -91,6 +91,7 @@ final class AppModel {
 
     /// A server answered: bring what's saved up to date, most useful first.
     private func connected() {
+        downloads.pump()
         Task {
             await library.loadHome()
             await library.open(maxAge: 300)

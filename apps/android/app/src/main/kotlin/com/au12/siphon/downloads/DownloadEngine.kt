@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -151,21 +152,21 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
     /** "Download now": this one ignores Wi-Fi only and charging only from here on. */
     fun downloadNow(id: String) {
         update(id) { if (it.state == DownloadState.PAUSED) it.copy(downloadNow = true, state = DownloadState.QUEUED, error = null) else it.copy(downloadNow = true) }
-        _holds.value = _holds.value - id
+        _holds.update { it - id }
         ensureService()
         pump()
     }
 
     private fun hold(id: String, reason: TransferGate.Reason) {
         if (_holds.value[id] == reason) return
-        _holds.value = _holds.value + (id to reason)
+        _holds.update { it + (id to reason) }
         jobs.remove(id)?.cancel()
         clearLive(id)
         AppLog.info("${record(id)?.displayTitle ?: id}: ${TransferGate.message(reason)}")
     }
 
     private fun release(id: String) {
-        if (id in _holds.value) _holds.value = _holds.value - id
+        if (id in _holds.value) _holds.update { it - id }
     }
 
     /** The line under a download: why it waits, or where it stands. */
@@ -202,8 +203,20 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
             _records.value = list.toMutableList().also { it[i] = r }
             updated = r
         }
-        runCatching { store.save(updated) }.onFailure { AppLog.error("Couldn't save ${updated.displayTitle}: ${it.message}") }
+        saveLatest(id)
         return updated
+    }
+
+    private val saving = Any()
+
+    /**
+     * Writes a record as it is now. Chunks finish side by side, so what one of them changed may already be out of date
+     * by the time it's written, and a download removed meanwhile mustn't come back as a file.
+     */
+    private fun saveLatest(id: String) = synchronized(saving) {
+        val r = record(id) ?: return@synchronized
+        runCatching { store.save(r) }.onFailure { AppLog.error("Couldn't save ${r.displayTitle}: ${it.message}") }
+        Unit
     }
 
     suspend fun add(item: PlexMetadata, presetId: String, plan: DownloadPlan, source: SourceMedia, mediaIndex: Int, server: PlexServer,
@@ -231,7 +244,7 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
         synchronized(lock) { _records.value = _records.value.filter { it.id != id } }
         clearLive(id)
         release(id)
-        store.remove(id)
+        synchronized(saving) { store.remove(id) }
         cleanupServer(r)
         pump()
     }
@@ -455,6 +468,8 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
                                    channel: java.nio.channels.FileChannel) {
         val key = "$id|$part|$chunk"
         var attempt = 0
+        var client = client
+        var url = url
         while (true) {
             record(id)?.let { r -> gate(r)?.let { reason -> hold(id, reason); throw CancellationException("waiting: ${reason.wire}") } }
             try {
@@ -527,10 +542,26 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
                 // The connection may have changed (left home): pick a fresh one for the retry.
                 record(id)?.let { session.forget(it.serverId) }
                 attempt = retryOrFail(id, chunk, attempt, e.message ?: "network error")
+                client = reconnect(id)
+                url = urlFor(client, record(id) ?: throw CancellationException(), part) ?: throw CancellationException("no address")
             } catch (e: PlexException) {
                 inFlightBytes.remove(key)
                 attempt = retryOrFail(id, chunk, attempt, e.message ?: "error")
             }
+        }
+    }
+
+    /** The server at whatever address works now. While none does, the download waits; that isn't a failed attempt. */
+    private suspend fun reconnect(id: String): PlexServerClient {
+        while (true) {
+            val r = record(id) ?: throw CancellationException()
+            session.client(r.serverId)?.let { found ->
+                update(id) { if (it.error != null && it.state == DownloadState.DOWNLOADING) it.copy(error = null) else it }
+                return found
+            }
+            update(id) { it.copy(error = "Waiting for ${it.serverName} to be reachable.") }
+            delay(20_000)
+            record(id)?.let { now -> gate(now)?.let { reason -> hold(id, reason); throw CancellationException("waiting: ${reason.wire}") } }
         }
     }
 
@@ -547,12 +578,12 @@ class DownloadEngine(private val app: SiphonApp, private val session: Session, p
 
     private fun publishLive(id: String) {
         val sum = inFlightBytes.filterKeys { it.startsWith("$id|") }.values.sum()
-        _live.value = _live.value + (id to sum)
+        _live.update { it + (id to sum) }
     }
 
     private fun clearLive(id: String) {
         inFlightBytes.keys.removeAll { it.startsWith("$id|") }
-        _live.value = _live.value - id
+        _live.update { it - id }
     }
 
     private fun fail(id: String, message: String) {

@@ -15,6 +15,8 @@ struct TransferTag: Codable, Hashable, Sendable {
     var file: String
     /// Which incarnation of the download this is for; a download removed and added again gets a new one.
     var nonce: String
+    /// When the task was made, so that stopping a download never takes the tasks of one started again right after.
+    var made: Date? = Date()
 
     var key: String { "\(record)|\(part)|\(kind == .probe ? -1 : chunk)" }
     var length: Int64 { end - start + 1 }
@@ -127,10 +129,11 @@ final class TransferService: NSObject, URLSessionDownloadDelegate, @unchecked Se
         task.resume()
     }
 
-    /// Cancels every task for a record (or one part of it).
-    func cancel(record: String, part: Int? = nil) async {
+    /// Cancels the tasks for a record (or one part of it) that were made before `before`. Listing the tasks takes a
+    /// moment, and by then the download may be moving again (paused and resumed, say).
+    func cancel(record: String, part: Int? = nil, before: Date) async {
         for t in await session.allTasks + foreground.allTasks {
-            guard let tag = Self.tag(t), tag.record == record, part == nil || tag.part == part else { continue }
+            guard let tag = Self.tag(t), tag.record == record, part == nil || tag.part == part, (tag.made ?? .distantPast) <= before else { continue }
             t.cancel()
         }
     }
