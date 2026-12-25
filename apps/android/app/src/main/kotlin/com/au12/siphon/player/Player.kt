@@ -165,8 +165,10 @@ class PlayerModel(context: Context, val item: PlaybackItem, val engine: String, 
         main.post(ticker)
         // Two sessions can't share an id, and the player before this one may still be closing.
         session = runCatching { MediaSession.Builder(context, remote).setId("siphon-video-${nextSession++}").build() }.getOrNull()
-        SleepTimer.pause = { if (!closed) pause() }
+        SleepTimer.pause = stopForSleep
     }
+
+    private val stopForSleep: () -> Unit = { pause() }
 
     // Controls
 
@@ -536,6 +538,8 @@ class PlayerModel(context: Context, val item: PlaybackItem, val engine: String, 
         onServerTracks = null
         onFallback = null
         remote.onNext = null
+        // The timer goes on for the next title, but mustn't keep this one in memory.
+        if (SleepTimer.pause === stopForSleep) SleepTimer.pause = null
         main.removeCallbacksAndMessages(null)
         session?.release()
         session = null
@@ -763,7 +767,10 @@ class PlayerModel(context: Context, val item: PlaybackItem, val engine: String, 
     }
 
     private fun startMpv() {
-        sound = SoundFocus(context, movie = true, pause = { if (!paused) pause() }, resume = { play() }).also { if (!paused) it.take() }
+        val focus = SoundFocus(context, movie = true, pause = { if (!paused) pause() }, resume = { play() })
+        sound = focus
+        // On a call: ready, but quiet until the person plays it.
+        if (!paused && !focus.take()) markPaused(true)
         val app = context
         val streaming = item.url != null
         // No video output until the SurfaceView's surface exists: with "gpu" and no surface, mpv gives up on the

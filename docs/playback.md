@@ -62,7 +62,7 @@ Tap to show or hide controls. Double-tap the left or right third to skip 10 seco
 
 The **More** button (⋯) has:
 
-- **Sleep timer**: 15 to 120 minutes, or when this title ends.
+- **Sleep timer**: 15 to 90 minutes, or when this title ends.
 - **Switch player**: the same title in the other player, from where you are.
 - **Playback info**: the file, the player, how it's decoded, dropped frames, and how much is loaded ahead.
 - **Lock the controls** (phones and tablets), so stray touches do nothing.
