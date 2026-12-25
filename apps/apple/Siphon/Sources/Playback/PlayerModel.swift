@@ -155,6 +155,8 @@ final class PlayerModel {
         #if os(iOS)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
+        // The video closed just before this one may still be letting go of the sound, so it's asked for again after that.
+        Self.soundQueue.async { try? AVAudioSession.sharedInstance().setActive(true) }
         #endif
         interruptions = AudioInterruptions(interrupted: { [weak self] began in self?.soundInterrupted(began) },
                                            unplugged: { [weak self] in if self?.paused == false { self?.pause() } })
@@ -546,6 +548,9 @@ final class PlayerModel {
         keepAwake()
     }
 
+    /// Taking and letting go of the sound, one at a time and in the order they were asked for.
+    private nonisolated static let soundQueue = DispatchQueue(label: "siphon.sound", qos: .userInitiated)
+
     /// Players open now, so closing one episode doesn't take the sound from the next.
     private static var open = Set<ObjectIdentifier>()
 
@@ -554,7 +559,7 @@ final class PlayerModel {
         #if os(iOS)
         guard open.isEmpty, !MusicPlayer.shared.isActive else { return }
         // Taking the session down can wait on the audio hardware, so not on the main thread.
-        DispatchQueue.global(qos: .utility).async { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+        soundQueue.async { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
         #endif
     }
 
