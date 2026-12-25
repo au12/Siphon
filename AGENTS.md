@@ -106,4 +106,4 @@ release commit there (a push to main that touches CHANGELOG.md starts build.yml)
 ## Open decisions (Adam's call)
 
 - Whether to ship to the App Store and Play Store (needs store records and review notes about Plex Pass).
-- Siphon Relay (an optional Unraid companion that pre-converts on a schedule) — roadmap only.
+- Siphon Relay (an optional Unraid companion that converts, sends each piece as it's ready, and pre-converts on a schedule): a maybe on the roadmap (Adam, 2026-12-25). Don't start it without a yes. Plex's own queue answers 503 until a conversion is finished, so the apps alone can't download while converting.

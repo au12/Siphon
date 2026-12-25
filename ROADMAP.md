@@ -89,7 +89,7 @@ Plezy is a full Plex and Jellyfin client; Siphon's focus is downloads that alway
 
 ## Ideas
 
-- **Siphon Relay**: an optional Unraid container that pre-converts chosen shows overnight on the server, so downloads start instantly. Deferred until the apps settle (Adam, 2026-12-19).
+- **Siphon Relay (maybe)**: an optional Unraid container that does the converting itself. Plex sends nothing until a whole conversion is done; Relay could send each piece as soon as it's ready, so converting and downloading overlap, and still check and resume every download. It could also convert chosen shows overnight, so those downloads start instantly. Not planned yet (Adam, 2026-12-25).
 - **Share a download** to another of your devices on the same network without asking the server again.
 
 ## Deferred
