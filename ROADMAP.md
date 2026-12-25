@@ -53,6 +53,10 @@
 - Sign-in that finishes by itself on slow connections, and asks again without emptying the app when it has run out.
 - Check everything, and a one-file report.
 
+### Next release
+- The screen stays on while a video plays, on every device and both players.
+- Player: chapters, preview pictures on the timeline, sleep timer, automatic skipping of intros and credits, playback info, switching player mid-play, control lock, hold for double speed, sound timing.
+
 ## Next
 
 - **libmpv 1.1** on Android once the build moves to Android Gradle Plugin 9 and compile SDK 37.
