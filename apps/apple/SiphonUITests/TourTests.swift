@@ -260,14 +260,34 @@ final class TourTests: XCTestCase {
         shot("47-back-online")
     }
 
-    /// Shows the player's controls if they have faded, and pauses so that they stay.
+    /// Shows the player's controls if they have faded, and pauses so that they stay. Faded controls aren't in the
+    /// hierarchy at all, and asking whether one is hittable just as it goes fails the test, so this only asks for its place.
     private func pausePlayer(file: StaticString = #filePath, line: UInt = #line) {
         see(app.sliders["player-timeline"], "the player", timeout: 30, file: file, line: line)
-        for _ in 0..<4 where !app.buttons["Play"].isHittable {
-            if app.buttons["Pause"].isHittable { app.buttons["Pause"].tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap() }
+        for _ in 0..<6 where !app.buttons["Play"].exists {
+            touch(app.buttons["Pause"].firstMatch)
             usleep(600_000)
         }
-        XCTAssertTrue(app.buttons["Play"].isHittable, "The player doesn't pause", file: file, line: line)
+        XCTAssertTrue(app.buttons["Play"].exists, "The player doesn't pause", file: file, line: line)
+    }
+
+    /// Closes the player, showing its controls first if they have faded.
+    private func closePlayer(file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<8 where !startButton.exists {
+            touch(app.buttons["Close"].firstMatch)
+            sleep(1)
+        }
+        see(startButton, "the movie's page after the player", file: file, line: line)
+    }
+
+    /// Touches the middle of a control in the player, or the picture when the control has faded.
+    private func touch(_ e: XCUIElement) {
+        let place = e.exists ? e.frame : .zero
+        if place.isEmpty || !place.midX.isFinite {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+        } else {
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.midX, dy: place.midY)).tap()
+        }
     }
 
     /// Play on a title's page, which says Resume once it has been started.
@@ -281,9 +301,7 @@ final class TourTests: XCTestCase {
         for _ in 0..<5 {
             tap(startButton, "Play on the movie's page")
             see(app.sliders["player-timeline"], "the player", timeout: 30)
-            if !app.buttons["Close"].isHittable { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap() }
-            tap(app.buttons["Close"].firstMatch, "Close in the player")
-            sleep(1)
+            closePlayer()
         }
         tap(startButton, "Play on the movie's page after closing the player five times")
         pausePlayer()
@@ -309,8 +327,6 @@ final class TourTests: XCTestCase {
         see(button("Unlock the controls"), "the unlock button")
         shot("65-player-locked")
         tap(button("Unlock the controls"), "the unlock button")
-        pausePlayer()
-        tap(app.buttons["Close"].firstMatch, "Close in the player")
-        see(startButton, "the movie's page after the player")
+        closePlayer()
     }
 }
