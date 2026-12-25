@@ -285,6 +285,7 @@ final class TourTests: XCTestCase {
             if there, !playerClose.exists { return }
         }
         shot("the player that didn't close")
+        print("TOUR-TEST: the player doesn't close. Hierarchy:\n\(app.debugDescription)")
         XCTFail("The player doesn't close", file: file, line: line)
     }
 
@@ -394,7 +395,7 @@ final class TourTests: XCTestCase {
     private func answersTouches(_ when: String, file: StaticString = #filePath, line: UInt = #line) {
         touch(playerPlay)
         let played = playerPause.waitForExistence(timeout: 15)
-        if !played { print("TOUR-TEST: no answer to a touch \(when). Hierarchy:\n\(app.debugDescription)") }
+        if !played { shot("no answer to a touch"); print("TOUR-TEST: no answer to a touch \(when). Hierarchy:\n\(app.debugDescription)") }
         XCTAssertTrue(played, "The player doesn't answer a touch \(when)", file: file, line: line)
         touch(playerPause)
         XCTAssertTrue(playerPlay.waitForExistence(timeout: 15), "The player doesn't pause at a touch \(when)", file: file, line: line)

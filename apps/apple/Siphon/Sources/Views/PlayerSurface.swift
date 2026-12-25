@@ -80,7 +80,10 @@ struct PlayerSurface: View {
         }
         #if os(iOS)
         .background { KeyboardCommands(action: key) }
-        .onAppear { TouchLog.start() }
+        .onAppear { TouchLog.start(); Log.info("Player surface appears") }
+        .onDisappear { Log.info("Player surface disappears") }
+        .onChange(of: visible) { _, v in Log.info("Controls visible: \(v)") }
+        .onChange(of: locked) { _, v in Log.info("Locked: \(v)") }
         #else
         .focusable()
         .focusEffectDisabled()
@@ -560,16 +563,7 @@ private struct KeyboardCommands: View {
                 command("Next chapter", "]")
                 command("Next title", "n")
                 command("Playback info", "i")
-                command("Jump to 0 %", "0")
-                command("Jump to 10 %", "1").accessibilityHidden(true)
-                command("Jump to 20 %", "2").accessibilityRepresentation { EmptyView() }
-                command("Jump to 30 %", "3").accessibilityElement(children: .ignore).accessibilityHidden(true)
-                command("Jump to 40 %", "4").accessibilityLabel("").accessibilityHidden(true)
-                command("Jump to 50 %", "5").buttonStyle(Unseen())
-                command("Jump to 60 %", "6").buttonStyle(Unseen()).accessibilityHidden(true)
-                command("Jump to 70 %", "7").hidden()
-                command("Jump to 80 %", "8").frame(width: 0, height: 0).clipped()
-                command("Jump to 90 %", "9").accessibilityElement(children: .contain).accessibilityHidden(true)
+                ForEach(0..<10, id: \.self) { n in command("Jump to \(n * 10) %", KeyEquivalent(Character(String(n)))) }
             }
         }
         .opacity(0)
@@ -586,15 +580,13 @@ private struct KeyboardCommands: View {
             _ = action(String(key.character), key, modifiers.contains(.shift), held)
         }
         .keyboardShortcut(key, modifiers: modifiers)
+        // accessibilityHidden alone leaves a button with a shortcut there, for VoiceOver to come across.
+        .accessibilityRepresentation { EmptyView() }
     }
 }
 #endif
 
 #if os(iOS)
-private struct Unseen: PrimitiveButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Color.clear.frame(width: 1, height: 1) }
-}
-
 /// Demo only: what each touch in the player lands on.
 @MainActor final class TouchLog: NSObject, UIGestureRecognizerDelegate {
     static let shared = TouchLog()
