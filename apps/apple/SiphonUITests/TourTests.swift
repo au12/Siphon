@@ -260,24 +260,32 @@ final class TourTests: XCTestCase {
         shot("47-back-online")
     }
 
+    /// The player's own buttons. The page under it stays in the hierarchy, with a Play button of its own.
+    private var playerPlay: XCUIElement { app.buttons.matching(identifier: "play.fill").firstMatch }
+    private var playerPause: XCUIElement { app.buttons.matching(identifier: "pause.fill").firstMatch }
+    private var playerClose: XCUIElement { app.buttons.matching(NSPredicate(format: "identifier == 'xmark' AND label == 'Close'")).firstMatch }
+
     /// Shows the player's controls if they have faded, and pauses so that they stay. Faded controls aren't in the
     /// hierarchy at all, and asking whether one is hittable just as it goes fails the test, so this only asks for its place.
     private func pausePlayer(file: StaticString = #filePath, line: UInt = #line) {
         see(app.sliders["player-timeline"], "the player", timeout: 30, file: file, line: line)
-        for _ in 0..<6 where !app.buttons["Play"].exists {
-            touch(app.buttons["Pause"].firstMatch)
+        for _ in 0..<6 where !playerPlay.exists {
+            touch(playerPause)
             usleep(600_000)
         }
-        XCTAssertTrue(app.buttons["Play"].exists, "The player doesn't pause", file: file, line: line)
+        XCTAssertTrue(playerPlay.exists, "The player doesn't pause", file: file, line: line)
     }
 
     /// Closes the player, showing its controls first if they have faded.
     private func closePlayer(file: StaticString = #filePath, line: UInt = #line) {
-        for _ in 0..<8 where !startButton.exists {
-            touch(app.buttons["Close"].firstMatch)
+        for _ in 0..<8 {
+            let there = playerClose.exists
+            touch(playerClose)
             sleep(1)
+            if there, !playerClose.exists { return }
         }
-        see(startButton, "the movie's page after the player", file: file, line: line)
+        shot("the player that didn't close")
+        XCTFail("The player doesn't close", file: file, line: line)
     }
 
     /// Touches the middle of a control in the player, or the picture when the control has faded.
@@ -300,7 +308,9 @@ final class TourTests: XCTestCase {
         tap(element("Field Notes"), "Field Notes") // An mp4 the built-in player streams as it is.
         for _ in 0..<5 {
             tap(startButton, "Play on the movie's page")
-            see(app.sliders["player-timeline"], "the player", timeout: 30)
+            pausePlayer()
+            // The clip is 30 s long: from its start each time, or it ends and the queue plays on.
+            for _ in 0..<2 { touch(app.buttons["Back 10 seconds"].firstMatch) }
             closePlayer()
         }
         tap(startButton, "Play on the movie's page after closing the player five times")
@@ -327,6 +337,8 @@ final class TourTests: XCTestCase {
         see(button("Unlock the controls"), "the unlock button")
         shot("65-player-locked")
         tap(button("Unlock the controls"), "the unlock button")
+        pausePlayer()
         closePlayer()
+        see(startButton, "the movie's page after the player")
     }
 }

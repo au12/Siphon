@@ -78,7 +78,7 @@ struct SignInView: View {
     private var form: some View {
         VStack(spacing: 14) {
             VStack(spacing: 0) {
-                field(icon: "person") {
+                field(icon: "person", .login) {
                     TextField("Email or username", text: $login)
                         .textContentType(.username)
                         .autocorrectionDisabled()
@@ -92,7 +92,7 @@ struct SignInView: View {
                         .accessibilityIdentifier("signin-login")
                 }
                 Divider().overlay(theme.line)
-                field(icon: "lock") {
+                field(icon: "lock", .password) {
                     Group {
                         if showPassword {
                             TextField("Password", text: $password)
@@ -109,7 +109,12 @@ struct SignInView: View {
                     .focused($focus, equals: .password)
                     .onSubmit { if needsCode { focus = .code } else { submit() } }
                     .accessibilityIdentifier("signin-password")
-                    Button { showPassword.toggle() } label: {
+                    Button {
+                        // Showing or hiding the password swaps the field, and the keyboard would stay with the old one.
+                        let typing = focus == .password
+                        showPassword.toggle()
+                        if typing { edit(.password) }
+                    } label: {
                         Image(systemName: showPassword ? "eye.slash" : "eye").foregroundStyle(theme.text3)
                     }
                     .buttonStyle(.plain)
@@ -117,7 +122,7 @@ struct SignInView: View {
                 }
                 if needsCode {
                     Divider().overlay(theme.line)
-                    field(icon: "number") {
+                    field(icon: "number", .code) {
                         TextField("6-digit code from your authenticator", text: $code)
                             .textContentType(.oneTimeCode)
                             #if os(iOS)
@@ -171,7 +176,7 @@ struct SignInView: View {
         }
     }
 
-    private func field<Content: View>(icon: String, @ViewBuilder _ content: () -> Content) -> some View {
+    private func field<Content: View>(icon: String, _ which: Field, @ViewBuilder _ content: () -> Content) -> some View {
         HStack(spacing: 12) {
             Image(systemName: icon).foregroundStyle(theme.text3).frame(width: 20)
             content()
@@ -180,6 +185,16 @@ struct SignInView: View {
         .foregroundStyle(theme.text)
         .padding(.horizontal, 16)
         .frame(minHeight: 52)
+        // The text itself is only a thin line of the row.
+        .contentShape(Rectangle())
+        .onTapGesture { edit(which) }
+    }
+
+    /// Puts the keyboard in a field, also when it's thought to be there already.
+    private func edit(_ which: Field) {
+        guard focus == which else { focus = which; return }
+        focus = nil
+        DispatchQueue.main.async { focus = which }
     }
 
     private func submit() {

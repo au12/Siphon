@@ -165,6 +165,13 @@ final class SignInTests: XCTestCase {
         // A slow simulator can miss the first tap while the last sign-in is still answering, and typing with nothing
         // focused ends the test.
         for _ in 0..<4 where !(field.value(forKey: "hasKeyboardFocus") as? Bool ?? true) { sleep(1); field.tap() }
+        if !(field.value(forKey: "hasKeyboardFocus") as? Bool ?? true) {
+            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            shot.name = "no keyboard in \(id)"
+            shot.lifetime = .keepAlways
+            add(shot)
+            print("TOUR-TEST: no keyboard in \(id). Hierarchy:\n\(app.debugDescription)")
+        }
         if let current = field.value as? String, !current.isEmpty, !current.hasPrefix("Email"), current != "Password" {
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
         }
