@@ -1,0 +1,17 @@
+2026-12-25 14:56:15.091 INFO Library: 0 downloads, 0 transfers in flight
+2026-12-25 14:56:15.240 INFO Signed in, Plex Pass: true
+2026-12-25 14:56:19.141 INFO Siphon 1.0.0 started on iPadOS 26.5.0
+2026-12-25 14:56:24.360 INFO Connected to the server at home (Plex Pass on server: true, downloads: true)
+2026-12-25 14:56:26.789 INFO Library: saved the episodes of 2 shows
+2026-12-25 14:56:49.225 INFO Screen: kept on while a video plays
+2026-12-25 14:56:50.828 INFO Streaming Field Notes: direct at original on lan, native
+2026-12-25 14:57:37.689 INFO Streaming Field Notes: direct at original on lan, native
+2026-12-25 14:58:27.382 INFO Streaming Field Notes: direct at original on lan, native
+2026-12-25 14:58:57.572 INFO Streaming Field Notes: direct at original on lan, native
+2026-12-25 14:59:26.864 INFO Streaming Field Notes: direct at original on lan, native
+2026-12-25 15:00:05.399 INFO Streaming Field Notes: direct at original on lan, native
+2026-12-25 15:00:42.549 INFO Screen: may sleep again
+2026-12-25 15:00:51.412 INFO Seek: to 7.5 s of 300.0 (from 25.1, native)
+2026-12-25 15:02:36.779 INFO Screen: kept on while a video plays
+2026-12-25 15:03:42.674 INFO Screen: may sleep again
+2026-12-25 15:03:48.310 INFO Seek: to 15.0 s of 300.0 (from 45.7, native)

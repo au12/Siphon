@@ -1,0 +1,888 @@
+--------- beginning of main
+12-25 06:21:23.403  2349  2373 I Siphon  : 2026-12-25 06:21:23.401 INFO Library: 0 downloads
+12-25 06:21:24.790  2349  2349 I Siphon  : 2026-12-25 06:21:24.789 INFO Signed in, Plex Pass: true
+12-25 06:21:26.417  2349  2349 I Siphon  : 2026-12-25 06:21:26.402 INFO Connected to the server at home (downloads allowed: true)
+12-25 06:21:27.672  2349  2349 I Siphon  : 2026-12-25 06:21:27.671 INFO Library: saved the episodes of 2 shows
+12-25 06:21:48.269  2349  2371 I Siphon  : 2026-12-25 06:21:48.269 INFO Queued Harbor Lights · S2 E1 [original, ORIGINAL, engine native, 4 MB]
+12-25 06:21:48.306  2349  2371 I Siphon  : 2026-12-25 06:21:48.305 INFO Transfer job scheduled (Wi-Fi only: true, charging only: false)
+12-25 06:21:50.180  2349  2412 I Siphon  : 2026-12-25 06:21:50.179 INFO Harbor Lights · S2 E1: saved preview pictures (247 KB)
+12-25 06:21:50.647  2349  2371 I Siphon  : 2026-12-25 06:21:50.628 INFO Harbor Lights · S2 E1: all 4 MB downloaded; checking it plays
+12-25 06:21:51.096  2349  2373 I Siphon  : 2026-12-25 06:21:51.011 INFO Harbor Lights · S2 E1 is ready: Decoded at 2 %, 50 % and 95 % with the device's decoder
+12-25 06:22:06.806  2596  2617 I Siphon  : 2026-12-25 06:22:06.802 INFO Library: 1 downloads
+12-25 06:22:09.375  2596  2596 I Siphon  : 2026-12-25 06:22:09.373 INFO Connected to the server at home (downloads allowed: true)
+12-25 06:22:13.040  2662  2682 I Siphon  : 2026-12-25 06:22:13.038 INFO Library: 1 downloads
+12-25 06:22:15.540  2662  2662 I Siphon  : 2026-12-25 06:22:15.538 INFO Connected to the server at home (downloads allowed: true)
+12-25 06:22:22.201  2662  2662 I Siphon  : 2026-12-25 06:22:22.200 INFO Queue: added 1, 1 waiting
+12-25 06:22:27.441  2662  2662 I Siphon  : 2026-12-25 06:22:27.440 INFO Queue: added 6, 7 waiting
+12-25 06:22:32.104  2801  2823 I Siphon  : 2026-12-25 06:22:32.102 INFO Library: 1 downloads
+12-25 06:22:34.757  2801  2801 I Siphon  : 2026-12-25 06:22:34.752 INFO Connected to the server at home (downloads allowed: true)
+12-25 06:22:37.114  2869  2890 I Siphon  : 2026-12-25 06:22:37.112 INFO Library: 1 downloads
+12-25 06:22:39.769  2869  2869 I Siphon  : 2026-12-25 06:22:39.764 INFO Connected to the server at home (downloads allowed: true)
+12-25 06:23:17.662  3081  3101 I Siphon  : 2026-12-25 06:23:17.660 INFO Library: 1 downloads
+12-25 06:23:20.177  3081  3081 I Siphon  : 2026-12-25 06:23:20.175 INFO Connected to the server at home (downloads allowed: true)
+12-25 06:23:41.385  3137  3159 I Siphon  : 2026-12-25 06:23:41.383 INFO Library: 1 downloads
+12-25 06:23:43.414  3137  3137 I Siphon  : 2026-12-25 06:23:43.413 INFO Couldn't refresh servers: Couldn't reach Plex: unexpected end of stream on http://•address•:32400/...
+12-25 06:24:04.066  3137  3137 I Siphon  : 2026-12-25 06:24:04.065 INFO Connected to the server at home (downloads allowed: true)
+12-25 06:24:05.397  3274  3295 I Siphon  : 2026-12-25 06:24:05.395 INFO Library: 1 downloads
+12-25 06:24:20.575  3274  3274 I Siphon  : 2026-12-25 06:24:20.574 INFO Signed in, Plex Pass: true
+12-25 06:24:25.189  3459  3480 I Siphon  : 2026-12-25 06:24:25.187 INFO Library: 1 downloads
+12-25 06:24:27.851  3459  3459 I Siphon  : 2026-12-25 06:24:27.850 INFO Connected to the server at home (downloads allowed: true)
+12-25 06:24:30.773  3459  3459 I Siphon  : 2026-12-25 06:24:30.772 INFO Library: saved the episodes of 2 shows
+12-25 06:24:34.807  3459  3459 I Siphon  : 2026-12-25 06:24:34.805 INFO Streaming Northbound: direct at original on lan, mpv
+12-25 06:24:36.335  3459  3556 I Siphon  : 2026-12-25 06:24:36.333 INFO mpv [cplayer] ● Video  --vid=1  (hevc 1920x1080 24 fps)
+12-25 06:24:36.340  3459  3556 I Siphon  : 2026-12-25 06:24:36.336 INFO mpv [cplayer] ● Audio  --aid=1  (ac3 6ch 48000 Hz)
+12-25 06:24:36.361  3459  3556 I Siphon  : 2026-12-25 06:24:36.348 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:24:36.366  3459  3556 I Siphon  : 2026-12-25 06:24:36.365 INFO mpv [vd] Could not open codec.
+12-25 06:24:36.388  3459  3556 I Siphon  : 2026-12-25 06:24:36.376 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:24:36.416  3459  3556 I Siphon  : 2026-12-25 06:24:36.404 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:24:36.424  3459  3556 I Siphon  : 2026-12-25 06:24:36.420 INFO mpv [vd] Could not open codec.
+12-25 06:24:36.527  3459  3556 I Siphon  : 2026-12-25 06:24:36.525 INFO mpv [cplayer] AO: [audiotrack] 48000Hz 5.1 6ch float
+12-25 06:24:36.551  3459  3556 I Siphon  : 2026-12-25 06:24:36.537 INFO mpv [cplayer] VO: [gpu] 1920x1080 yuv420p10
+12-25 06:24:37.416  3459  3556 I Siphon  : 2026-12-25 06:24:37.415 INFO mpv [cplayer] Track added:
+12-25 06:24:37.417  3459  3556 I Siphon  : 2026-12-25 06:24:37.416 INFO mpv [cplayer] ● Video  --vid=1               (hevc [Main 10] 1920x1080 24 fps)
+12-25 06:24:37.420  3459  3556 I Siphon  : 2026-12-25 06:24:37.419 INFO mpv [cplayer] ● Audio  --aid=1               (ac3 6ch 48000 Hz)
+12-25 06:24:37.421  3459  3556 I Siphon  : 2026-12-25 06:24:37.420 INFO mpv [cplayer] ○ Subs   --sid=1  --slang=eng  'English (SRT External)' (subrip) [external]
+12-25 06:24:37.564  3459  3556 I Siphon  : 2026-12-25 06:24:37.563 INFO mpv [cplayer] Audio device underrun detected.
+12-25 06:25:08.515  3459  3556 I Siphon  : 2026-12-25 06:25:08.514 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:25:08.517  3459  3556 I Siphon  : 2026-12-25 06:25:08.516 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:25:08.518  3459  3556 I Siphon  : 2026-12-25 06:25:08.518 INFO mpv [vd] Could not open codec.
+12-25 06:25:08.521  3459  3556 I Siphon  : 2026-12-25 06:25:08.520 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:25:08.522  3459  3556 I Siphon  : 2026-12-25 06:25:08.522 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:25:08.524  3459  3556 I Siphon  : 2026-12-25 06:25:08.524 INFO mpv [vd] Could not open codec.
+12-25 06:25:08.733  3459  3459 I Siphon  : 2026-12-25 06:25:08.731 INFO Streaming Northbound: direct at original on lan, mpv
+12-25 06:25:10.168  3459  3459 I Siphon  : 2026-12-25 06:25:10.167 ERROR ExoPlayer: ERROR_CODE_DECODER_INIT_FAILED
+12-25 06:25:10.170  3459  3459 I Siphon  : 2026-12-25 06:25:10.169 ERROR Player (native): This file couldn't be played: ERROR_CODE_DECODER_INIT_FAILED at 7 s of Northbound
+12-25 06:25:10.172  3459  3459 I Siphon  : 2026-12-25 06:25:10.171 INFO The built-in player gave up on the stream, so mpv takes over
+12-25 06:25:10.310  3459  3459 I Siphon  : 2026-12-25 06:25:10.309 INFO Streaming Northbound: direct at original on lan, mpv
+12-25 06:25:11.126  3459  3710 I Siphon  : 2026-12-25 06:25:11.124 INFO mpv [cplayer] ● Video  --vid=1  (hevc 1920x1080 24 fps)
+12-25 06:25:11.140  3459  3710 I Siphon  : 2026-12-25 06:25:11.131 INFO mpv [cplayer] ● Audio  --aid=1  (ac3 6ch 48000 Hz)
+12-25 06:25:11.182  3459  3710 I Siphon  : 2026-12-25 06:25:11.176 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:25:11.196  3459  3710 I Siphon  : 2026-12-25 06:25:11.185 INFO mpv [vd] Could not open codec.
+12-25 06:25:11.202  3459  3710 I Siphon  : 2026-12-25 06:25:11.201 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:25:11.207  3459  3710 I Siphon  : 2026-12-25 06:25:11.203 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:25:11.210  3459  3710 I Siphon  : 2026-12-25 06:25:11.209 INFO mpv [vd] Could not open codec.
+12-25 06:25:11.217  3459  3710 I Siphon  : 2026-12-25 06:25:11.213 INFO mpv [cplayer] Track added:
+12-25 06:25:11.223  3459  3710 I Siphon  : 2026-12-25 06:25:11.222 INFO mpv [cplayer] ● Video  --vid=1               (hevc 1920x1080 24 fps)
+12-25 06:25:11.225  3459  3710 I Siphon  : 2026-12-25 06:25:11.223 INFO mpv [cplayer] ● Audio  --aid=1               (ac3 6ch 48000 Hz)
+12-25 06:25:11.226  3459  3710 I Siphon  : 2026-12-25 06:25:11.225 INFO mpv [cplayer] ○ Subs   --sid=1  --slang=eng  'English (SRT External)' (subrip) [external]
+12-25 06:25:11.228  3459  3710 I Siphon  : 2026-12-25 06:25:11.227 INFO mpv [cplayer] Track switched:
+12-25 06:25:11.230  3459  3710 I Siphon  : 2026-12-25 06:25:11.229 INFO mpv [cplayer] ● Video  --vid=1               (hevc 1920x1080 24 fps)
+12-25 06:25:11.232  3459  3710 I Siphon  : 2026-12-25 06:25:11.231 INFO mpv [cplayer] ● Audio  --aid=1               (ac3 6ch 48000 Hz)
+12-25 06:25:11.234  3459  3710 I Siphon  : 2026-12-25 06:25:11.233 INFO mpv [cplayer] ○ Subs   --sid=1  --slang=eng  'English (SRT External)' (subrip) [external]
+12-25 06:25:11.236  3459  3710 I Siphon  : 2026-12-25 06:25:11.235 INFO mpv [mkv] Discarding potentially broken or useless index.
+12-25 06:25:11.759  3459  3710 I Siphon  : 2026-12-25 06:25:11.757 INFO mpv [ffmpeg] http: Error reading HTTP response: Connection reset by peer
+12-25 06:25:11.761  3459  3710 I Siphon  : 2026-12-25 06:25:11.760 INFO mpv [ffmpeg] http: Will reconnect at 3163 in 0 second(s).
+12-25 06:25:13.772  3459  3710 I Siphon  : 2026-12-25 06:25:13.767 INFO mpv [cplayer] AO: [audiotrack] 48000Hz 5.1 6ch float
+12-25 06:25:15.568  3459  3710 I Siphon  : 2026-12-25 06:25:15.567 INFO mpv [cplayer] VO: [gpu] 1920x1080 yuv420p10
+12-25 06:25:20.101  3459  3710 I Siphon  : 2026-12-25 06:25:20.097 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:25:20.103  3459  3710 I Siphon  : 2026-12-25 06:25:20.102 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:25:20.105  3459  3710 I Siphon  : 2026-12-25 06:25:20.104 INFO mpv [vd] Could not open codec.
+12-25 06:25:20.110  3459  3710 I Siphon  : 2026-12-25 06:25:20.108 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC -72
+12-25 06:25:20.112  3459  3710 I Siphon  : 2026-12-25 06:25:20.110 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:20.114  3459  3710 I Siphon  : 2026-12-25 06:25:20.112 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:20.115  3459  3710 I Siphon  : 2026-12-25 06:25:20.114 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC -72
+12-25 06:25:20.117  3459  3710 I Siphon  : 2026-12-25 06:25:20.116 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:20.119  3459  3710 I Siphon  : 2026-12-25 06:25:20.118 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:20.121  3459  3710 I Siphon  : 2026-12-25 06:25:20.120 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC -70
+12-25 06:25:20.123  3459  3710 I Siphon  : 2026-12-25 06:25:20.122 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:20.125  3459  3710 I Siphon  : 2026-12-25 06:25:20.123 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:20.126  3459  3710 I Siphon  : 2026-12-25 06:25:20.125 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC -68
+12-25 06:25:20.128  3459  3710 I Siphon  : 2026-12-25 06:25:20.127 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:20.130  3459  3710 I Siphon  : 2026-12-25 06:25:20.129 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:20.132  3459  3710 I Siphon  : 2026-12-25 06:25:20.131 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC -68
+12-25 06:25:20.134  3459  3710 I Siphon  : 2026-12-25 06:25:20.132 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:20.135  3459  3710 I Siphon  : 2026-12-25 06:25:20.134 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:20.137  3459  3710 I Siphon  : 2026-12-25 06:25:20.136 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC -68
+12-25 06:25:20.139  3459  3710 I Siphon  : 2026-12-25 06:25:20.138 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:20.141  3459  3710 I Siphon  : 2026-12-25 06:25:20.139 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:20.143  3459  3710 I Siphon  : 2026-12-25 06:25:20.141 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC -66
+12-25 06:25:20.144  3459  3710 I Siphon  : 2026-12-25 06:25:20.143 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:20.146  3459  3710 I Siphon  : 2026-12-25 06:25:20.145 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:20.148  3459  3710 I Siphon  : 2026-12-25 06:25:20.147 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC -64
+12-25 06:25:20.150  3459  3710 I Siphon  : 2026-12-25 06:25:20.148 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:20.151  3459  3710 I Siphon  : 2026-12-25 06:25:20.150 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:20.152  3459  3710 I Siphon  : 2026-12-25 06:25:20.151 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC -64
+12-25 06:25:20.153  3459  3710 I Siphon  : 2026-12-25 06:25:20.153 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:20.155  3459  3710 I Siphon  : 2026-12-25 06:25:20.154 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:20.156  3459  3710 I Siphon  : 2026-12-25 06:25:20.155 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC -64
+12-25 06:25:20.157  3459  3710 I Siphon  : 2026-12-25 06:25:20.156 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:20.158  3459  3710 I Siphon  : 2026-12-25 06:25:20.157 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:20.159  3459  3710 I Siphon  : 2026-12-25 06:25:20.158 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC -62
+12-25 06:25:20.160  3459  3710 I Siphon  : 2026-12-25 06:25:20.160 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:20.161  3459  3710 I Siphon  : 2026-12-25 06:25:20.161 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:20.163  3459  3710 I Siphon  : 2026-12-25 06:25:20.162 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC -60
+12-25 06:25:20.164  3459  3710 I Siphon  : 2026-12-25 06:25:20.163 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:20.165  3459  3710 I Siphon  : 2026-12-25 06:25:20.164 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:20.166  3459  3710 I Siphon  : 2026-12-25 06:25:20.165 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC -60
+12-25 06:25:20.167  3459  3710 I Siphon  : 2026-12-25 06:25:20.166 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:20.168  3459  3710 I Siphon  : 2026-12-25 06:25:20.168 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:20.169  3459  3710 I Siphon  : 2026-12-25 06:25:20.169 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC -60
+12-25 06:25:20.171  3459  3710 I Siphon  : 2026-12-25 06:25:20.170 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:20.172  3459  3710 I Siphon  : 2026-12-25 06:25:20.171 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:20.173  3459  3710 I Siphon  : 2026-12-25 06:25:20.172 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC -58
+12-25 06:25:20.174  3459  3710 I Siphon  : 2026-12-25 06:25:20.173 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:20.175  3459  3710 I Siphon  : 2026-12-25 06:25:20.174 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:20.177  3459  3710 I Siphon  : 2026-12-25 06:25:20.176 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC -56
+12-25 06:25:20.179  3459  3710 I Siphon  : 2026-12-25 06:25:20.178 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:20.180  3459  3710 I Siphon  : 2026-12-25 06:25:20.179 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:20.182  3459  3710 I Siphon  : 2026-12-25 06:25:20.181 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC -56
+12-25 06:25:20.183  3459  3710 I Siphon  : 2026-12-25 06:25:20.182 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:20.184  3459  3710 I Siphon  : 2026-12-25 06:25:20.183 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:20.185  3459  3710 I Siphon  : 2026-12-25 06:25:20.184 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC -56
+12-25 06:25:20.186  3459  3710 I Siphon  : 2026-12-25 06:25:20.185 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:20.187  3459  3710 I Siphon  : 2026-12-25 06:25:20.186 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:20.189  3459  3710 I Siphon  : 2026-12-25 06:25:20.188 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC -54
+12-25 06:25:20.190  3459  3710 I Siphon  : 2026-12-25 06:25:20.189 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:20.191  3459  3710 I Siphon  : 2026-12-25 06:25:20.190 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:20.192  3459  3710 I Siphon  : 2026-12-25 06:25:20.191 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC -52
+12-25 06:25:20.193  3459  3710 I Siphon  : 2026-12-25 06:25:20.192 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:20.194  3459  3710 I Siphon  : 2026-12-25 06:25:20.194 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:20.204  3459  3710 I Siphon  : 2026-12-25 06:25:20.195 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC -52
+12-25 06:25:20.210  3459  3710 I Siphon  : 2026-12-25 06:25:20.208 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:20.224  3459  3710 I Siphon  : 2026-12-25 06:25:20.213 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:20.237  3459  3710 I Siphon  : 2026-12-25 06:25:20.230 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC -52
+12-25 06:25:20.240  3459  3710 I Siphon  : 2026-12-25 06:25:20.239 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:20.272  3459  3710 I Siphon  : 2026-12-25 06:25:20.270 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:20.282  3459  3710 I Siphon  : 2026-12-25 06:25:20.276 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC -50
+12-25 06:25:20.294  3459  3710 I Siphon  : 2026-12-25 06:25:20.288 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:20.302  3459  3710 I Siphon  : 2026-12-25 06:25:20.298 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:20.305  3459  3710 I Siphon  : 2026-12-25 06:25:20.304 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC -48
+12-25 06:25:20.315  3459  3710 I Siphon  : 2026-12-25 06:25:20.310 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:20.319  3459  3710 I Siphon  : 2026-12-25 06:25:20.317 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:20.338  3459  3710 I Siphon  : 2026-12-25 06:25:20.328 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC -48
+12-25 06:25:22.141  3459  3459 I Siphon  : 2026-12-25 06:25:22.140 INFO Streaming Northbound: direct at original on lan, mpv
+12-25 06:25:24.983  3459  3459 I Siphon  : 2026-12-25 06:25:24.982 INFO Streaming Northbound: direct at original on lan, mpv
+12-25 06:25:25.830  3459  3783 I Siphon  : 2026-12-25 06:25:25.826 INFO mpv [cplayer] ● Video  --vid=1  (hevc 1920x1080 24 fps)
+12-25 06:25:25.832  3459  3783 I Siphon  : 2026-12-25 06:25:25.831 INFO mpv [cplayer] ● Audio  --aid=1  (ac3 6ch 48000 Hz)
+12-25 06:25:25.836  3459  3783 I Siphon  : 2026-12-25 06:25:25.834 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:25:25.839  3459  3783 I Siphon  : 2026-12-25 06:25:25.837 INFO mpv [vd] Could not open codec.
+12-25 06:25:25.842  3459  3783 I Siphon  : 2026-12-25 06:25:25.840 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:25:25.846  3459  3783 I Siphon  : 2026-12-25 06:25:25.844 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:25:25.857  3459  3783 I Siphon  : 2026-12-25 06:25:25.854 INFO mpv [vd] Could not open codec.
+12-25 06:25:25.991  3459  3783 I Siphon  : 2026-12-25 06:25:25.989 INFO mpv [cplayer] AO: [audiotrack] 48000Hz 5.1 6ch float
+12-25 06:25:25.997  3459  3783 I Siphon  : 2026-12-25 06:25:25.994 INFO mpv [cplayer] Track added:
+12-25 06:25:26.010  3459  3783 I Siphon  : 2026-12-25 06:25:26.008 INFO mpv [cplayer] ● Video  --vid=1               (hevc [Main 10] 1920x1080 24 fps)
+12-25 06:25:26.030  3459  3783 I Siphon  : 2026-12-25 06:25:26.028 INFO mpv [cplayer] ● Audio  --aid=1               (ac3 6ch 48000 Hz)
+12-25 06:25:26.041  3459  3783 I Siphon  : 2026-12-25 06:25:26.031 INFO mpv [cplayer] ○ Subs   --sid=1  --slang=eng  'English (SRT External)' (subrip) [external]
+12-25 06:25:26.054  3459  3783 I Siphon  : 2026-12-25 06:25:26.042 INFO mpv [cplayer] VO: [gpu] 1920x1080 yuv420p10
+12-25 06:25:26.883  3459  3783 I Siphon  : 2026-12-25 06:25:26.863 INFO mpv [cplayer] Audio device underrun detected.
+12-25 06:25:29.220  3459  3783 I Siphon  : 2026-12-25 06:25:29.219 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:25:29.221  3459  3783 I Siphon  : 2026-12-25 06:25:29.221 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:25:29.222  3459  3783 I Siphon  : 2026-12-25 06:25:29.222 INFO mpv [vd] Could not open codec.
+12-25 06:25:29.228  3459  3783 I Siphon  : 2026-12-25 06:25:29.227 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:25:29.229  3459  3783 I Siphon  : 2026-12-25 06:25:29.228 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:25:29.230  3459  3783 I Siphon  : 2026-12-25 06:25:29.230 INFO mpv [vd] Could not open codec.
+12-25 06:25:29.242  3459  3783 I Siphon  : 2026-12-25 06:25:29.234 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 44
+12-25 06:25:29.251  3459  3783 I Siphon  : 2026-12-25 06:25:29.250 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:29.253  3459  3783 I Siphon  : 2026-12-25 06:25:29.252 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:29.275  3459  3783 I Siphon  : 2026-12-25 06:25:29.258 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 44
+12-25 06:25:29.293  3459  3783 I Siphon  : 2026-12-25 06:25:29.277 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:29.295  3459  3783 I Siphon  : 2026-12-25 06:25:29.293 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:29.304  3459  3783 I Siphon  : 2026-12-25 06:25:29.295 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 44
+12-25 06:25:29.308  3459  3783 I Siphon  : 2026-12-25 06:25:29.305 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:29.310  3459  3783 I Siphon  : 2026-12-25 06:25:29.309 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:29.312  3459  3783 I Siphon  : 2026-12-25 06:25:29.311 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 46
+12-25 06:25:29.324  3459  3783 I Siphon  : 2026-12-25 06:25:29.323 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:29.325  3459  3783 I Siphon  : 2026-12-25 06:25:29.325 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:29.326  3459  3783 I Siphon  : 2026-12-25 06:25:29.326 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 48
+12-25 06:25:29.327  3459  3783 I Siphon  : 2026-12-25 06:25:29.327 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:29.328  3459  3783 I Siphon  : 2026-12-25 06:25:29.327 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:29.330  3459  3783 I Siphon  : 2026-12-25 06:25:29.328 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 48
+12-25 06:25:29.331  3459  3783 I Siphon  : 2026-12-25 06:25:29.330 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:29.332  3459  3783 I Siphon  : 2026-12-25 06:25:29.331 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:29.332  3459  3783 I Siphon  : 2026-12-25 06:25:29.332 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 48
+12-25 06:25:29.333  3459  3783 I Siphon  : 2026-12-25 06:25:29.333 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:29.334  3459  3783 I Siphon  : 2026-12-25 06:25:29.334 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:29.335  3459  3783 I Siphon  : 2026-12-25 06:25:29.335 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 50
+12-25 06:25:29.336  3459  3783 I Siphon  : 2026-12-25 06:25:29.335 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:29.337  3459  3783 I Siphon  : 2026-12-25 06:25:29.336 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:29.338  3459  3783 I Siphon  : 2026-12-25 06:25:29.337 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 52
+12-25 06:25:29.339  3459  3783 I Siphon  : 2026-12-25 06:25:29.338 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:29.340  3459  3783 I Siphon  : 2026-12-25 06:25:29.339 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:29.341  3459  3783 I Siphon  : 2026-12-25 06:25:29.340 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 52
+12-25 06:25:29.342  3459  3783 I Siphon  : 2026-12-25 06:25:29.341 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:29.343  3459  3783 I Siphon  : 2026-12-25 06:25:29.342 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:29.344  3459  3783 I Siphon  : 2026-12-25 06:25:29.344 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 52
+12-25 06:25:29.345  3459  3783 I Siphon  : 2026-12-25 06:25:29.345 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:29.346  3459  3783 I Siphon  : 2026-12-25 06:25:29.346 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:29.347  3459  3783 I Siphon  : 2026-12-25 06:25:29.347 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 54
+12-25 06:25:29.348  3459  3783 I Siphon  : 2026-12-25 06:25:29.348 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:29.349  3459  3783 I Siphon  : 2026-12-25 06:25:29.349 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:29.350  3459  3783 I Siphon  : 2026-12-25 06:25:29.350 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 56
+12-25 06:25:29.351  3459  3783 I Siphon  : 2026-12-25 06:25:29.350 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:29.352  3459  3783 I Siphon  : 2026-12-25 06:25:29.351 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:29.353  3459  3783 I Siphon  : 2026-12-25 06:25:29.352 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 56
+12-25 06:25:29.354  3459  3783 I Siphon  : 2026-12-25 06:25:29.353 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:29.355  3459  3783 I Siphon  : 2026-12-25 06:25:29.354 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:29.356  3459  3783 I Siphon  : 2026-12-25 06:25:29.355 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 56
+12-25 06:25:29.357  3459  3783 I Siphon  : 2026-12-25 06:25:29.357 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:29.358  3459  3783 I Siphon  : 2026-12-25 06:25:29.358 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:29.359  3459  3783 I Siphon  : 2026-12-25 06:25:29.359 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 58
+12-25 06:25:29.360  3459  3783 I Siphon  : 2026-12-25 06:25:29.359 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:29.361  3459  3783 I Siphon  : 2026-12-25 06:25:29.361 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:29.362  3459  3783 I Siphon  : 2026-12-25 06:25:29.361 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 60
+12-25 06:25:29.363  3459  3783 I Siphon  : 2026-12-25 06:25:29.362 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:29.364  3459  3783 I Siphon  : 2026-12-25 06:25:29.363 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:29.365  3459  3783 I Siphon  : 2026-12-25 06:25:29.364 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 60
+12-25 06:25:29.366  3459  3783 I Siphon  : 2026-12-25 06:25:29.365 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:29.367  3459  3783 I Siphon  : 2026-12-25 06:25:29.366 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:29.368  3459  3783 I Siphon  : 2026-12-25 06:25:29.367 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 60
+12-25 06:25:29.369  3459  3783 I Siphon  : 2026-12-25 06:25:29.368 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:29.370  3459  3783 I Siphon  : 2026-12-25 06:25:29.369 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:29.371  3459  3783 I Siphon  : 2026-12-25 06:25:29.370 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 62
+12-25 06:25:29.372  3459  3783 I Siphon  : 2026-12-25 06:25:29.371 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:29.373  3459  3783 I Siphon  : 2026-12-25 06:25:29.372 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:29.374  3459  3783 I Siphon  : 2026-12-25 06:25:29.373 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 64
+12-25 06:25:29.375  3459  3783 I Siphon  : 2026-12-25 06:25:29.374 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:29.376  3459  3783 I Siphon  : 2026-12-25 06:25:29.375 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:29.377  3459  3783 I Siphon  : 2026-12-25 06:25:29.376 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 64
+12-25 06:25:29.377  3459  3783 I Siphon  : 2026-12-25 06:25:29.377 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:29.378  3459  3783 I Siphon  : 2026-12-25 06:25:29.378 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:29.379  3459  3783 I Siphon  : 2026-12-25 06:25:29.379 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 64
+12-25 06:25:29.380  3459  3783 I Siphon  : 2026-12-25 06:25:29.380 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:29.381  3459  3783 I Siphon  : 2026-12-25 06:25:29.381 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:29.382  3459  3783 I Siphon  : 2026-12-25 06:25:29.381 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 66
+12-25 06:25:29.383  3459  3783 I Siphon  : 2026-12-25 06:25:29.382 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:29.384  3459  3783 I Siphon  : 2026-12-25 06:25:29.383 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:29.385  3459  3783 I Siphon  : 2026-12-25 06:25:29.384 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 68
+12-25 06:25:29.386  3459  3783 I Siphon  : 2026-12-25 06:25:29.385 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:29.387  3459  3783 I Siphon  : 2026-12-25 06:25:29.386 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:29.388  3459  3783 I Siphon  : 2026-12-25 06:25:29.387 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 68
+12-25 06:25:29.389  3459  3783 I Siphon  : 2026-12-25 06:25:29.388 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:30.724  3459  3459 I Siphon  : 2026-12-25 06:25:30.723 INFO Streaming Northbound: direct at original on lan, mpv
+12-25 06:25:33.306  3459  3459 I Siphon  : 2026-12-25 06:25:33.303 INFO Streaming Northbound: direct at original on lan, mpv
+12-25 06:25:34.169  3459  3860 I Siphon  : 2026-12-25 06:25:34.167 INFO mpv [cplayer] ● Video  --vid=1  (hevc 1920x1080 24 fps)
+12-25 06:25:34.172  3459  3860 I Siphon  : 2026-12-25 06:25:34.170 INFO mpv [cplayer] ● Audio  --aid=1  (ac3 6ch 48000 Hz)
+12-25 06:25:34.177  3459  3860 I Siphon  : 2026-12-25 06:25:34.175 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:25:34.179  3459  3860 I Siphon  : 2026-12-25 06:25:34.177 INFO mpv [vd] Could not open codec.
+12-25 06:25:34.184  3459  3860 I Siphon  : 2026-12-25 06:25:34.181 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:25:34.188  3459  3860 I Siphon  : 2026-12-25 06:25:34.186 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:25:34.198  3459  3860 I Siphon  : 2026-12-25 06:25:34.189 INFO mpv [vd] Could not open codec.
+12-25 06:25:34.423  3459  3860 I Siphon  : 2026-12-25 06:25:34.419 INFO mpv [cplayer] AO: [audiotrack] 48000Hz 5.1 6ch float
+12-25 06:25:34.438  3459  3860 I Siphon  : 2026-12-25 06:25:34.433 INFO mpv [cplayer] VO: [gpu] 1920x1080 yuv420p10
+12-25 06:25:35.225  3459  3860 I Siphon  : 2026-12-25 06:25:35.224 INFO mpv [cplayer] Track added:
+12-25 06:25:35.227  3459  3860 I Siphon  : 2026-12-25 06:25:35.226 INFO mpv [cplayer] ● Video  --vid=1               (hevc [Main 10] 1920x1080 24 fps)
+12-25 06:25:35.329  3459  3860 I Siphon  : 2026-12-25 06:25:35.292 INFO mpv [cplayer] ● Audio  --aid=1               (ac3 6ch 48000 Hz)
+12-25 06:25:35.343  3459  3860 I Siphon  : 2026-12-25 06:25:35.342 INFO mpv [cplayer] ○ Subs   --sid=1  --slang=eng  'English (SRT External)' (subrip) [external]
+12-25 06:25:35.347  3459  3860 I Siphon  : 2026-12-25 06:25:35.346 INFO mpv [cplayer] Audio device underrun detected.
+12-25 06:25:37.743  3459  3860 I Siphon  : 2026-12-25 06:25:37.741 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:25:37.744  3459  3860 I Siphon  : 2026-12-25 06:25:37.743 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:25:37.746  3459  3860 I Siphon  : 2026-12-25 06:25:37.745 INFO mpv [vd] Could not open codec.
+12-25 06:25:37.748  3459  3860 I Siphon  : 2026-12-25 06:25:37.747 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 44
+12-25 06:25:37.749  3459  3860 I Siphon  : 2026-12-25 06:25:37.749 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.750  3459  3860 I Siphon  : 2026-12-25 06:25:37.750 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:37.752  3459  3860 I Siphon  : 2026-12-25 06:25:37.751 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 44
+12-25 06:25:37.753  3459  3860 I Siphon  : 2026-12-25 06:25:37.752 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.754  3459  3860 I Siphon  : 2026-12-25 06:25:37.753 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:37.755  3459  3860 I Siphon  : 2026-12-25 06:25:37.755 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 46
+12-25 06:25:37.756  3459  3860 I Siphon  : 2026-12-25 06:25:37.756 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.758  3459  3860 I Siphon  : 2026-12-25 06:25:37.757 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:37.759  3459  3860 I Siphon  : 2026-12-25 06:25:37.758 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 48
+12-25 06:25:37.760  3459  3860 I Siphon  : 2026-12-25 06:25:37.759 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.761  3459  3860 I Siphon  : 2026-12-25 06:25:37.760 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:37.762  3459  3860 I Siphon  : 2026-12-25 06:25:37.762 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 48
+12-25 06:25:37.763  3459  3860 I Siphon  : 2026-12-25 06:25:37.763 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.765  3459  3860 I Siphon  : 2026-12-25 06:25:37.764 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:37.766  3459  3860 I Siphon  : 2026-12-25 06:25:37.765 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 48
+12-25 06:25:37.767  3459  3860 I Siphon  : 2026-12-25 06:25:37.766 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.768  3459  3860 I Siphon  : 2026-12-25 06:25:37.767 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:37.769  3459  3860 I Siphon  : 2026-12-25 06:25:37.768 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 50
+12-25 06:25:37.770  3459  3860 I Siphon  : 2026-12-25 06:25:37.769 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.771  3459  3860 I Siphon  : 2026-12-25 06:25:37.771 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:37.772  3459  3860 I Siphon  : 2026-12-25 06:25:37.772 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 52
+12-25 06:25:37.774  3459  3860 I Siphon  : 2026-12-25 06:25:37.773 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.775  3459  3860 I Siphon  : 2026-12-25 06:25:37.774 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:37.776  3459  3860 I Siphon  : 2026-12-25 06:25:37.775 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 52
+12-25 06:25:37.777  3459  3860 I Siphon  : 2026-12-25 06:25:37.776 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.778  3459  3860 I Siphon  : 2026-12-25 06:25:37.777 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:37.779  3459  3860 I Siphon  : 2026-12-25 06:25:37.778 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 52
+12-25 06:25:37.780  3459  3860 I Siphon  : 2026-12-25 06:25:37.779 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.781  3459  3860 I Siphon  : 2026-12-25 06:25:37.780 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:37.782  3459  3860 I Siphon  : 2026-12-25 06:25:37.781 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 54
+12-25 06:25:37.783  3459  3860 I Siphon  : 2026-12-25 06:25:37.782 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.784  3459  3860 I Siphon  : 2026-12-25 06:25:37.783 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:37.785  3459  3860 I Siphon  : 2026-12-25 06:25:37.785 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 56
+12-25 06:25:37.786  3459  3860 I Siphon  : 2026-12-25 06:25:37.786 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.787  3459  3860 I Siphon  : 2026-12-25 06:25:37.787 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:37.788  3459  3860 I Siphon  : 2026-12-25 06:25:37.788 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 56
+12-25 06:25:37.789  3459  3860 I Siphon  : 2026-12-25 06:25:37.789 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.790  3459  3860 I Siphon  : 2026-12-25 06:25:37.790 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:37.791  3459  3860 I Siphon  : 2026-12-25 06:25:37.791 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 56
+12-25 06:25:37.792  3459  3860 I Siphon  : 2026-12-25 06:25:37.792 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.794  3459  3860 I Siphon  : 2026-12-25 06:25:37.793 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:37.795  3459  3860 I Siphon  : 2026-12-25 06:25:37.794 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 58
+12-25 06:25:37.796  3459  3860 I Siphon  : 2026-12-25 06:25:37.795 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.797  3459  3860 I Siphon  : 2026-12-25 06:25:37.796 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:37.798  3459  3860 I Siphon  : 2026-12-25 06:25:37.797 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 60
+12-25 06:25:37.799  3459  3860 I Siphon  : 2026-12-25 06:25:37.798 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.800  3459  3860 I Siphon  : 2026-12-25 06:25:37.799 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:37.801  3459  3860 I Siphon  : 2026-12-25 06:25:37.800 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 60
+12-25 06:25:37.802  3459  3860 I Siphon  : 2026-12-25 06:25:37.801 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.803  3459  3860 I Siphon  : 2026-12-25 06:25:37.802 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:37.804  3459  3860 I Siphon  : 2026-12-25 06:25:37.803 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 60
+12-25 06:25:37.805  3459  3860 I Siphon  : 2026-12-25 06:25:37.805 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.806  3459  3860 I Siphon  : 2026-12-25 06:25:37.806 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:37.808  3459  3860 I Siphon  : 2026-12-25 06:25:37.807 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 62
+12-25 06:25:37.809  3459  3860 I Siphon  : 2026-12-25 06:25:37.808 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.810  3459  3860 I Siphon  : 2026-12-25 06:25:37.810 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:37.811  3459  3860 I Siphon  : 2026-12-25 06:25:37.811 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 64
+12-25 06:25:37.813  3459  3860 I Siphon  : 2026-12-25 06:25:37.812 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.814  3459  3860 I Siphon  : 2026-12-25 06:25:37.813 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:37.815  3459  3860 I Siphon  : 2026-12-25 06:25:37.814 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 64
+12-25 06:25:37.816  3459  3860 I Siphon  : 2026-12-25 06:25:37.815 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.817  3459  3860 I Siphon  : 2026-12-25 06:25:37.816 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:37.818  3459  3860 I Siphon  : 2026-12-25 06:25:37.818 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 64
+12-25 06:25:37.819  3459  3860 I Siphon  : 2026-12-25 06:25:37.819 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.849  3459  3860 I Siphon  : 2026-12-25 06:25:37.820 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:37.856  3459  3860 I Siphon  : 2026-12-25 06:25:37.852 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 66
+12-25 06:25:37.858  3459  3860 I Siphon  : 2026-12-25 06:25:37.856 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.876  3459  3860 I Siphon  : 2026-12-25 06:25:37.868 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:37.888  3459  3860 I Siphon  : 2026-12-25 06:25:37.878 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 68
+12-25 06:25:37.898  3459  3860 I Siphon  : 2026-12-25 06:25:37.896 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.909  3459  3860 I Siphon  : 2026-12-25 06:25:37.903 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:37.917  3459  3860 I Siphon  : 2026-12-25 06:25:37.915 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 68
+12-25 06:25:37.927  3459  3860 I Siphon  : 2026-12-25 06:25:37.925 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.929  3459  3860 I Siphon  : 2026-12-25 06:25:37.927 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:37.936  3459  3860 I Siphon  : 2026-12-25 06:25:37.933 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 68
+12-25 06:25:37.938  3459  3860 I Siphon  : 2026-12-25 06:25:37.937 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.951  3459  3860 I Siphon  : 2026-12-25 06:25:37.938 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:37.955  3459  3860 I Siphon  : 2026-12-25 06:25:37.952 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 70
+12-25 06:25:37.958  3459  3860 I Siphon  : 2026-12-25 06:25:37.955 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.960  3459  3860 I Siphon  : 2026-12-25 06:25:37.958 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:37.963  3459  3860 I Siphon  : 2026-12-25 06:25:37.960 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 72
+12-25 06:25:37.965  3459  3860 I Siphon  : 2026-12-25 06:25:37.964 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.966  3459  3860 I Siphon  : 2026-12-25 06:25:37.965 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:37.967  3459  3860 I Siphon  : 2026-12-25 06:25:37.966 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 72
+12-25 06:25:37.968  3459  3860 I Siphon  : 2026-12-25 06:25:37.967 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.969  3459  3860 I Siphon  : 2026-12-25 06:25:37.968 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:37.970  3459  3860 I Siphon  : 2026-12-25 06:25:37.969 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 72
+12-25 06:25:37.970  3459  3860 I Siphon  : 2026-12-25 06:25:37.970 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.971  3459  3860 I Siphon  : 2026-12-25 06:25:37.971 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:37.972  3459  3860 I Siphon  : 2026-12-25 06:25:37.971 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 74
+12-25 06:25:37.973  3459  3860 I Siphon  : 2026-12-25 06:25:37.972 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.974  3459  3860 I Siphon  : 2026-12-25 06:25:37.973 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:37.975  3459  3860 I Siphon  : 2026-12-25 06:25:37.974 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 76
+12-25 06:25:37.975  3459  3860 I Siphon  : 2026-12-25 06:25:37.975 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.976  3459  3860 I Siphon  : 2026-12-25 06:25:37.976 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:37.977  3459  3860 I Siphon  : 2026-12-25 06:25:37.977 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 76
+12-25 06:25:37.978  3459  3860 I Siphon  : 2026-12-25 06:25:37.977 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.979  3459  3860 I Siphon  : 2026-12-25 06:25:37.978 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:37.980  3459  3860 I Siphon  : 2026-12-25 06:25:37.979 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 76
+12-25 06:25:37.981  3459  3860 I Siphon  : 2026-12-25 06:25:37.980 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.981  3459  3860 I Siphon  : 2026-12-25 06:25:37.981 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:37.982  3459  3860 I Siphon  : 2026-12-25 06:25:37.982 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 78
+12-25 06:25:37.984  3459  3860 I Siphon  : 2026-12-25 06:25:37.983 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:37.985  3459  3860 I Siphon  : 2026-12-25 06:25:37.984 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:37.987  3459  3860 I Siphon  : 2026-12-25 06:25:37.985 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 80
+12-25 06:25:37.996  3459  3860 I Siphon  : 2026-12-25 06:25:37.987 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:38.000  3459  3860 I Siphon  : 2026-12-25 06:25:37.997 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:38.005  3459  3860 I Siphon  : 2026-12-25 06:25:38.001 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 80
+12-25 06:25:38.010  3459  3860 I Siphon  : 2026-12-25 06:25:38.006 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:38.016  3459  3860 I Siphon  : 2026-12-25 06:25:38.013 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:38.023  3459  3860 I Siphon  : 2026-12-25 06:25:38.017 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 80
+12-25 06:25:38.027  3459  3860 I Siphon  : 2026-12-25 06:25:38.025 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:38.032  3459  3860 I Siphon  : 2026-12-25 06:25:38.029 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:38.035  3459  3860 I Siphon  : 2026-12-25 06:25:38.033 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 82
+12-25 06:25:38.039  3459  3860 I Siphon  : 2026-12-25 06:25:38.037 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:38.044  3459  3860 I Siphon  : 2026-12-25 06:25:38.040 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:38.048  3459  3860 I Siphon  : 2026-12-25 06:25:38.045 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 84
+12-25 06:25:38.052  3459  3860 I Siphon  : 2026-12-25 06:25:38.050 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:38.055  3459  3860 I Siphon  : 2026-12-25 06:25:38.053 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:38.061  3459  3860 I Siphon  : 2026-12-25 06:25:38.057 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 84
+12-25 06:25:38.070  3459  3860 I Siphon  : 2026-12-25 06:25:38.068 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:38.073  3459  3860 I Siphon  : 2026-12-25 06:25:38.072 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:38.975  3459  3459 I Siphon  : 2026-12-25 06:25:38.971 INFO Streaming Northbound: direct at original on lan, mpv
+12-25 06:25:41.821  3459  3459 I Siphon  : 2026-12-25 06:25:41.819 INFO Streaming Northbound: direct at original on lan, mpv
+12-25 06:25:42.696  3459  3937 I Siphon  : 2026-12-25 06:25:42.692 INFO mpv [cplayer] ● Video  --vid=1  (hevc 1920x1080 24 fps)
+12-25 06:25:42.698  3459  3937 I Siphon  : 2026-12-25 06:25:42.696 INFO mpv [cplayer] ● Audio  --aid=1  (ac3 6ch 48000 Hz)
+12-25 06:25:42.704  3459  3937 I Siphon  : 2026-12-25 06:25:42.703 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:25:42.707  3459  3937 I Siphon  : 2026-12-25 06:25:42.705 INFO mpv [vd] Could not open codec.
+12-25 06:25:42.758  3459  3937 I Siphon  : 2026-12-25 06:25:42.753 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:25:42.763  3459  3937 I Siphon  : 2026-12-25 06:25:42.758 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:25:42.776  3459  3937 I Siphon  : 2026-12-25 06:25:42.764 INFO mpv [vd] Could not open codec.
+12-25 06:25:42.852  3459  3937 I Siphon  : 2026-12-25 06:25:42.850 INFO mpv [cplayer] Track added:
+12-25 06:25:42.855  3459  3937 I Siphon  : 2026-12-25 06:25:42.853 INFO mpv [cplayer] ● Video  --vid=1               (hevc [Main 10] 1920x1080 24 fps)
+12-25 06:25:42.859  3459  3937 I Siphon  : 2026-12-25 06:25:42.856 INFO mpv [cplayer] ● Audio  --aid=1               (ac3 6ch 48000 Hz)
+12-25 06:25:42.883  3459  3937 I Siphon  : 2026-12-25 06:25:42.878 INFO mpv [cplayer] ○ Subs   --sid=1  --slang=eng  'English (SRT External)' (subrip) [external]
+12-25 06:25:42.904  3459  3937 I Siphon  : 2026-12-25 06:25:42.896 INFO mpv [cplayer] AO: [audiotrack] 48000Hz 5.1 6ch float
+12-25 06:25:42.917  3459  3937 I Siphon  : 2026-12-25 06:25:42.909 INFO mpv [cplayer] VO: [gpu] 1920x1080 yuv420p10
+12-25 06:25:43.860  3459  3937 I Siphon  : 2026-12-25 06:25:43.852 INFO mpv [cplayer] Audio device underrun detected.
+12-25 06:25:46.282  3459  3937 I Siphon  : 2026-12-25 06:25:46.281 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:25:46.283  3459  3937 I Siphon  : 2026-12-25 06:25:46.283 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:25:46.285  3459  3937 I Siphon  : 2026-12-25 06:25:46.284 INFO mpv [vd] Could not open codec.
+12-25 06:25:46.314  3459  3937 I Siphon  : 2026-12-25 06:25:46.313 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:25:46.315  3459  3937 I Siphon  : 2026-12-25 06:25:46.315 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:25:46.321  3459  3937 I Siphon  : 2026-12-25 06:25:46.316 INFO mpv [vd] Could not open codec.
+12-25 06:25:46.322  3459  3937 I Siphon  : 2026-12-25 06:25:46.321 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 40
+12-25 06:25:46.324  3459  3937 I Siphon  : 2026-12-25 06:25:46.323 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:46.332  3459  3937 I Siphon  : 2026-12-25 06:25:46.324 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:46.333  3459  3937 I Siphon  : 2026-12-25 06:25:46.332 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 42
+12-25 06:25:46.335  3459  3937 I Siphon  : 2026-12-25 06:25:46.334 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:46.360  3459  3937 I Siphon  : 2026-12-25 06:25:46.344 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:46.373  3459  3937 I Siphon  : 2026-12-25 06:25:46.360 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 44
+12-25 06:25:46.374  3459  3937 I Siphon  : 2026-12-25 06:25:46.373 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:46.379  3459  3937 I Siphon  : 2026-12-25 06:25:46.377 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:46.380  3459  3937 I Siphon  : 2026-12-25 06:25:46.379 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 44
+12-25 06:25:46.382  3459  3937 I Siphon  : 2026-12-25 06:25:46.381 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:46.383  3459  3937 I Siphon  : 2026-12-25 06:25:46.382 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:46.384  3459  3937 I Siphon  : 2026-12-25 06:25:46.383 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 44
+12-25 06:25:46.385  3459  3937 I Siphon  : 2026-12-25 06:25:46.385 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:46.387  3459  3937 I Siphon  : 2026-12-25 06:25:46.386 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:46.388  3459  3937 I Siphon  : 2026-12-25 06:25:46.387 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 46
+12-25 06:25:46.390  3459  3937 I Siphon  : 2026-12-25 06:25:46.389 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:46.391  3459  3937 I Siphon  : 2026-12-25 06:25:46.390 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:46.392  3459  3937 I Siphon  : 2026-12-25 06:25:46.391 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 48
+12-25 06:25:46.395  3459  3937 I Siphon  : 2026-12-25 06:25:46.394 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:46.396  3459  3937 I Siphon  : 2026-12-25 06:25:46.395 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:46.397  3459  3937 I Siphon  : 2026-12-25 06:25:46.396 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 48
+12-25 06:25:46.398  3459  3937 I Siphon  : 2026-12-25 06:25:46.397 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:46.400  3459  3937 I Siphon  : 2026-12-25 06:25:46.398 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:46.405  3459  3937 I Siphon  : 2026-12-25 06:25:46.400 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 48
+12-25 06:25:46.409  3459  3937 I Siphon  : 2026-12-25 06:25:46.409 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:46.411  3459  3937 I Siphon  : 2026-12-25 06:25:46.410 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:46.412  3459  3937 I Siphon  : 2026-12-25 06:25:46.411 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 50
+12-25 06:25:46.413  3459  3937 I Siphon  : 2026-12-25 06:25:46.413 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:46.414  3459  3937 I Siphon  : 2026-12-25 06:25:46.414 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:46.416  3459  3937 I Siphon  : 2026-12-25 06:25:46.415 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 52
+12-25 06:25:47.591  3459  3459 I Siphon  : 2026-12-25 06:25:47.586 INFO Streaming Northbound: direct at original on lan, mpv
+12-25 06:25:50.318  3459  3459 I Siphon  : 2026-12-25 06:25:50.315 INFO Streaming Northbound: direct at original on lan, mpv
+12-25 06:25:51.200  3459  4013 I Siphon  : 2026-12-25 06:25:51.199 INFO mpv [cplayer] ● Video  --vid=1  (hevc 1920x1080 24 fps)
+12-25 06:25:51.202  3459  4013 I Siphon  : 2026-12-25 06:25:51.201 INFO mpv [cplayer] ● Audio  --aid=1  (ac3 6ch 48000 Hz)
+12-25 06:25:51.209  3459  4013 I Siphon  : 2026-12-25 06:25:51.206 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:25:51.213  3459  4013 I Siphon  : 2026-12-25 06:25:51.211 INFO mpv [vd] Could not open codec.
+12-25 06:25:51.218  3459  4013 I Siphon  : 2026-12-25 06:25:51.214 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:25:51.223  3459  4013 I Siphon  : 2026-12-25 06:25:51.219 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:25:51.226  3459  4013 I Siphon  : 2026-12-25 06:25:51.224 INFO mpv [vd] Could not open codec.
+12-25 06:25:51.381  3459  4013 I Siphon  : 2026-12-25 06:25:51.377 INFO mpv [cplayer] AO: [audiotrack] 48000Hz 5.1 6ch float
+12-25 06:25:51.415  3459  4013 I Siphon  : 2026-12-25 06:25:51.411 INFO mpv [cplayer] VO: [gpu] 1920x1080 yuv420p10
+12-25 06:25:52.371  3459  4013 I Siphon  : 2026-12-25 06:25:52.360 INFO mpv [cplayer] Audio device underrun detected.
+12-25 06:25:52.438  3459  4013 I Siphon  : 2026-12-25 06:25:52.435 INFO mpv [cplayer] Track added:
+12-25 06:25:52.440  3459  4013 I Siphon  : 2026-12-25 06:25:52.439 INFO mpv [cplayer] ● Video  --vid=1               (hevc [Main 10] 1920x1080 24 fps)
+12-25 06:25:52.443  3459  4013 I Siphon  : 2026-12-25 06:25:52.441 INFO mpv [cplayer] ● Audio  --aid=1               (ac3 6ch 48000 Hz)
+12-25 06:25:52.454  3459  4013 I Siphon  : 2026-12-25 06:25:52.452 INFO mpv [cplayer] ○ Subs   --sid=1  --slang=eng  'English (SRT External)' (subrip) [external]
+12-25 06:25:54.569  3459  4013 I Siphon  : 2026-12-25 06:25:54.568 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:25:54.574  3459  4013 I Siphon  : 2026-12-25 06:25:54.573 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:25:54.576  3459  4013 I Siphon  : 2026-12-25 06:25:54.575 INFO mpv [vd] Could not open codec.
+12-25 06:25:54.580  3459  4013 I Siphon  : 2026-12-25 06:25:54.579 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:25:54.581  3459  4013 I Siphon  : 2026-12-25 06:25:54.580 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:25:54.582  3459  4013 I Siphon  : 2026-12-25 06:25:54.581 INFO mpv [vd] Could not open codec.
+12-25 06:25:54.592  3459  4013 I Siphon  : 2026-12-25 06:25:54.585 INFO mpv [cplayer] Audio device underrun detected.
+12-25 06:25:54.595  3459  4013 I Siphon  : 2026-12-25 06:25:54.594 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 36
+12-25 06:25:54.603  3459  4013 I Siphon  : 2026-12-25 06:25:54.596 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:54.617  3459  4013 I Siphon  : 2026-12-25 06:25:54.616 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:54.620  3459  4013 I Siphon  : 2026-12-25 06:25:54.619 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 36
+12-25 06:25:54.622  3459  4013 I Siphon  : 2026-12-25 06:25:54.620 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:54.624  3459  4013 I Siphon  : 2026-12-25 06:25:54.622 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:54.654  3459  4013 I Siphon  : 2026-12-25 06:25:54.640 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 36
+12-25 06:25:54.656  3459  4013 I Siphon  : 2026-12-25 06:25:54.655 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:54.659  3459  4013 I Siphon  : 2026-12-25 06:25:54.658 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:54.665  3459  4013 I Siphon  : 2026-12-25 06:25:54.661 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 38
+12-25 06:25:54.671  3459  4013 I Siphon  : 2026-12-25 06:25:54.670 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:54.673  3459  4013 I Siphon  : 2026-12-25 06:25:54.672 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:54.675  3459  4013 I Siphon  : 2026-12-25 06:25:54.674 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 40
+12-25 06:25:54.685  3459  4013 I Siphon  : 2026-12-25 06:25:54.676 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:54.687  3459  4013 I Siphon  : 2026-12-25 06:25:54.686 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:54.687  3459  4013 I Siphon  : 2026-12-25 06:25:54.687 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 40
+12-25 06:25:54.688  3459  4013 I Siphon  : 2026-12-25 06:25:54.688 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:54.689  3459  4013 I Siphon  : 2026-12-25 06:25:54.689 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:54.690  3459  4013 I Siphon  : 2026-12-25 06:25:54.689 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 40
+12-25 06:25:54.691  3459  4013 I Siphon  : 2026-12-25 06:25:54.690 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:54.692  3459  4013 I Siphon  : 2026-12-25 06:25:54.692 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:54.693  3459  4013 I Siphon  : 2026-12-25 06:25:54.693 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 42
+12-25 06:25:54.694  3459  4013 I Siphon  : 2026-12-25 06:25:54.693 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:54.695  3459  4013 I Siphon  : 2026-12-25 06:25:54.694 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:54.696  3459  4013 I Siphon  : 2026-12-25 06:25:54.695 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 44
+12-25 06:25:54.697  3459  4013 I Siphon  : 2026-12-25 06:25:54.696 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:54.698  3459  4013 I Siphon  : 2026-12-25 06:25:54.697 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:54.698  3459  4013 I Siphon  : 2026-12-25 06:25:54.698 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 44
+12-25 06:25:54.699  3459  4013 I Siphon  : 2026-12-25 06:25:54.699 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:54.700  3459  4013 I Siphon  : 2026-12-25 06:25:54.699 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:54.701  3459  4013 I Siphon  : 2026-12-25 06:25:54.700 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 44
+12-25 06:25:54.702  3459  4013 I Siphon  : 2026-12-25 06:25:54.701 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:54.703  3459  4013 I Siphon  : 2026-12-25 06:25:54.702 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:54.704  3459  4013 I Siphon  : 2026-12-25 06:25:54.703 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 46
+12-25 06:25:54.705  3459  4013 I Siphon  : 2026-12-25 06:25:54.704 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:54.706  3459  4013 I Siphon  : 2026-12-25 06:25:54.705 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:25:54.706  3459  4013 I Siphon  : 2026-12-25 06:25:54.706 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 48
+12-25 06:25:54.707  3459  4013 I Siphon  : 2026-12-25 06:25:54.707 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:25:54.708  3459  4013 I Siphon  : 2026-12-25 06:25:54.707 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:25:54.709  3459  4013 I Siphon  : 2026-12-25 06:25:54.708 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 48
+12-25 06:25:54.710  3459  4013 I Siphon  : 2026-12-25 06:25:54.709 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:26:11.968  4210  4233 I Siphon  : 2026-12-25 06:26:11.964 INFO Library: 0 downloads
+12-25 06:26:13.374  4210  4210 I Siphon  : 2026-12-25 06:26:13.372 INFO Signed in, Plex Pass: true
+12-25 06:26:14.422  4210  4210 I Siphon  : 2026-12-25 06:26:14.421 INFO Connected to the server at home (downloads allowed: true)
+12-25 06:26:15.774  4210  4210 I Siphon  : 2026-12-25 06:26:15.773 INFO Library: saved the episodes of 2 shows
+12-25 06:26:35.563  4210  4233 I Siphon  : 2026-12-25 06:26:35.528 INFO Queued Harbor Lights · S2 E1 [original, ORIGINAL, engine native, 4 MB]
+12-25 06:26:35.597  4210  4233 I Siphon  : 2026-12-25 06:26:35.591 INFO Transfer job scheduled (Wi-Fi only: true, charging only: false)
+12-25 06:26:36.266  4210  4231 I Siphon  : 2026-12-25 06:26:36.260 INFO Harbor Lights · S2 E1: saved preview pictures (247 KB)
+12-25 06:26:37.983  4210  4260 I Siphon  : 2026-12-25 06:26:37.982 INFO Harbor Lights · S2 E1: all 4 MB downloaded; checking it plays
+12-25 06:26:38.451  4210  4231 I Siphon  : 2026-12-25 06:26:38.450 INFO Harbor Lights · S2 E1 is ready: Decoded at 2 %, 50 % and 95 % with the device's decoder
+12-25 06:26:49.837  4361  4384 I Siphon  : 2026-12-25 06:26:49.834 INFO Library: 1 downloads
+12-25 06:26:52.616  4361  4361 I Siphon  : 2026-12-25 06:26:52.613 INFO Connected to the server at home (downloads allowed: true)
+12-25 06:26:56.711  4424  4446 I Siphon  : 2026-12-25 06:26:56.709 INFO Library: 1 downloads
+12-25 06:26:59.345  4424  4424 I Siphon  : 2026-12-25 06:26:59.344 INFO Connected to the server at home (downloads allowed: true)
+12-25 06:27:04.531  4424  4424 I Siphon  : 2026-12-25 06:27:04.530 INFO Queue: added 1, 1 waiting
+12-25 06:27:09.050  4424  4424 I Siphon  : 2026-12-25 06:27:09.048 INFO Queue: added 6, 7 waiting
+12-25 06:27:14.390  4545  4566 I Siphon  : 2026-12-25 06:27:14.388 INFO Library: 1 downloads
+12-25 06:27:17.294  4545  4545 I Siphon  : 2026-12-25 06:27:17.292 INFO Connected to the server at home (downloads allowed: true)
+12-25 06:27:19.995  4616  4639 I Siphon  : 2026-12-25 06:27:19.993 INFO Library: 1 downloads
+12-25 06:27:22.599  4616  4616 I Siphon  : 2026-12-25 06:27:22.598 INFO Connected to the server at home (downloads allowed: true)
+12-25 06:28:03.866  4829  4850 I Siphon  : 2026-12-25 06:28:03.864 INFO Library: 1 downloads
+12-25 06:28:06.800  4829  4829 I Siphon  : 2026-12-25 06:28:06.799 INFO Connected to the server at home (downloads allowed: true)
+12-25 06:28:28.062  4887  4909 I Siphon  : 2026-12-25 06:28:28.060 INFO Library: 1 downloads
+12-25 06:28:30.199  4887  4887 I Siphon  : 2026-12-25 06:28:30.197 INFO Couldn't refresh servers: Couldn't reach Plex: unexpected end of stream on http://•address•:32400/...
+12-25 06:28:50.721  4887  4887 I Siphon  : 2026-12-25 06:28:50.717 INFO Connected to the server at home (downloads allowed: true)
+12-25 06:28:53.185  5007  5027 I Siphon  : 2026-12-25 06:28:53.183 INFO Library: 1 downloads
+12-25 06:29:07.433  5007  5007 I Siphon  : 2026-12-25 06:29:07.431 INFO Signed in, Plex Pass: true
+12-25 06:29:12.734  5180  5202 I Siphon  : 2026-12-25 06:29:12.732 INFO Library: 1 downloads
+12-25 06:29:15.367  5180  5180 I Siphon  : 2026-12-25 06:29:15.366 INFO Connected to the server at home (downloads allowed: true)
+12-25 06:29:17.742  5180  5180 I Siphon  : 2026-12-25 06:29:17.742 INFO Library: saved the episodes of 2 shows
+12-25 06:29:20.974  5180  5180 I Siphon  : 2026-12-25 06:29:20.973 INFO Streaming Northbound: direct at original on lan, mpv
+12-25 06:29:22.328  5180  5268 I Siphon  : 2026-12-25 06:29:22.326 INFO mpv [cplayer] ● Video  --vid=1  (hevc 1920x1080 24 fps)
+12-25 06:29:22.333  5180  5268 I Siphon  : 2026-12-25 06:29:22.331 INFO mpv [cplayer] ● Audio  --aid=1  (ac3 6ch 48000 Hz)
+12-25 06:29:22.346  5180  5268 I Siphon  : 2026-12-25 06:29:22.343 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:29:22.350  5180  5268 I Siphon  : 2026-12-25 06:29:22.347 INFO mpv [vd] Could not open codec.
+12-25 06:29:22.422  5180  5268 I Siphon  : 2026-12-25 06:29:22.420 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:29:22.426  5180  5268 I Siphon  : 2026-12-25 06:29:22.423 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:29:22.444  5180  5268 I Siphon  : 2026-12-25 06:29:22.427 INFO mpv [vd] Could not open codec.
+12-25 06:29:22.605  5180  5268 I Siphon  : 2026-12-25 06:29:22.600 INFO mpv [cplayer] AO: [audiotrack] 48000Hz 5.1 6ch float
+12-25 06:29:22.614  5180  5268 I Siphon  : 2026-12-25 06:29:22.614 INFO mpv [cplayer] VO: [gpu] 1920x1080 yuv420p10
+12-25 06:29:23.844  5180  5268 I Siphon  : 2026-12-25 06:29:23.843 INFO mpv [cplayer] Audio device underrun detected.
+12-25 06:29:23.848  5180  5268 I Siphon  : 2026-12-25 06:29:23.847 INFO mpv [cplayer] Track added:
+12-25 06:29:23.850  5180  5268 I Siphon  : 2026-12-25 06:29:23.849 INFO mpv [cplayer] ● Video  --vid=1               (hevc [Main 10] 1920x1080 24 fps)
+12-25 06:29:23.851  5180  5268 I Siphon  : 2026-12-25 06:29:23.850 INFO mpv [cplayer] ● Audio  --aid=1               (ac3 6ch 48000 Hz)
+12-25 06:29:23.852  5180  5268 I Siphon  : 2026-12-25 06:29:23.851 INFO mpv [cplayer] ○ Subs   --sid=1  --slang=eng  'English (SRT External)' (subrip) [external]
+12-25 06:29:24.513  5180  5268 I Siphon  : 2026-12-25 06:29:24.511 INFO mpv [cplayer] 
+12-25 06:29:24.525  5180  5268 I Siphon  : 2026-12-25 06:29:24.523 INFO mpv [cplayer] Audio/Video desynchronisation detected! Possible reasons include too slow
+12-25 06:29:24.527  5180  5268 I Siphon  : 2026-12-25 06:29:24.526 INFO mpv [cplayer] hardware, temporary CPU spikes, broken drivers, and broken files. Audio
+12-25 06:29:24.534  5180  5268 I Siphon  : 2026-12-25 06:29:24.528 INFO mpv [cplayer] position will not match to the video (see A-V status field).
+12-25 06:29:24.540  5180  5268 I Siphon  : 2026-12-25 06:29:24.539 INFO mpv [cplayer] Consider trying `--profile=fast` and/or `--hwdec=auto` as they may help.
+12-25 06:29:24.556  5180  5268 I Siphon  : 2026-12-25 06:29:24.548 INFO mpv [cplayer] 
+12-25 06:29:57.477  5180  5268 I Siphon  : 2026-12-25 06:29:57.476 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:29:57.479  5180  5268 I Siphon  : 2026-12-25 06:29:57.477 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:29:57.480  5180  5268 I Siphon  : 2026-12-25 06:29:57.479 INFO mpv [vd] Could not open codec.
+12-25 06:29:57.483  5180  5268 I Siphon  : 2026-12-25 06:29:57.482 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:29:57.485  5180  5268 I Siphon  : 2026-12-25 06:29:57.484 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:29:57.486  5180  5268 I Siphon  : 2026-12-25 06:29:57.485 INFO mpv [vd] Could not open codec.
+12-25 06:29:57.672  5180  5180 I Siphon  : 2026-12-25 06:29:57.669 INFO Streaming Northbound: direct at original on lan, mpv
+12-25 06:29:59.120  5180  5180 I Siphon  : 2026-12-25 06:29:59.119 ERROR ExoPlayer: ERROR_CODE_DECODER_INIT_FAILED
+12-25 06:29:59.122  5180  5180 I Siphon  : 2026-12-25 06:29:59.121 ERROR Player (native): This file couldn't be played: ERROR_CODE_DECODER_INIT_FAILED at 7 s of Northbound
+12-25 06:29:59.126  5180  5180 I Siphon  : 2026-12-25 06:29:59.124 INFO The built-in player gave up on the stream, so mpv takes over
+12-25 06:29:59.259  5180  5180 I Siphon  : 2026-12-25 06:29:59.257 INFO Streaming Northbound: direct at original on lan, mpv
+12-25 06:30:00.091  5180  5415 I Siphon  : 2026-12-25 06:30:00.086 INFO mpv [cplayer] ● Video  --vid=1  (hevc 1920x1080 24 fps)
+12-25 06:30:00.103  5180  5415 I Siphon  : 2026-12-25 06:30:00.091 INFO mpv [cplayer] ● Audio  --aid=1  (ac3 6ch 48000 Hz)
+12-25 06:30:00.170  5180  5415 I Siphon  : 2026-12-25 06:30:00.169 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:30:00.172  5180  5415 I Siphon  : 2026-12-25 06:30:00.171 INFO mpv [vd] Could not open codec.
+12-25 06:30:00.175  5180  5415 I Siphon  : 2026-12-25 06:30:00.173 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:30:00.176  5180  5415 I Siphon  : 2026-12-25 06:30:00.175 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:30:00.178  5180  5415 I Siphon  : 2026-12-25 06:30:00.177 INFO mpv [vd] Could not open codec.
+12-25 06:30:00.210  5180  5415 I Siphon  : 2026-12-25 06:30:00.208 INFO mpv [cplayer] Track added:
+12-25 06:30:00.213  5180  5415 I Siphon  : 2026-12-25 06:30:00.211 INFO mpv [cplayer] ● Video  --vid=1               (hevc 1920x1080 24 fps)
+12-25 06:30:00.214  5180  5415 I Siphon  : 2026-12-25 06:30:00.213 INFO mpv [cplayer] ● Audio  --aid=1               (ac3 6ch 48000 Hz)
+12-25 06:30:00.215  5180  5415 I Siphon  : 2026-12-25 06:30:00.214 INFO mpv [cplayer] ○ Subs   --sid=1  --slang=eng  'English (SRT External)' (subrip) [external]
+12-25 06:30:00.216  5180  5415 I Siphon  : 2026-12-25 06:30:00.216 INFO mpv [cplayer] Track switched:
+12-25 06:30:00.218  5180  5415 I Siphon  : 2026-12-25 06:30:00.217 INFO mpv [cplayer] ● Video  --vid=1               (hevc 1920x1080 24 fps)
+12-25 06:30:00.219  5180  5415 I Siphon  : 2026-12-25 06:30:00.218 INFO mpv [cplayer] ● Audio  --aid=1               (ac3 6ch 48000 Hz)
+12-25 06:30:00.220  5180  5415 I Siphon  : 2026-12-25 06:30:00.219 INFO mpv [cplayer] ○ Subs   --sid=1  --slang=eng  'English (SRT External)' (subrip) [external]
+12-25 06:30:00.222  5180  5415 I Siphon  : 2026-12-25 06:30:00.221 INFO mpv [mkv] Discarding potentially broken or useless index.
+12-25 06:30:00.774  5180  5415 I Siphon  : 2026-12-25 06:30:00.773 INFO mpv [ffmpeg] http: Error reading HTTP response: Connection reset by peer
+12-25 06:30:00.775  5180  5415 I Siphon  : 2026-12-25 06:30:00.775 INFO mpv [ffmpeg] http: Will reconnect at 3163 in 0 second(s).
+12-25 06:30:02.786  5180  5415 I Siphon  : 2026-12-25 06:30:02.785 INFO mpv [cplayer] AO: [audiotrack] 48000Hz 5.1 6ch float
+12-25 06:30:04.595  5180  5415 I Siphon  : 2026-12-25 06:30:04.594 INFO mpv [cplayer] VO: [gpu] 1920x1080 yuv420p10
+12-25 06:30:09.803  5180  5415 I Siphon  : 2026-12-25 06:30:09.798 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:30:09.821  5180  5415 I Siphon  : 2026-12-25 06:30:09.820 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:30:09.865  5180  5415 I Siphon  : 2026-12-25 06:30:09.828 INFO mpv [vd] Could not open codec.
+12-25 06:30:09.885  5180  5415 I Siphon  : 2026-12-25 06:30:09.881 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:30:09.899  5180  5415 I Siphon  : 2026-12-25 06:30:09.896 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:30:09.907  5180  5415 I Siphon  : 2026-12-25 06:30:09.903 INFO mpv [vd] Could not open codec.
+12-25 06:30:09.917  5180  5415 I Siphon  : 2026-12-25 06:30:09.911 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC -72
+12-25 06:30:09.921  5180  5415 I Siphon  : 2026-12-25 06:30:09.919 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:09.937  5180  5415 I Siphon  : 2026-12-25 06:30:09.928 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:09.944  5180  5415 I Siphon  : 2026-12-25 06:30:09.942 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC -72
+12-25 06:30:09.977  5180  5415 I Siphon  : 2026-12-25 06:30:09.958 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:11.965  5180  5180 I Siphon  : 2026-12-25 06:30:11.963 INFO Streaming Northbound: direct at original on lan, mpv
+12-25 06:30:12.987  5180  5465 I Siphon  : 2026-12-25 06:30:12.986 INFO mpv [cplayer] ● Video  --vid=1  (hevc 1920x1080 24 fps)
+12-25 06:30:12.989  5180  5465 I Siphon  : 2026-12-25 06:30:12.988 INFO mpv [cplayer] ● Audio  --aid=1  (ac3 6ch 48000 Hz)
+12-25 06:30:13.006  5180  5465 I Siphon  : 2026-12-25 06:30:13.004 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:30:13.007  5180  5465 I Siphon  : 2026-12-25 06:30:13.006 INFO mpv [vd] Could not open codec.
+12-25 06:30:13.018  5180  5465 I Siphon  : 2026-12-25 06:30:13.010 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:30:13.019  5180  5465 I Siphon  : 2026-12-25 06:30:13.018 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:30:13.021  5180  5465 I Siphon  : 2026-12-25 06:30:13.020 INFO mpv [vd] Could not open codec.
+12-25 06:30:13.158  5180  5465 I Siphon  : 2026-12-25 06:30:13.156 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:30:13.162  5180  5465 I Siphon  : 2026-12-25 06:30:13.161 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:30:13.169  5180  5465 I Siphon  : 2026-12-25 06:30:13.167 INFO mpv [vd] Could not open codec.
+12-25 06:30:13.219  5180  5465 I Siphon  : 2026-12-25 06:30:13.183 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:30:13.231  5180  5465 I Siphon  : 2026-12-25 06:30:13.226 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:30:13.237  5180  5465 I Siphon  : 2026-12-25 06:30:13.235 INFO mpv [vd] Could not open codec.
+12-25 06:30:14.961  5180  5180 I Siphon  : 2026-12-25 06:30:14.955 INFO Streaming Northbound: direct at original on lan, mpv
+12-25 06:30:15.939  5180  5504 I Siphon  : 2026-12-25 06:30:15.935 INFO mpv [cplayer] ● Video  --vid=1  (hevc 1920x1080 24 fps)
+12-25 06:30:15.943  5180  5504 I Siphon  : 2026-12-25 06:30:15.941 INFO mpv [cplayer] ● Audio  --aid=1  (ac3 6ch 48000 Hz)
+12-25 06:30:15.961  5180  5504 I Siphon  : 2026-12-25 06:30:15.958 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:30:16.002  5180  5504 I Siphon  : 2026-12-25 06:30:16.001 INFO mpv [vd] Could not open codec.
+12-25 06:30:16.006  5180  5504 I Siphon  : 2026-12-25 06:30:16.003 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:30:16.007  5180  5504 I Siphon  : 2026-12-25 06:30:16.006 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:30:16.009  5180  5504 I Siphon  : 2026-12-25 06:30:16.008 INFO mpv [vd] Could not open codec.
+12-25 06:30:16.102  5180  5504 I Siphon  : 2026-12-25 06:30:16.078 INFO mpv [cplayer] AO: [audiotrack] 48000Hz 5.1 6ch float
+12-25 06:30:16.123  5180  5504 I Siphon  : 2026-12-25 06:30:16.119 INFO mpv [cplayer] VO: [gpu] 1920x1080 yuv420p10
+12-25 06:30:17.251  5180  5504 I Siphon  : 2026-12-25 06:30:17.213 INFO mpv [cplayer] Track added:
+12-25 06:30:17.255  5180  5504 I Siphon  : 2026-12-25 06:30:17.253 INFO mpv [cplayer] ● Video  --vid=1               (hevc [Main 10] 1920x1080 24 fps)
+12-25 06:30:17.267  5180  5504 I Siphon  : 2026-12-25 06:30:17.265 INFO mpv [cplayer] ● Audio  --aid=1               (ac3 6ch 48000 Hz)
+12-25 06:30:17.276  5180  5504 I Siphon  : 2026-12-25 06:30:17.271 INFO mpv [cplayer] ○ Subs   --sid=1  --slang=eng  'English (SRT External)' (subrip) [external]
+12-25 06:30:17.282  5180  5504 I Siphon  : 2026-12-25 06:30:17.279 INFO mpv [cplayer] Audio device underrun detected.
+12-25 06:30:17.943  5180  5504 I Siphon  : 2026-12-25 06:30:17.942 INFO mpv [cplayer] 
+12-25 06:30:17.947  5180  5504 I Siphon  : 2026-12-25 06:30:17.946 INFO mpv [cplayer] Audio/Video desynchronisation detected! Possible reasons include too slow
+12-25 06:30:17.955  5180  5504 I Siphon  : 2026-12-25 06:30:17.948 INFO mpv [cplayer] hardware, temporary CPU spikes, broken drivers, and broken files. Audio
+12-25 06:30:17.957  5180  5504 I Siphon  : 2026-12-25 06:30:17.956 INFO mpv [cplayer] position will not match to the video (see A-V status field).
+12-25 06:30:17.960  5180  5504 I Siphon  : 2026-12-25 06:30:17.959 INFO mpv [cplayer] Consider trying `--profile=fast` and/or `--hwdec=auto` as they may help.
+12-25 06:30:17.962  5180  5504 I Siphon  : 2026-12-25 06:30:17.961 INFO mpv [cplayer] 
+12-25 06:30:20.270  5180  5504 I Siphon  : 2026-12-25 06:30:20.268 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:30:20.271  5180  5504 I Siphon  : 2026-12-25 06:30:20.270 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:30:20.275  5180  5504 I Siphon  : 2026-12-25 06:30:20.273 INFO mpv [vd] Could not open codec.
+12-25 06:30:20.286  5180  5504 I Siphon  : 2026-12-25 06:30:20.285 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:30:20.290  5180  5504 I Siphon  : 2026-12-25 06:30:20.287 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:30:20.293  5180  5504 I Siphon  : 2026-12-25 06:30:20.290 INFO mpv [vd] Could not open codec.
+12-25 06:30:20.341  5180  5504 I Siphon  : 2026-12-25 06:30:20.332 INFO mpv [cplayer] Audio device underrun detected.
+12-25 06:30:20.346  5180  5504 I Siphon  : 2026-12-25 06:30:20.343 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 16
+12-25 06:30:20.357  5180  5504 I Siphon  : 2026-12-25 06:30:20.347 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:20.368  5180  5504 I Siphon  : 2026-12-25 06:30:20.359 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:20.386  5180  5504 I Siphon  : 2026-12-25 06:30:20.377 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 16
+12-25 06:30:20.397  5180  5504 I Siphon  : 2026-12-25 06:30:20.387 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:20.409  5180  5504 I Siphon  : 2026-12-25 06:30:20.399 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:30:20.416  5180  5504 I Siphon  : 2026-12-25 06:30:20.414 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 18
+12-25 06:30:20.442  5180  5504 I Siphon  : 2026-12-25 06:30:20.440 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:20.444  5180  5504 I Siphon  : 2026-12-25 06:30:20.444 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:30:20.449  5180  5504 I Siphon  : 2026-12-25 06:30:20.447 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 20
+12-25 06:30:20.454  5180  5504 I Siphon  : 2026-12-25 06:30:20.452 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:20.455  5180  5504 I Siphon  : 2026-12-25 06:30:20.454 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:20.457  5180  5504 I Siphon  : 2026-12-25 06:30:20.455 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 20
+12-25 06:30:21.562  5180  5180 I Siphon  : 2026-12-25 06:30:21.561 INFO Streaming Northbound: direct at original on lan, mpv
+12-25 06:30:22.749  5180  5555 I Siphon  : 2026-12-25 06:30:22.748 INFO mpv [cplayer] ● Video  --vid=1  (hevc 1920x1080 24 fps)
+12-25 06:30:22.771  5180  5555 I Siphon  : 2026-12-25 06:30:22.760 INFO mpv [cplayer] ● Audio  --aid=1  (ac3 6ch 48000 Hz)
+12-25 06:30:22.825  5180  5555 I Siphon  : 2026-12-25 06:30:22.822 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:30:22.827  5180  5555 I Siphon  : 2026-12-25 06:30:22.826 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:30:22.833  5180  5555 I Siphon  : 2026-12-25 06:30:22.828 INFO mpv [vd] Could not open codec.
+12-25 06:30:24.491  5180  5180 I Siphon  : 2026-12-25 06:30:24.489 INFO Streaming Northbound: direct at original on lan, mpv
+12-25 06:30:25.441  5180  5585 I Siphon  : 2026-12-25 06:30:25.431 INFO mpv [cplayer] ● Video  --vid=1  (hevc 1920x1080 24 fps)
+12-25 06:30:25.476  5180  5585 I Siphon  : 2026-12-25 06:30:25.472 INFO mpv [cplayer] ● Audio  --aid=1  (ac3 6ch 48000 Hz)
+12-25 06:30:25.515  5180  5585 I Siphon  : 2026-12-25 06:30:25.481 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:30:25.521  5180  5585 I Siphon  : 2026-12-25 06:30:25.516 INFO mpv [vd] Could not open codec.
+12-25 06:30:25.527  5180  5585 I Siphon  : 2026-12-25 06:30:25.525 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:30:25.549  5180  5585 I Siphon  : 2026-12-25 06:30:25.547 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:30:25.554  5180  5585 I Siphon  : 2026-12-25 06:30:25.551 INFO mpv [vd] Could not open codec.
+12-25 06:30:25.599  5180  5585 I Siphon  : 2026-12-25 06:30:25.597 INFO mpv [cplayer] AO: [audiotrack] 48000Hz 5.1 6ch float
+12-25 06:30:25.653  5180  5585 I Siphon  : 2026-12-25 06:30:25.644 INFO mpv [cplayer] Track added:
+12-25 06:30:25.662  5180  5585 I Siphon  : 2026-12-25 06:30:25.655 INFO mpv [cplayer] ● Video  --vid=1               (hevc [Main 10] 1920x1080 24 fps)
+12-25 06:30:25.668  5180  5585 I Siphon  : 2026-12-25 06:30:25.666 INFO mpv [cplayer] ● Audio  --aid=1               (ac3 6ch 48000 Hz)
+12-25 06:30:25.679  5180  5585 I Siphon  : 2026-12-25 06:30:25.675 INFO mpv [cplayer] ○ Subs   --sid=1  --slang=eng  'English (SRT External)' (subrip) [external]
+12-25 06:30:25.682  5180  5585 I Siphon  : 2026-12-25 06:30:25.681 INFO mpv [cplayer] VO: [gpu] 1920x1080 yuv420p10
+12-25 06:30:26.806  5180  5585 I Siphon  : 2026-12-25 06:30:26.798 INFO mpv [cplayer] Audio device underrun detected.
+12-25 06:30:27.505  5180  5585 I Siphon  : 2026-12-25 06:30:27.504 INFO mpv [cplayer] 
+12-25 06:30:27.507  5180  5585 I Siphon  : 2026-12-25 06:30:27.506 INFO mpv [cplayer] Audio/Video desynchronisation detected! Possible reasons include too slow
+12-25 06:30:27.512  5180  5585 I Siphon  : 2026-12-25 06:30:27.508 INFO mpv [cplayer] hardware, temporary CPU spikes, broken drivers, and broken files. Audio
+12-25 06:30:27.515  5180  5585 I Siphon  : 2026-12-25 06:30:27.513 INFO mpv [cplayer] position will not match to the video (see A-V status field).
+12-25 06:30:27.529  5180  5585 I Siphon  : 2026-12-25 06:30:27.527 INFO mpv [cplayer] Consider trying `--profile=fast` and/or `--hwdec=auto` as they may help.
+12-25 06:30:27.531  5180  5585 I Siphon  : 2026-12-25 06:30:27.530 INFO mpv [cplayer] 
+12-25 06:30:29.774  5180  5585 I Siphon  : 2026-12-25 06:30:29.773 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:30:29.780  5180  5585 I Siphon  : 2026-12-25 06:30:29.779 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:30:29.782  5180  5585 I Siphon  : 2026-12-25 06:30:29.781 INFO mpv [vd] Could not open codec.
+12-25 06:30:29.794  5180  5585 I Siphon  : 2026-12-25 06:30:29.786 INFO mpv [cplayer] Audio device underrun detected.
+12-25 06:30:29.799  5180  5585 I Siphon  : 2026-12-25 06:30:29.795 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 16
+12-25 06:30:29.809  5180  5585 I Siphon  : 2026-12-25 06:30:29.802 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:29.819  5180  5585 I Siphon  : 2026-12-25 06:30:29.812 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:29.826  5180  5585 I Siphon  : 2026-12-25 06:30:29.822 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 16
+12-25 06:30:29.833  5180  5585 I Siphon  : 2026-12-25 06:30:29.827 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:29.839  5180  5585 I Siphon  : 2026-12-25 06:30:29.836 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:30:29.843  5180  5585 I Siphon  : 2026-12-25 06:30:29.842 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 18
+12-25 06:30:29.846  5180  5585 I Siphon  : 2026-12-25 06:30:29.846 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:29.850  5180  5585 I Siphon  : 2026-12-25 06:30:29.849 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:30:29.854  5180  5585 I Siphon  : 2026-12-25 06:30:29.853 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 20
+12-25 06:30:29.857  5180  5585 I Siphon  : 2026-12-25 06:30:29.856 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:29.861  5180  5585 I Siphon  : 2026-12-25 06:30:29.859 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:29.863  5180  5585 I Siphon  : 2026-12-25 06:30:29.863 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 20
+12-25 06:30:29.866  5180  5585 I Siphon  : 2026-12-25 06:30:29.865 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:29.869  5180  5585 I Siphon  : 2026-12-25 06:30:29.869 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:29.872  5180  5585 I Siphon  : 2026-12-25 06:30:29.871 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 20
+12-25 06:30:29.875  5180  5585 I Siphon  : 2026-12-25 06:30:29.874 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:29.879  5180  5585 I Siphon  : 2026-12-25 06:30:29.879 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:30:29.885  5180  5585 I Siphon  : 2026-12-25 06:30:29.882 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 22
+12-25 06:30:29.887  5180  5585 I Siphon  : 2026-12-25 06:30:29.886 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:29.891  5180  5585 I Siphon  : 2026-12-25 06:30:29.890 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:30:29.896  5180  5585 I Siphon  : 2026-12-25 06:30:29.895 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 24
+12-25 06:30:29.900  5180  5585 I Siphon  : 2026-12-25 06:30:29.899 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:29.908  5180  5585 I Siphon  : 2026-12-25 06:30:29.904 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:29.914  5180  5585 I Siphon  : 2026-12-25 06:30:29.912 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 24
+12-25 06:30:29.915  5180  5585 I Siphon  : 2026-12-25 06:30:29.914 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:29.916  5180  5585 I Siphon  : 2026-12-25 06:30:29.915 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:29.917  5180  5585 I Siphon  : 2026-12-25 06:30:29.916 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 24
+12-25 06:30:29.918  5180  5585 I Siphon  : 2026-12-25 06:30:29.917 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:29.919  5180  5585 I Siphon  : 2026-12-25 06:30:29.919 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:30:29.920  5180  5585 I Siphon  : 2026-12-25 06:30:29.919 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 26
+12-25 06:30:29.921  5180  5585 I Siphon  : 2026-12-25 06:30:29.921 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:29.922  5180  5585 I Siphon  : 2026-12-25 06:30:29.922 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:30:29.924  5180  5585 I Siphon  : 2026-12-25 06:30:29.923 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 28
+12-25 06:30:29.926  5180  5585 I Siphon  : 2026-12-25 06:30:29.925 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:29.941  5180  5585 I Siphon  : 2026-12-25 06:30:29.926 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:29.972  5180  5585 I Siphon  : 2026-12-25 06:30:29.944 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 28
+12-25 06:30:29.991  5180  5585 I Siphon  : 2026-12-25 06:30:29.984 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:30.018  5180  5585 I Siphon  : 2026-12-25 06:30:29.994 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:30.055  5180  5585 I Siphon  : 2026-12-25 06:30:30.019 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 28
+12-25 06:30:30.081  5180  5585 I Siphon  : 2026-12-25 06:30:30.070 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:30.082  5180  5585 I Siphon  : 2026-12-25 06:30:30.081 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:30:30.098  5180  5585 I Siphon  : 2026-12-25 06:30:30.083 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 30
+12-25 06:30:30.101  5180  5585 I Siphon  : 2026-12-25 06:30:30.100 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:30.102  5180  5585 I Siphon  : 2026-12-25 06:30:30.101 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:30:30.103  5180  5585 I Siphon  : 2026-12-25 06:30:30.103 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 32
+12-25 06:30:30.105  5180  5585 I Siphon  : 2026-12-25 06:30:30.104 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:30.107  5180  5585 I Siphon  : 2026-12-25 06:30:30.106 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:30.108  5180  5585 I Siphon  : 2026-12-25 06:30:30.107 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 32
+12-25 06:30:30.109  5180  5585 I Siphon  : 2026-12-25 06:30:30.109 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:30.111  5180  5585 I Siphon  : 2026-12-25 06:30:30.110 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:30.112  5180  5585 I Siphon  : 2026-12-25 06:30:30.111 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 32
+12-25 06:30:30.113  5180  5585 I Siphon  : 2026-12-25 06:30:30.113 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:30.114  5180  5585 I Siphon  : 2026-12-25 06:30:30.114 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:30:30.115  5180  5585 I Siphon  : 2026-12-25 06:30:30.115 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 34
+12-25 06:30:30.117  5180  5585 I Siphon  : 2026-12-25 06:30:30.116 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:30.118  5180  5585 I Siphon  : 2026-12-25 06:30:30.117 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:30:30.119  5180  5585 I Siphon  : 2026-12-25 06:30:30.118 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 36
+12-25 06:30:30.120  5180  5585 I Siphon  : 2026-12-25 06:30:30.119 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:30.121  5180  5585 I Siphon  : 2026-12-25 06:30:30.121 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:30.123  5180  5585 I Siphon  : 2026-12-25 06:30:30.122 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 36
+12-25 06:30:30.124  5180  5585 I Siphon  : 2026-12-25 06:30:30.123 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:30.125  5180  5585 I Siphon  : 2026-12-25 06:30:30.124 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:30.126  5180  5585 I Siphon  : 2026-12-25 06:30:30.125 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 36
+12-25 06:30:30.127  5180  5585 I Siphon  : 2026-12-25 06:30:30.126 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:30.129  5180  5585 I Siphon  : 2026-12-25 06:30:30.128 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:30:30.133  5180  5585 I Siphon  : 2026-12-25 06:30:30.131 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 38
+12-25 06:30:30.148  5180  5585 I Siphon  : 2026-12-25 06:30:30.141 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:31.078  5180  5180 I Siphon  : 2026-12-25 06:30:31.041 INFO Streaming Northbound: direct at original on lan, mpv
+12-25 06:30:34.212  5180  5180 I Siphon  : 2026-12-25 06:30:34.211 INFO Streaming Northbound: direct at original on lan, mpv
+12-25 06:30:35.075  5180  5662 I Siphon  : 2026-12-25 06:30:35.072 INFO mpv [cplayer] ● Video  --vid=1  (hevc 1920x1080 24 fps)
+12-25 06:30:35.078  5180  5662 I Siphon  : 2026-12-25 06:30:35.076 INFO mpv [cplayer] ● Audio  --aid=1  (ac3 6ch 48000 Hz)
+12-25 06:30:35.140  5180  5662 I Siphon  : 2026-12-25 06:30:35.138 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:30:35.144  5180  5662 I Siphon  : 2026-12-25 06:30:35.141 INFO mpv [vd] Could not open codec.
+12-25 06:30:35.174  5180  5662 I Siphon  : 2026-12-25 06:30:35.144 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:30:35.181  5180  5662 I Siphon  : 2026-12-25 06:30:35.175 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:30:35.183  5180  5662 I Siphon  : 2026-12-25 06:30:35.181 INFO mpv [vd] Could not open codec.
+12-25 06:30:35.239  5180  5662 I Siphon  : 2026-12-25 06:30:35.231 INFO mpv [cplayer] AO: [audiotrack] 48000Hz 5.1 6ch float
+12-25 06:30:35.272  5180  5662 I Siphon  : 2026-12-25 06:30:35.269 INFO mpv [cplayer] VO: [gpu] 1920x1080 yuv420p10
+12-25 06:30:36.402  5180  5662 I Siphon  : 2026-12-25 06:30:36.401 INFO mpv [cplayer] Track added:
+12-25 06:30:36.418  5180  5662 I Siphon  : 2026-12-25 06:30:36.407 INFO mpv [cplayer] ● Video  --vid=1               (hevc [Main 10] 1920x1080 24 fps)
+12-25 06:30:36.439  5180  5662 I Siphon  : 2026-12-25 06:30:36.438 INFO mpv [cplayer] ● Audio  --aid=1               (ac3 6ch 48000 Hz)
+12-25 06:30:36.450  5180  5662 I Siphon  : 2026-12-25 06:30:36.448 INFO mpv [cplayer] ○ Subs   --sid=1  --slang=eng  'English (SRT External)' (subrip) [external]
+12-25 06:30:36.454  5180  5662 I Siphon  : 2026-12-25 06:30:36.453 INFO mpv [cplayer] Audio device underrun detected.
+12-25 06:30:37.125  5180  5662 I Siphon  : 2026-12-25 06:30:37.122 INFO mpv [cplayer] 
+12-25 06:30:37.127  5180  5662 I Siphon  : 2026-12-25 06:30:37.126 INFO mpv [cplayer] Audio/Video desynchronisation detected! Possible reasons include too slow
+12-25 06:30:37.129  5180  5662 I Siphon  : 2026-12-25 06:30:37.128 INFO mpv [cplayer] hardware, temporary CPU spikes, broken drivers, and broken files. Audio
+12-25 06:30:37.131  5180  5662 I Siphon  : 2026-12-25 06:30:37.130 INFO mpv [cplayer] position will not match to the video (see A-V status field).
+12-25 06:30:37.133  5180  5662 I Siphon  : 2026-12-25 06:30:37.132 INFO mpv [cplayer] Consider trying `--profile=fast` and/or `--hwdec=auto` as they may help.
+12-25 06:30:37.135  5180  5662 I Siphon  : 2026-12-25 06:30:37.134 INFO mpv [cplayer] 
+12-25 06:30:38.970  5180  5662 I Siphon  : 2026-12-25 06:30:38.969 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:30:38.973  5180  5662 I Siphon  : 2026-12-25 06:30:38.971 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:30:38.978  5180  5662 I Siphon  : 2026-12-25 06:30:38.974 INFO mpv [vd] Could not open codec.
+12-25 06:30:38.980  5180  5662 I Siphon  : 2026-12-25 06:30:38.979 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:30:38.985  5180  5662 I Siphon  : 2026-12-25 06:30:38.984 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:30:38.990  5180  5662 I Siphon  : 2026-12-25 06:30:38.986 INFO mpv [vd] Could not open codec.
+12-25 06:30:38.999  5180  5662 I Siphon  : 2026-12-25 06:30:38.996 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 16
+12-25 06:30:39.001  5180  5662 I Siphon  : 2026-12-25 06:30:39.000 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:39.007  5180  5662 I Siphon  : 2026-12-25 06:30:39.005 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:39.009  5180  5662 I Siphon  : 2026-12-25 06:30:39.008 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 16
+12-25 06:30:39.013  5180  5662 I Siphon  : 2026-12-25 06:30:39.011 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:39.089  5180  5662 I Siphon  : 2026-12-25 06:30:39.013 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:39.091  5180  5662 I Siphon  : 2026-12-25 06:30:39.090 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 16
+12-25 06:30:39.098  5180  5662 I Siphon  : 2026-12-25 06:30:39.091 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:39.100  5180  5662 I Siphon  : 2026-12-25 06:30:39.098 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:30:39.110  5180  5662 I Siphon  : 2026-12-25 06:30:39.100 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 18
+12-25 06:30:39.112  5180  5662 I Siphon  : 2026-12-25 06:30:39.110 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:39.122  5180  5662 I Siphon  : 2026-12-25 06:30:39.121 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:30:39.124  5180  5662 I Siphon  : 2026-12-25 06:30:39.123 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 20
+12-25 06:30:39.133  5180  5662 I Siphon  : 2026-12-25 06:30:39.124 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:39.135  5180  5662 I Siphon  : 2026-12-25 06:30:39.134 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:39.136  5180  5662 I Siphon  : 2026-12-25 06:30:39.135 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 20
+12-25 06:30:39.137  5180  5662 I Siphon  : 2026-12-25 06:30:39.136 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:39.137  5180  5662 I Siphon  : 2026-12-25 06:30:39.137 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:39.143  5180  5662 I Siphon  : 2026-12-25 06:30:39.138 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 20
+12-25 06:30:39.144  5180  5662 I Siphon  : 2026-12-25 06:30:39.143 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:39.145  5180  5662 I Siphon  : 2026-12-25 06:30:39.144 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:30:39.146  5180  5662 I Siphon  : 2026-12-25 06:30:39.146 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 22
+12-25 06:30:39.147  5180  5662 I Siphon  : 2026-12-25 06:30:39.147 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:39.148  5180  5662 I Siphon  : 2026-12-25 06:30:39.147 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:30:39.163  5180  5662 I Siphon  : 2026-12-25 06:30:39.151 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 24
+12-25 06:30:39.164  5180  5662 I Siphon  : 2026-12-25 06:30:39.163 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:39.170  5180  5662 I Siphon  : 2026-12-25 06:30:39.164 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:39.174  5180  5662 I Siphon  : 2026-12-25 06:30:39.173 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 24
+12-25 06:30:39.179  5180  5662 I Siphon  : 2026-12-25 06:30:39.179 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:39.183  5180  5662 I Siphon  : 2026-12-25 06:30:39.182 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:39.188  5180  5662 I Siphon  : 2026-12-25 06:30:39.187 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 24
+12-25 06:30:39.202  5180  5662 I Siphon  : 2026-12-25 06:30:39.201 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:40.200  5180  5180 I Siphon  : 2026-12-25 06:30:40.193 INFO Streaming Northbound: direct at original on lan, mpv
+12-25 06:30:43.046  5180  5180 I Siphon  : 2026-12-25 06:30:43.045 INFO Streaming Northbound: direct at original on lan, mpv
+12-25 06:30:43.904  5180  5739 I Siphon  : 2026-12-25 06:30:43.900 INFO mpv [cplayer] ● Video  --vid=1  (hevc 1920x1080 24 fps)
+12-25 06:30:43.906  5180  5739 I Siphon  : 2026-12-25 06:30:43.904 INFO mpv [cplayer] ● Audio  --aid=1  (ac3 6ch 48000 Hz)
+12-25 06:30:43.911  5180  5739 I Siphon  : 2026-12-25 06:30:43.907 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:30:43.915  5180  5739 I Siphon  : 2026-12-25 06:30:43.914 INFO mpv [vd] Could not open codec.
+12-25 06:30:43.920  5180  5739 I Siphon  : 2026-12-25 06:30:43.918 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:30:43.923  5180  5739 I Siphon  : 2026-12-25 06:30:43.921 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:30:43.926  5180  5739 I Siphon  : 2026-12-25 06:30:43.924 INFO mpv [vd] Could not open codec.
+12-25 06:30:44.066  5180  5739 I Siphon  : 2026-12-25 06:30:44.059 INFO mpv [cplayer] AO: [audiotrack] 48000Hz 5.1 6ch float
+12-25 06:30:44.136  5180  5739 I Siphon  : 2026-12-25 06:30:44.133 INFO mpv [cplayer] VO: [gpu] 1920x1080 yuv420p10
+12-25 06:30:45.266  5180  5739 I Siphon  : 2026-12-25 06:30:45.265 INFO mpv [cplayer] Track added:
+12-25 06:30:45.270  5180  5739 I Siphon  : 2026-12-25 06:30:45.267 INFO mpv [cplayer] ● Video  --vid=1               (hevc [Main 10] 1920x1080 24 fps)
+12-25 06:30:45.272  5180  5739 I Siphon  : 2026-12-25 06:30:45.271 INFO mpv [cplayer] ● Audio  --aid=1               (ac3 6ch 48000 Hz)
+12-25 06:30:45.273  5180  5739 I Siphon  : 2026-12-25 06:30:45.272 INFO mpv [cplayer] ○ Subs   --sid=1  --slang=eng  'English (SRT External)' (subrip) [external]
+12-25 06:30:45.275  5180  5739 I Siphon  : 2026-12-25 06:30:45.274 INFO mpv [cplayer] Audio device underrun detected.
+12-25 06:30:45.959  5180  5739 I Siphon  : 2026-12-25 06:30:45.957 INFO mpv [cplayer] 
+12-25 06:30:45.961  5180  5739 I Siphon  : 2026-12-25 06:30:45.960 INFO mpv [cplayer] Audio/Video desynchronisation detected! Possible reasons include too slow
+12-25 06:30:45.986  5180  5739 I Siphon  : 2026-12-25 06:30:45.961 INFO mpv [cplayer] hardware, temporary CPU spikes, broken drivers, and broken files. Audio
+12-25 06:30:45.996  5180  5739 I Siphon  : 2026-12-25 06:30:45.988 INFO mpv [cplayer] position will not match to the video (see A-V status field).
+12-25 06:30:45.998  5180  5739 I Siphon  : 2026-12-25 06:30:45.997 INFO mpv [cplayer] Consider trying `--profile=fast` and/or `--hwdec=auto` as they may help.
+12-25 06:30:46.018  5180  5739 I Siphon  : 2026-12-25 06:30:46.016 INFO mpv [cplayer] 
+12-25 06:30:48.301  5180  5739 I Siphon  : 2026-12-25 06:30:48.298 INFO mpv [ffmpeg/video] hevc_mediacodec: Both surface and native_window are NULL
+12-25 06:30:48.305  5180  5739 I Siphon  : 2026-12-25 06:30:48.303 INFO mpv [ffmpeg/video] hevc_mediacodec: MediaCodec 0x0 failed to start
+12-25 06:30:48.307  5180  5739 I Siphon  : 2026-12-25 06:30:48.305 INFO mpv [vd] Could not open codec.
+12-25 06:30:48.317  5180  5739 I Siphon  : 2026-12-25 06:30:48.309 INFO mpv [cplayer] Audio device underrun detected.
+12-25 06:30:48.326  5180  5739 I Siphon  : 2026-12-25 06:30:48.318 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 16
+12-25 06:30:48.334  5180  5739 I Siphon  : 2026-12-25 06:30:48.333 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:48.349  5180  5739 I Siphon  : 2026-12-25 06:30:48.341 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:48.361  5180  5739 I Siphon  : 2026-12-25 06:30:48.351 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 16
+12-25 06:30:48.363  5180  5739 I Siphon  : 2026-12-25 06:30:48.362 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:48.365  5180  5739 I Siphon  : 2026-12-25 06:30:48.364 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:48.367  5180  5739 I Siphon  : 2026-12-25 06:30:48.366 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 16
+12-25 06:30:48.369  5180  5739 I Siphon  : 2026-12-25 06:30:48.367 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:48.378  5180  5739 I Siphon  : 2026-12-25 06:30:48.374 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:30:48.380  5180  5739 I Siphon  : 2026-12-25 06:30:48.379 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 18
+12-25 06:30:48.385  5180  5739 I Siphon  : 2026-12-25 06:30:48.384 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:48.391  5180  5739 I Siphon  : 2026-12-25 06:30:48.390 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:30:48.395  5180  5739 I Siphon  : 2026-12-25 06:30:48.394 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 20
+12-25 06:30:48.396  5180  5739 I Siphon  : 2026-12-25 06:30:48.395 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:48.398  5180  5739 I Siphon  : 2026-12-25 06:30:48.398 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:48.400  5180  5739 I Siphon  : 2026-12-25 06:30:48.399 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 20
+12-25 06:30:48.401  5180  5739 I Siphon  : 2026-12-25 06:30:48.400 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:48.402  5180  5739 I Siphon  : 2026-12-25 06:30:48.402 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:48.406  5180  5739 I Siphon  : 2026-12-25 06:30:48.403 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 20
+12-25 06:30:48.409  5180  5739 I Siphon  : 2026-12-25 06:30:48.409 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:48.410  5180  5739 I Siphon  : 2026-12-25 06:30:48.409 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:30:48.411  5180  5739 I Siphon  : 2026-12-25 06:30:48.410 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 22
+12-25 06:30:48.412  5180  5739 I Siphon  : 2026-12-25 06:30:48.411 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:48.413  5180  5739 I Siphon  : 2026-12-25 06:30:48.412 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:30:48.414  5180  5739 I Siphon  : 2026-12-25 06:30:48.413 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 24
+12-25 06:30:48.415  5180  5739 I Siphon  : 2026-12-25 06:30:48.414 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:48.416  5180  5739 I Siphon  : 2026-12-25 06:30:48.415 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:48.418  5180  5739 I Siphon  : 2026-12-25 06:30:48.417 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 24
+12-25 06:30:48.419  5180  5739 I Siphon  : 2026-12-25 06:30:48.418 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:48.420  5180  5739 I Siphon  : 2026-12-25 06:30:48.419 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:48.422  5180  5739 I Siphon  : 2026-12-25 06:30:48.420 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 24
+12-25 06:30:48.423  5180  5739 I Siphon  : 2026-12-25 06:30:48.422 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:48.424  5180  5739 I Siphon  : 2026-12-25 06:30:48.423 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:30:48.426  5180  5739 I Siphon  : 2026-12-25 06:30:48.424 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 26
+12-25 06:30:48.427  5180  5739 I Siphon  : 2026-12-25 06:30:48.426 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:48.429  5180  5739 I Siphon  : 2026-12-25 06:30:48.427 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:30:48.461  5180  5739 I Siphon  : 2026-12-25 06:30:48.429 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 28
+12-25 06:30:48.462  5180  5739 I Siphon  : 2026-12-25 06:30:48.461 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:48.473  5180  5739 I Siphon  : 2026-12-25 06:30:48.468 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:48.478  5180  5739 I Siphon  : 2026-12-25 06:30:48.475 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 28
+12-25 06:30:48.489  5180  5739 I Siphon  : 2026-12-25 06:30:48.478 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:48.491  5180  5739 I Siphon  : 2026-12-25 06:30:48.490 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 1
+12-25 06:30:48.509  5180  5739 I Siphon  : 2026-12-25 06:30:48.502 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 28
+12-25 06:30:48.521  5180  5739 I Siphon  : 2026-12-25 06:30:48.520 INFO mpv [ffmpeg/video] hevc: Error constructing the frame RPS.
+12-25 06:30:48.526  5180  5739 I Siphon  : 2026-12-25 06:30:48.525 INFO mpv [ffmpeg/video] hevc: Skipping invalid undecodable NALU: 0
+12-25 06:30:48.535  5180  5739 I Siphon  : 2026-12-25 06:30:48.530 INFO mpv [ffmpeg/video] hevc: Could not find ref with POC 30

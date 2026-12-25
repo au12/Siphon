@@ -1,0 +1,3 @@
+Test Case '-[SiphonUITests.TourTests test5Player]' started.
+Test Case '-[SiphonUITests.TourTests test5Player]' passed (326.443 seconds).
+** TEST SUCCEEDED **

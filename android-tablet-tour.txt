@@ -1,0 +1,8 @@
+
+com.au12.siphon.tour.TourTest:.......
+
+Time: 286.308
+
+OK (7 tests)
+
+

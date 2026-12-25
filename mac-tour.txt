@@ -1,0 +1,13 @@
+01-home: running
+14-search: running
+15-downloads: running
+16-downloads-later: running
+20-queue-playing: THE APP ENDED
+21-queue: running
+30-settings: running
+6-player-native: running
+6-player-mpv: THE APP ENDED
+reopen: THE APP ENDED
+41-offline-home: running
+45-offline-queue: running
+46-offline-downloads: running

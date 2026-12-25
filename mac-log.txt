@@ -1,0 +1,86 @@
+2026-12-25 07:55:06.248 INFO Library: 0 downloads, 0 transfers in flight
+2026-12-25 07:55:06.390 INFO Signed in, Plex Pass: true
+2026-12-25 07:55:07.198 INFO Siphon 1.0.0 started on macOS 26.7.3
+2026-12-25 07:55:07.513 INFO Connected to the server at home (Plex Pass on server: true, downloads: true)
+2026-12-25 07:55:08.979 INFO Library: saved the episodes of 2 shows
+2026-12-25 07:55:19.800 INFO Library: 0 downloads, 0 transfers in flight
+2026-12-25 07:55:20.732 INFO Siphon 1.0.0 started on macOS 26.7.3
+2026-12-25 07:55:20.804 INFO Connected to the server at home (Plex Pass on server: true, downloads: true)
+2026-12-25 07:55:34.531 INFO Library: 0 downloads, 0 transfers in flight
+2026-12-25 07:55:35.144 INFO Siphon 1.0.0 started on macOS 26.7.3
+2026-12-25 07:55:35.195 INFO Connected to the server at home (Plex Pass on server: true, downloads: true)
+2026-12-25 07:55:35.752 INFO Queued Field Notes [original, original, engine native, 4 MB]
+2026-12-25 07:55:35.832 INFO Queued Low Tide Radio [original, original, engine native, 4 MB]
+2026-12-25 07:55:35.898 INFO Queued The Quiet Meridian [720, convert, engine mpv, ≈12 MB]
+2026-12-25 07:55:35.961 INFO Queued Northbound [1080, original, engine mpv, 14 MB]
+2026-12-25 07:55:36.028 INFO Queued Paper Comets [480, convert, engine mpv, ≈4 MB]
+2026-12-25 07:55:36.098 INFO Field Notes: fetching artwork or subtitles that were missing
+2026-12-25 07:55:36.145 INFO Asked Mock Server to convert The Quiet Meridian
+2026-12-25 07:55:36.544 INFO Field Notes: all 4 MB downloaded; checking it plays
+2026-12-25 07:55:36.544 INFO Low Tide Radio: all 4 MB downloaded; checking it plays
+2026-12-25 07:55:36.750 INFO Asked Mock Server to convert Paper Comets
+2026-12-25 07:55:38.858 INFO Field Notes is ready: Decoded at 2 %, 50 % and 95 % in the built-in player
+2026-12-25 07:55:39.700 INFO Northbound: all 14 MB downloaded; checking it plays
+2026-12-25 07:55:39.955 INFO Low Tide Radio: fetching artwork or subtitles that were missing
+2026-12-25 07:55:40.032 INFO The Quiet Meridian: fetching artwork or subtitles that were missing
+2026-12-25 07:55:40.174 INFO Low Tide Radio is ready: Decoded at 2 %, 50 % and 95 % in the built-in player
+2026-12-25 07:55:40.280 INFO Northbound: fetching artwork or subtitles that were missing
+2026-12-25 07:55:40.294 INFO Paper Comets: fetching artwork or subtitles that were missing
+2026-12-25 07:55:40.402 INFO Field Notes: saved preview pictures (247 KB)
+2026-12-25 07:55:40.858 INFO The Quiet Meridian: saved preview pictures (247 KB)
+2026-12-25 07:55:40.913 INFO Northbound: saved preview pictures (247 KB)
+2026-12-25 07:55:41.280 INFO Low Tide Radio: saved preview pictures (247 KB)
+2026-12-25 07:55:41.362 INFO Paper Comets: saved preview pictures (247 KB)
+2026-12-25 07:55:41.694 INFO Northbound is ready: Decoded at 2 %, 50 % and 95 % in mpv
+2026-12-25 07:55:53.966 INFO Library: 5 downloads, 0 transfers in flight
+2026-12-25 07:55:54.998 INFO Siphon 1.0.0 started on macOS 26.7.3
+2026-12-25 07:55:55.041 INFO Connected to the server at home (Plex Pass on server: true, downloads: true)
+2026-12-25 07:56:08.596 INFO Library: 5 downloads, 0 transfers in flight
+2026-12-25 07:56:09.566 INFO Siphon 1.0.0 started on macOS 26.7.3
+2026-12-25 07:56:09.858 INFO Connected to the server at home (Plex Pass on server: true, downloads: true)
+2026-12-25 07:56:09.956 INFO Queue: added 1, 1 waiting
+2026-12-25 07:56:09.957 INFO Queue: added 1, 2 waiting
+2026-12-25 07:56:10.081 INFO Queue: added 8, 10 waiting
+2026-12-25 07:56:10.083 INFO Queue: playing next 1, 11 waiting
+2026-12-25 07:56:10.084 INFO Demo: queue has 11 (8 shuffled episodes): The Long Exposure | Brass Garden | Field Notes | Kitchen Physics · S1 E4 | Kitchen Physics · S1 E8 | Kitchen Physics · S1 E3 | Kitchen Physics · S1 E2 | Kitchen Physics · S1 E1 | Kitchen Physics · S1 E7 | Kitchen Physics · S1 E6 | Kitchen Physics · S1 E5
+2026-12-25 07:56:12.110 INFO The Quiet Meridian is converted (10 MB); downloading
+2026-12-25 07:56:12.182 INFO The Quiet Meridian: all 10 MB downloaded; checking it plays
+2026-12-25 07:56:13.707 INFO The Quiet Meridian is ready: Decoded at 2 %, 50 % and 95 % in mpv
+2026-12-25 07:56:14.997 INFO Paper Comets is converted (10 MB); downloading
+2026-12-25 07:56:15.045 INFO Paper Comets: all 10 MB downloaded; checking it plays
+2026-12-25 07:56:16.361 INFO Paper Comets is ready: Decoded at 2 %, 50 % and 95 % in mpv
+2026-12-25 07:56:18.102 INFO Demo: playing the queue, 10 left
+2026-12-25 07:56:18.152 INFO Screen: kept on while a video plays
+2026-12-25 07:56:18.258 INFO Streaming The Long Exposure: direct at original on lan, mpv
+2026-12-25 07:56:18.703 INFO Player: view 1024×674, picture 1024×576 at 0,49 (Fit)
+2026-12-25 07:56:23.139 INFO Library: 5 downloads, 0 transfers in flight
+2026-12-25 07:56:24.502 INFO Siphon 1.0.0 started on macOS 26.7.3
+2026-12-25 07:56:24.805 INFO Connected to the server at home (Plex Pass on server: true, downloads: true)
+2026-12-25 07:56:37.754 INFO Library: 5 downloads, 0 transfers in flight
+2026-12-25 07:56:38.896 INFO Siphon 1.0.0 started on macOS 26.7.3
+2026-12-25 07:56:39.123 INFO Connected to the server at home (Plex Pass on server: true, downloads: true)
+2026-12-25 07:56:52.139 INFO Library: 5 downloads, 0 transfers in flight
+2026-12-25 07:56:53.438 INFO Screen: kept on while a video plays
+2026-12-25 07:56:53.438 INFO Playing Field Notes in native
+2026-12-25 07:56:53.748 INFO Siphon 1.0.0 started on macOS 26.7.3
+2026-12-25 07:56:55.283 INFO Connected to the server at home (Plex Pass on server: true, downloads: true)
+2026-12-25 07:57:06.001 INFO Library: 5 downloads, 0 transfers in flight
+2026-12-25 07:57:06.556 INFO Screen: kept on while a video plays
+2026-12-25 07:57:06.557 INFO Playing The Quiet Meridian in mpv
+2026-12-25 07:57:06.733 INFO Player: view 1024×674, picture 1024×576 at 0,49 (Fit)
+2026-12-25 07:57:46.721 INFO Library: 5 downloads, 0 transfers in flight
+2026-12-25 07:57:47.589 INFO Screen: kept on while a video plays
+2026-12-25 07:57:47.589 INFO Playing Field Notes in native
+2026-12-25 07:57:47.959 INFO Siphon 1.0.0 started on macOS 26.7.3
+2026-12-25 07:57:48.359 INFO Connected to the server at home (Plex Pass on server: true, downloads: true)
+2026-12-25 07:57:50.801 INFO Playing The Quiet Meridian in mpv
+2026-12-25 07:57:50.942 INFO Player: view 1024×674, picture 1024×576 at 0,49 (Fit)
+2026-12-25 07:58:32.095 INFO Library: 5 downloads, 0 transfers in flight
+2026-12-25 07:58:33.052 INFO Siphon 1.0.0 started on macOS 26.7.3
+2026-12-25 07:58:33.223 INFO Couldn't refresh servers: Couldn't reach Plex: the connection dropped.
+2026-12-25 07:58:46.733 INFO Library: 5 downloads, 0 transfers in flight
+2026-12-25 07:58:47.704 INFO Siphon 1.0.0 started on macOS 26.7.3
+2026-12-25 07:58:47.781 INFO Couldn't refresh servers: Couldn't reach Plex: the connection dropped.
+2026-12-25 07:59:00.753 INFO Library: 5 downloads, 0 transfers in flight
+2026-12-25 07:59:01.392 INFO Siphon 1.0.0 started on macOS 26.7.3
+2026-12-25 07:59:01.437 INFO Couldn't refresh servers: Couldn't reach Plex: the connection dropped.
