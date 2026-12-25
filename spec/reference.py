@@ -904,12 +904,13 @@ def stream_plan(m, caps, policy, quality, network, hls_engine):
     return {"kind": "transcode", "engine": hls_engine, "kbps": p["videoKbps"], "width": tw, "height": th, "reasons": reasons}
 
 
-def stream_query(sp, rating_key, media_index, network):
-    """The transcoder request, less the per-session parts (offset, session) that clients add."""
+def stream_query(sp, rating_key, media_index, network, burn=False):
+    """The transcoder request, less the per-session parts (offset, session) that clients add. `burn` draws the subtitle
+    track picked on the server into the picture: the only way to see subtitles inside the file in a conversion."""
     return [["path", f"/library/metadata/{rating_key}"], ["mediaIndex", str(media_index)], ["partIndex", "0"],
             ["protocol", "hls"], ["fastSeek", "1"], ["directPlay", "0"], ["directStream", "1"],
             ["directStreamAudio", "1"], ["videoQuality", "100"], ["maxVideoBitrate", str(sp["kbps"])],
-            ["videoResolution", f'{sp["width"]}x{sp["height"]}'], ["subtitles", "none"],
+            ["videoResolution", f'{sp["width"]}x{sp["height"]}'], ["subtitles", "burn" if burn else "none"],
             ["location", "lan" if network == "lan" else "wan"], ["autoAdjustQuality", "0"]]
 
 
@@ -1034,7 +1035,7 @@ def run_client_case(case, devices, media):
         sp = stream_plan(m, caps, case.get("policy", {}), case["quality"], case["network"], case.get("hlsEngine", "mpv"))
         out = {"plan": sp}
         if sp["kind"] == "transcode":
-            out["query"] = stream_query(sp, 1234, 0, case["network"])
+            out["query"] = stream_query(sp, 1234, 0, case["network"], case.get("burn", False))
             out["profileExtra"] = stream_profile_extra(sp)
         return out
     if k == "lang":

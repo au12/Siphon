@@ -35,7 +35,7 @@ final class ClientTests: XCTestCase {
                 XCTAssertEqual(sp.height, e["height"] as? Int, "\(name) height")
                 XCTAssertEqual(sp.reasons, e["reasons"] as? [String], "\(name) reasons")
                 if sp.kind == .transcode {
-                    let q = Streaming.query(sp, ratingKey: "1234", mediaIndex: 0, network: c["network"] as! String).map { [$0.0, $0.1] }
+                    let q = Streaming.query(sp, ratingKey: "1234", mediaIndex: 0, network: c["network"] as! String, burn: c["burn"] as? Bool ?? false).map { [$0.0, $0.1] }
                     XCTAssertEqual(q, expect["query"] as? [[String]], "\(name) query")
                     XCTAssertEqual(Streaming.profileExtra(sp), expect["profileExtra"] as? String, "\(name) profile")
                 } else {

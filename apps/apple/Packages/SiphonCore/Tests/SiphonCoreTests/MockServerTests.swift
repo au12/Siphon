@@ -338,7 +338,17 @@ final class MockServerTests: XCTestCase {
         XCTAssertEqual(log.last?["maxVideoBitrate"] as? String, "2000")
         XCTAssertEqual(log.last?["videoResolution"] as? String, "1280x720")
         XCTAssertEqual(log.last?["protocol"] as? String, "hls")
+        await server.pingStream(session: "test-session-1")
         await server.stopStream(session: "test-session-1")
+
+        // What the player shows on its timeline: chapters and preview pictures; and picking a track for a conversion.
+        XCTAssertEqual(after.sourceMedia(mediaIndex: 0)?.chapters.count, 4)
+        let part = after.media[0].parts[0]
+        XCTAssertTrue(part.hasPreviews)
+        let (packed, _) = try await http.send("GET", server.previewsURL(partId: part.id), token: server.token)
+        let (single, _) = try await http.send("GET", server.previewURL(partId: part.id, ms: 4_500), token: server.token)
+        XCTAssertEqual(try XCTUnwrap(Bif(packed)).picture(at: 4_500), single)
+        try await server.selectStreams(partId: part.id, audio: 2, subtitle: 0)
         XCTAssertNotNil(source.video)
         let direct = server.directPlayURL(try XCTUnwrap(after.media[0].parts[0].key))
         XCTAssertTrue(direct.absoluteString.contains("X-Plex-Token=mock-token"))

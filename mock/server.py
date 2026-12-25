@@ -110,6 +110,9 @@ HOME_USERS = [
 KID_PIN = "1234"
 
 
+CHAPTERS = ["Opening", "The Letter", "Crossing", "Home"]
+
+
 class Catalogue:
     def __init__(self):
         self.files = {name: probe(name) for name in FILES}
@@ -257,7 +260,8 @@ class Catalogue:
                "key": f"/library/streams/{rk}3"}
         self.part_files[int(rk) * 10] = fname
         part = {"id": int(rk) * 10, "key": f"/library/parts/{int(rk) * 10}/{NOW}/file.{container}", "duration": duration,
-                "file": f"/media/{title}.{container}", "size": size, "container": container, "Stream": [video, audio, sub]}
+                "file": f"/media/{title}.{container}", "size": size, "container": container, "indexes": "sd",
+                "Stream": [video, audio, sub]}
         media = {"id": int(rk) * 10 + 1, "duration": duration, "bitrate": kbps, "width": width, "height": height,
                  "videoCodec": vcodec, "audioCodec": acodec, "audioChannels": channels, "container": container,
                  "videoResolution": "1080" if height == 1080 else "720", "Part": [part]}
@@ -269,6 +273,8 @@ class Catalogue:
                 "Genre": [{"tag": ["Drama", "Adventure", "Mystery", "Comedy"][i % 4]}],
                 "Director": [{"tag": "A. Placeholder"}], "Role": [{"tag": "Sam Example", "role": "Lead"}],
                 "Marker": [{"type": "credits", "startTimeOffset": max(0, duration - 5000), "endTimeOffset": duration}],
+                "Chapter": [{"id": n + 1, "index": n + 1, "tag": tag, "startTimeOffset": duration * n // 4,
+                             "endTimeOffset": duration * (n + 1) // 4} for n, tag in enumerate(CHAPTERS)],
                 # Made-up IDs at other databases (trackers use them).
                 "Guid": ([{"id": f"imdb://tt9{rk}"}, {"id": f"tmdb://9{rk}"}] if kind == "movie"
                          else [{"id": f"tvdb://8{rk}"}, {"id": f"imdb://tt8{rk}"}]),
@@ -641,11 +647,10 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("X-Plex-Container-Size") or q.get("X-Plex-Container-Size", ["50"])[0])
             page = items[start:start + size]
             return self.send_json(self.mc(size=len(page), totalSize=len(items), offset=start, Metadata=page))
-        # Like Plex, markers only come with includeMarkers=1.
+        # Like Plex, markers and chapters only come when asked for.
         def markers(items):
-            if q.get("includeMarkers") == ["1"]:
-                return items
-            return [{k: v for k, v in it.items() if k != "Marker"} for it in items]
+            left_out = {name for name, ask in (("Marker", "includeMarkers"), ("Chapter", "includeChapters")) if q.get(ask) != ["1"]}
+            return [{k: v for k, v in it.items() if k not in left_out} for it in items]
         m = re.match(r"^/library/metadata/([\d,]+)$", p)
         if m and method == "GET":
             found = markers([self.with_extra_subs(CAT.items[k]) for k in m.group(1).split(",") if k in CAT.items])
@@ -716,6 +721,22 @@ class Handler(BaseHTTPRequestHandler):
             w = min(int(q.get("width", ["240"])[0]), 600)
             h = min(int(q.get("height", ["360"])[0]), 600)
             return self.send_poster(m.group(1), m.group(2) == "art", w, h)
+        # Preview pictures for the timeline: the whole file (Roku's BIF format), or the one nearest a time.
+        m = re.match(r"^/library/parts/(\d+)/indexes/sd(?:/(\d+))?$", p)
+        if m and int(m.group(1)) in CAT.part_files:
+            step = 2000
+            frames = [poster_png((30 + i * 13 % 200, 60 + i * 29 % 160, 50 + i * 47 % 170), 160, 90, str(i))
+                      for i in range(max(1, CAT.files[CAT.part_files[int(m.group(1))]][1] // step))]
+            body = frames[min(len(frames) - 1, int(m.group(2)) // step)] if m.group(2) else bif(frames, step)
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png" if m.group(2) else "application/octet-stream")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            return self.wfile.write(body) if self.command != "HEAD" else None
+        m = re.match(r"^/library/parts/(\d+)$", p)
+        if m and method == "PUT":
+            STATE.streams.append({"path": p, **{k: v[0] for k, v in q.items() if k != "X-Plex-Token"}})
+            return self.send_status(200)
         m = re.match(r"^/library/parts/(\d+)/\d+/file\.\w+$", p)
         if m:
             path = self.part_path(int(m.group(1)))
@@ -815,6 +836,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             return self.wfile.write(body) if self.command != "HEAD" else None
+        if p == "/video/:/transcode/universal/ping":
+            session = q.get("session", [""])[0]
+            STATE.streams.append({"path": p, "session": session})
+            return self.send_status(200 if session in STATE.sessions else 404)
         if p == "/video/:/transcode/universal/stop":
             sess = STATE.sessions.pop(q.get("session", [""])[0], None)
             if sess and sess["dir"]:
@@ -953,6 +978,17 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(data)
+
+
+def bif(frames, step):
+    """Pictures packed the way Plex keeps video preview thumbnails: a header, an index of times and offsets, the pictures."""
+    head = b"\x89BIF\r\n\x1a\n" + struct.pack("<III", 0, len(frames), step) + bytes(44)
+    at = len(head) + 8 * (len(frames) + 1)
+    index = b""
+    for i, f in enumerate(frames):
+        index += struct.pack("<II", i, at)
+        at += len(f)
+    return head + index + struct.pack("<II", 0xFFFFFFFF, at) + b"".join(frames)
 
 
 def main():

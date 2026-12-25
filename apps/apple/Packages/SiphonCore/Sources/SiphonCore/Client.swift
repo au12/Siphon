@@ -61,11 +61,12 @@ public enum Streaming {
         return StreamPlan(kind: .transcode, engine: hlsEngine, kbps: pk, width: tw, height: th, reasons: reasons)
     }
 
-    /// The transcoder request, less the per-session parts (offset, session) the player adds.
-    public static func query(_ sp: StreamPlan, ratingKey: String, mediaIndex: Int, network: String) -> [(String, String)] {
+    /// The transcoder request, less the per-session parts (offset, session) the player adds. `burn` draws the subtitle
+    /// track picked on the server into the picture: the only way to see subtitles inside the file in a conversion.
+    public static func query(_ sp: StreamPlan, ratingKey: String, mediaIndex: Int, network: String, burn: Bool = false) -> [(String, String)] {
         [("path", "/library/metadata/\(ratingKey)"), ("mediaIndex", "\(mediaIndex)"), ("partIndex", "0"), ("protocol", "hls"),
          ("fastSeek", "1"), ("directPlay", "0"), ("directStream", "1"), ("directStreamAudio", "1"), ("videoQuality", "100"),
-         ("maxVideoBitrate", "\(sp.kbps)"), ("videoResolution", "\(sp.width)x\(sp.height)"), ("subtitles", "none"),
+         ("maxVideoBitrate", "\(sp.kbps)"), ("videoResolution", "\(sp.width)x\(sp.height)"), ("subtitles", burn ? "burn" : "none"),
          ("location", network == "lan" ? "lan" : "wan"), ("autoAdjustQuality", "0")]
     }
 
