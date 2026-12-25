@@ -29,7 +29,7 @@ enum StreamPreparer {
         return offset
     }
 
-    static func prepare(_ request: StreamRequest, quality: String?, offsetMs: Int64?, stage: (String) -> Void) async throws -> (PlaybackItem, String) {
+    static func prepare(_ request: StreamRequest, quality: String?, offsetMs: Int64?, tracks asked: ServerTracks? = nil, stage: (String) -> Void) async throws -> (PlaybackItem, String) {
         let app = AppModel.shared
         let prefs = app.prefs
         guard let server = app.session.servers.first(where: { $0.id == request.serverId }) else { throw PlexError.notFound }
@@ -46,6 +46,8 @@ enum StreamPreparer {
         var urls: [URL]
         var engine: String
         var session: String?
+        let part = meta.media.indices.contains(mediaIndex) ? meta.media[mediaIndex].parts.first : nil
+        var tracks = ServerTracks()
         switch plan.kind {
         case .direct:
             let parts = meta.media.indices.contains(mediaIndex) ? meta.media[mediaIndex].parts.compactMap(\.key) : []
@@ -55,18 +57,44 @@ enum StreamPreparer {
         case .transcode:
             stage("Asking \(server.name) to convert it…")
             let id = UUID().uuidString.lowercased()
-            _ = try await client.streamDecision(plan, ratingKey: meta.ratingKey, mediaIndex: mediaIndex, network: network, session: id, offsetMs: offset)
-            urls = [client.streamURL(plan, ratingKey: meta.ratingKey, mediaIndex: mediaIndex, network: network, session: id, offsetMs: offset)]
+            // A conversion carries the tracks picked on the server: what was asked for now, else this show's remembered languages.
+            tracks = asked ?? remembered(meta, source: source, serverId: request.serverId)
+            if let part, tracks != ServerTracks() {
+                do { try await client.selectStreams(partId: part.id, audio: tracks.audio, subtitle: tracks.burn) } catch {
+                    Log.error("Streaming: the server didn't take the chosen tracks: \(error.localizedDescription)")
+                    tracks = ServerTracks()
+                }
+            }
+            let burn = tracks.burn != nil
+            _ = try await client.streamDecision(plan, ratingKey: meta.ratingKey, mediaIndex: mediaIndex, network: network, session: id, offsetMs: offset, burn: burn)
+            urls = [client.streamURL(plan, ratingKey: meta.ratingKey, mediaIndex: mediaIndex, network: network, session: id, offsetMs: offset, burn: burn)]
             engine = plan.engine
             session = id
         }
         stage("Starting…")
         let subtitles = await fetchSubtitles(source, ratingKey: meta.ratingKey, client: client)
-        let context = StreamContext(client: client, ratingKey: meta.ratingKey, mediaIndex: mediaIndex, plan: plan, network: network,
+        var context = StreamContext(client: client, ratingKey: meta.ratingKey, mediaIndex: mediaIndex, plan: plan, network: network,
                                     quality: chosen, session: session, timeBase: plan.kind == .transcode ? Double(offset) / 1000 : 0)
+        context.partId = part?.id
+        context.hasPreviews = part?.hasPreviews ?? false
+        context.tracks = tracks
         let item = PlaybackItem(stream: context, item: meta, source: source, serverId: request.serverId, urls: urls, subtitles: subtitles, offsetMs: offset)
         Log.info("Streaming \(item.displayTitle.isEmpty ? meta.title : item.displayTitle): \(plan.kind.rawValue) at \(chosen) on \(network), \(engine)")
         return (item, engine)
+    }
+
+    /// The tracks to ask a conversion for from the languages remembered for this show; nothing when they're what the
+    /// server would use anyway. Subtitle files aren't asked for: the player draws those itself.
+    private static func remembered(_ meta: PlexMetadata, source: SourceMedia, serverId: String) -> ServerTracks {
+        guard AppModel.shared.prefs.rememberTracks, meta.type == "episode",
+              let memory = TrackMemoryStore.shared.memory(serverId: serverId, showKey: meta.grandparentRatingKey) else { return ServerTracks() }
+        let audio = source.audio.map { TrackOptionInfo(id: $0.id, language: $0.language, channels: $0.channels, default: $0.isDefault, selected: $0.isDefault) }
+        let subs = source.subtitles.map { TrackOptionInfo(id: $0.id, language: $0.language, forced: $0.forced, text: $0.isText && $0.external) }
+        let pick = TrackPicker.pick(audio: audio, subtitles: subs, memory: memory)
+        var out = ServerTracks()
+        if let a = pick.audio, source.audio.first(where: { $0.id == a })?.isDefault != true { out.audio = a }
+        if memory.subtitleMode == "language", let s = pick.subtitles, source.subtitles.first(where: { $0.id == s })?.external == false { out.burn = s }
+        return out
     }
 
     /// Text subtitle files the server keeps next to the title, saved to a temporary folder so both players can load them.
@@ -101,12 +129,18 @@ enum StreamPreparer {
 final class StreamReporter {
     private let context: StreamContext
     private var stopped = false
+    private var lastPing = Date()
 
     init(context: StreamContext) { self.context = context }
 
     func progress(ms: Int64, durationMs: Int64, paused: Bool) {
         guard !stopped else { return }
         let c = context
+        // The server ends a conversion nobody has asked for in a few minutes; this keeps it through a pause.
+        if let s = c.session, Date().timeIntervalSince(lastPing) > 30 {
+            lastPing = Date()
+            Task { await c.client.pingStream(session: s) }
+        }
         Task { try? await c.client.timeline(ratingKey: c.ratingKey, state: paused ? "paused" : "playing", timeMs: ms, durationMs: durationMs, session: c.session) }
     }
 

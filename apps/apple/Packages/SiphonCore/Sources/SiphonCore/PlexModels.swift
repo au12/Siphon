@@ -346,9 +346,13 @@ public struct PlexPart: Decodable, Hashable, Sendable {
     public var file: String?
     public var size: Int64?
     public var container: String?
+    /// "sd" when the server has preview pictures for the timeline.
+    public var indexes: String?
     public var streams: [PlexStream]
 
-    enum CodingKeys: String, CodingKey { case id, key, duration, file, size, container, streams = "Stream" }
+    public var hasPreviews: Bool { indexes?.split(separator: ",").contains("sd") ?? false }
+
+    enum CodingKeys: String, CodingKey { case id, key, duration, file, size, container, indexes, streams = "Stream" }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -358,6 +362,7 @@ public struct PlexPart: Decodable, Hashable, Sendable {
         file = c.flexString(.file)
         size = c.flexInt64(.size)
         container = c.flexString(.container)
+        indexes = c.flexString(.indexes)
         streams = (try? c.decodeIfPresent([PlexStream].self, forKey: .streams)) ?? []
     }
 

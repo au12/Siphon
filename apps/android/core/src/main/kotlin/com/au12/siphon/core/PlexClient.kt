@@ -452,8 +452,8 @@ class PlexServerClient(val base: String, val token: String, val http: PlexHttp, 
     }
 
     /** Asks the server what it will do with this stream (and whether it's allowed), before playing it. */
-    suspend fun streamDecision(sp: StreamPlan, ratingKey: String, mediaIndex: Int, network: String, session: String, offsetMs: Long): PlexStreamDecision {
-        val q = transcodeQuery(Streaming.query(sp, ratingKey, mediaIndex, network), session, offsetMs, Streaming.profileExtra(sp))
+    suspend fun streamDecision(sp: StreamPlan, ratingKey: String, mediaIndex: Int, network: String, session: String, offsetMs: Long, burn: Boolean = false): PlexStreamDecision {
+        val q = transcodeQuery(Streaming.query(sp, ratingKey, mediaIndex, network, burn), session, offsetMs, Streaming.profileExtra(sp))
         val c = try {
             container("/video/:/transcode/universal/decision", q)
         } catch (e: PlexException.Forbidden) {
@@ -468,9 +468,32 @@ class PlexServerClient(val base: String, val token: String, val http: PlexHttp, 
     }
 
     /** The HLS playlist of a transcoded stream, starting at [offsetMs]. */
-    fun streamUrl(sp: StreamPlan, ratingKey: String, mediaIndex: Int, network: String, session: String, offsetMs: Long): String =
+    fun streamUrl(sp: StreamPlan, ratingKey: String, mediaIndex: Int, network: String, session: String, offsetMs: Long, burn: Boolean = false): String =
         url("/video/:/transcode/universal/start.m3u8",
-            transcodeQuery(Streaming.query(sp, ratingKey, mediaIndex, network), session, offsetMs, Streaming.profileExtra(sp)))
+            transcodeQuery(Streaming.query(sp, ratingKey, mediaIndex, network, burn), session, offsetMs, Streaming.profileExtra(sp)))
+
+    /**
+     * Tells the server a conversion is still being watched: it ends one that nobody has asked for in a few minutes, which
+     * a long pause would otherwise do.
+     */
+    suspend fun pingStream(session: String) {
+        runCatching { http.send("GET", url("/video/:/transcode/universal/ping", listOf("session" to session)), token, timeoutSeconds = 8, accept = setOf(400, 404)) }
+    }
+
+    /**
+     * Picks the audio or subtitle track of a file on the server (0 turns subtitles off), as Plex's own apps do: a
+     * conversion uses the tracks picked there.
+     */
+    suspend fun selectStreams(partId: Int, audio: Int? = null, subtitle: Int? = null) {
+        if (audio == null && subtitle == null) return
+        http.send("PUT", url("/library/parts/$partId", listOfNotNull("allParts" to "1", audio?.let { "audioStreamID" to "$it" },
+            subtitle?.let { "subtitleStreamID" to "$it" })), token, timeoutSeconds = 10)
+    }
+
+    /** The preview picture nearest [ms] (Plex's video preview thumbnails, when the server has made them). */
+    fun previewUrl(partId: Int, ms: Long) = url("/library/parts/$partId/indexes/sd/$ms")
+    /** Every preview picture of a file in one ([Bif]), saved with a download. */
+    fun previewsUrl(partId: Int) = url("/library/parts/$partId/indexes/sd")
 
     /** Ends a transcode session so the server stops converting. */
     suspend fun stopStream(session: String) {

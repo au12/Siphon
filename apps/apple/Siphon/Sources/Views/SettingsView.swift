@@ -269,6 +269,8 @@ struct PlayerSettings: View {
             Section {
                 Toggle("Play the next episode", isOn: $prefs.autoplayNext)
                 Toggle("Show skip intro and credits", isOn: $prefs.showSkipButtons)
+                Toggle("Skip intros by itself", isOn: $prefs.autoSkipIntro)
+                Toggle("Skip credits by itself", isOn: $prefs.autoSkipCredits)
                 Toggle("Remember audio and subtitles", isOn: $prefs.rememberTracks)
             } footer: { Text("Siphon remembers the languages you pick for each show and movie.") }
             Section("Files") {

@@ -259,4 +259,58 @@ final class TourTests: XCTestCase {
         waitForExpectations(timeout: 60)
         shot("47-back-online")
     }
+
+    /// Shows the player's controls if they have faded, and pauses so that they stay.
+    private func pausePlayer(file: StaticString = #filePath, line: UInt = #line) {
+        see(app.sliders["player-timeline"], "the player", timeout: 30, file: file, line: line)
+        for _ in 0..<4 where !app.buttons["Play"].isHittable {
+            if app.buttons["Pause"].isHittable { app.buttons["Pause"].tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap() }
+            usleep(600_000)
+        }
+        XCTAssertTrue(app.buttons["Play"].isHittable, "The player doesn't pause", file: file, line: line)
+    }
+
+    /// Play on a title's page, which says Resume once it has been started.
+    private var startButton: XCUIElement { app.buttons.matching(NSPredicate(format: "label == 'Play' OR label == 'Resume'")).firstMatch }
+
+    /// The player: every menu, the chapter list, the lock, and opening and closing it again and again.
+    func test5Player() {
+        app.launch()
+        go("Movies")
+        tap(element("Field Notes"), "Field Notes") // An mp4 the built-in player streams as it is.
+        for _ in 0..<5 {
+            tap(startButton, "Play on the movie's page")
+            see(app.sliders["player-timeline"], "the player", timeout: 30)
+            if !app.buttons["Close"].isHittable { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap() }
+            tap(app.buttons["Close"].firstMatch, "Close in the player")
+            sleep(1)
+        }
+        tap(startButton, "Play on the movie's page after closing the player five times")
+        pausePlayer()
+        shot("60-player")
+        tap(app.buttons["Chapters"].firstMatch, "the chapter list")
+        tap(button("The Letter"), "the second chapter")
+        sleep(2)
+        shot("61-player-chapter")
+        tap(app.buttons["Audio and subtitles"].firstMatch, "the audio and subtitles menu")
+        sleep(1)
+        shot("62-player-tracks")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+        sleep(1)
+        tap(app.buttons["More"].firstMatch, "the More menu")
+        sleep(1)
+        shot("63-player-more")
+        tap(button("Playback info"), "Playback info")
+        sleep(2)
+        shot("64-player-info")
+        tap(app.buttons["Close playback info"].firstMatch, "the info panel's close button")
+        tap(app.buttons["More"].firstMatch, "the More menu")
+        tap(button("Lock the controls"), "Lock the controls")
+        see(button("Unlock the controls"), "the unlock button")
+        shot("65-player-locked")
+        tap(button("Unlock the controls"), "the unlock button")
+        pausePlayer()
+        tap(app.buttons["Close"].firstMatch, "Close in the player")
+        see(startButton, "the movie's page after the player")
+    }
 }

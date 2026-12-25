@@ -18,6 +18,9 @@ final class Preferences {
     /// How the picture sits on screen: fit, fill or stretch (`VideoScaling`).
     var videoScaling: String { didSet { d.set(videoScaling, forKey: "videoScaling") } }
     var showSkipButtons: Bool { didSet { d.set(showSkipButtons, forKey: "showSkipButtons") } }
+    /// Skip intros and credits without a tap.
+    var autoSkipIntro: Bool { didSet { d.set(autoSkipIntro, forKey: "autoSkipIntro") } }
+    var autoSkipCredits: Bool { didSet { d.set(autoSkipCredits, forKey: "autoSkipCredits") } }
     /// How subtitles look on every player (size, colour, edge, position).
     var subtitleStyle: SubtitleStyle { didSet { save(subtitleStyle, "subtitleStyle") } }
     var themeId: String { didSet { d.set(themeId, forKey: "themeId") } }
@@ -71,6 +74,8 @@ final class Preferences {
         autoplayNext = d.bool(forKey: "autoplayNext")
         videoScaling = d.string(forKey: "videoScaling") ?? "fit"
         showSkipButtons = d.bool(forKey: "showSkipButtons")
+        autoSkipIntro = d.bool(forKey: "autoSkipIntro")
+        autoSkipCredits = d.bool(forKey: "autoSkipCredits")
         subtitleStyle = Preferences.load(SubtitleStyle.self, "subtitleStyle", from: d)
             ?? SubtitleStyle(size: Int((d.double(forKey: "subtitleScale") * 100).rounded()))
         themeId = d.string(forKey: "themeId") ?? "forest"

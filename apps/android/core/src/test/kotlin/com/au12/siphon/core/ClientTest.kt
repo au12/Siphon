@@ -49,7 +49,7 @@ class ClientTest {
                     assertEquals(p["height"].i(), sp.height, "$name height")
                     assertEquals(p["reasons"].strings(), sp.reasons, "$name reasons")
                     if (sp.kind == StreamPlan.Kind.TRANSCODE) {
-                        val q = Streaming.query(sp, "1234", 0, c["network"].s()!!).map { listOf(it.first, it.second) }
+                        val q = Streaming.query(sp, "1234", 0, c["network"].s()!!, c["burn"].s() == "true").map { listOf(it.first, it.second) }
                         assertEquals((expect["query"] as JsonArray).map { it.strings() }, q, "$name query")
                         assertEquals(expect["profileExtra"].s(), Streaming.profileExtra(sp), "$name profile")
                     } else {

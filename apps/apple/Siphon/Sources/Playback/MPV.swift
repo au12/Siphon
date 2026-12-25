@@ -9,7 +9,8 @@ import UIKit
 import AppKit
 #endif
 
-/// A small, safe wrapper over one libmpv instance. All calls are serialised on its own queue.
+/// A small, safe wrapper over one libmpv instance. The video player makes every call after the first on `queue`: mpv can
+/// take a moment to answer (a slow server, a decoder starting), and the main thread must never wait for it.
 final class MPVHandle: @unchecked Sendable {
     private(set) var mpv: OpaquePointer?
     let queue = DispatchQueue(label: "siphon.mpv", qos: .userInitiated)
@@ -47,6 +48,11 @@ final class MPVHandle: @unchecked Sendable {
     }
 
     deinit { destroy() }
+
+    /// Runs on mpv's own queue, in order; nothing happens once it's closed.
+    func perform(_ work: @escaping (MPVHandle) -> Void) {
+        queue.async { [self] in if mpv != nil { work(self) } }
+    }
 
     func destroy() {
         guard let m = mpv else { return }
@@ -109,6 +115,8 @@ final class MPVHandle: @unchecked Sendable {
         var forced = false
         var isDefault = false
         var channels: Int?
+        /// The path of a subtitle file added while playing.
+        var file: String?
 
         /// Picture subtitles (Blu-ray PGS, DVD VobSub, DVB) can't be restyled or searched like text ones.
         var isTextSubtitle: Bool {
@@ -126,7 +134,8 @@ final class MPVHandle: @unchecked Sendable {
             let name = [title, lang.map { Locale.current.localizedString(forLanguageCode: $0) ?? $0 }].compactMap { $0 }.first ?? "Track \(id)"
             return Track(id: id, type: type, title: name, lang: lang, codec: codec, selected: flag("track-list/\(i)/selected"),
                          external: flag("track-list/\(i)/external"), forced: flag("track-list/\(i)/forced"),
-                         isDefault: flag("track-list/\(i)/default"), channels: int("track-list/\(i)/demux-channel-count"))
+                         isDefault: flag("track-list/\(i)/default"), channels: int("track-list/\(i)/demux-channel-count"),
+                         file: string("track-list/\(i)/external-filename"))
         }
     }
 }
@@ -329,3 +338,38 @@ final class MPVHostView: NSView {
 
 }
 #endif
+
+extension MPVHandle {
+    /// The chapters inside the file, for a title Plex has none for.
+    func chapters() -> [Chapter] {
+        let n = int("chapter-list/count") ?? 0
+        let starts = (0..<n).map { Int64((double("chapter-list/\($0)/time") ?? 0) * 1000) }
+        let end = Int64((double("duration") ?? 0) * 1000)
+        return starts.enumerated().map { i, start in
+            Chapter(title: string("chapter-list/\(i)/title"), startMs: start, endMs: i + 1 < n ? starts[i + 1] : max(end, start))
+        }
+    }
+
+    /// What mpv is doing right now, for Playback info.
+    func facts() -> [(String, String)] {
+        var out: [(String, String)] = []
+        if let codec = string("video-codec") {
+            let decoder = string("hwdec-current") ?? "no"
+            out.append(("Video", codec))
+            out.append(("Decoding", decoder == "no" || decoder.isEmpty ? "Software" : "Hardware (\(decoder))"))
+        }
+        if let w = int("video-params/w"), let h = int("video-params/h") {
+            let fps = double("container-fps").map { " at " + String(format: "%.3g", $0) + " fps" } ?? ""
+            out.append(("Picture", "\(w) × \(h)\(fps)"))
+        }
+        if let gamma = string("video-params/gamma") { out.append(("Range", gamma == "pq" ? "HDR (PQ)" : gamma == "hlg" ? "HDR (HLG)" : "SDR")) }
+        if let codec = string("audio-codec-name") {
+            out.append(("Audio", [codec.uppercased(), string("audio-params/hr-channels")].compactMap { $0 }.joined(separator: " · ")))
+        }
+        let rate = (double("video-bitrate") ?? 0) + (double("audio-bitrate") ?? 0)
+        if rate > 0 { out.append(("Bitrate now", String(format: "%.1f Mbps", rate / 1_000_000))) }
+        out.append(("Dropped frames", "\((int("frame-drop-count") ?? 0) + (int("decoder-frame-drop-count") ?? 0))"))
+        if let ahead = double("demuxer-cache-duration") { out.append(("Loaded ahead", String(format: "%.0f s", ahead))) }
+        return out
+    }
+}

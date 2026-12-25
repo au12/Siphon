@@ -59,7 +59,11 @@ data class PlexStream(
 
 @Serializable
 data class PlexPart(val id: Int, val key: String? = null, val file: String? = null, val size: Long? = null,
-                    val container: String? = null, val streams: List<PlexStream> = emptyList()) {
+                    val container: String? = null, val streams: List<PlexStream> = emptyList(),
+                    /** "sd" when the server has preview pictures for the timeline. */
+                    val indexes: String? = null) {
+    val hasPreviews: Boolean get() = indexes?.split(",")?.contains("sd") == true
+
     /** The file's extension on the server, for a direct download. */
     val fileExtension: String
         get() {
@@ -69,7 +73,7 @@ data class PlexPart(val id: Int, val key: String? = null, val file: String? = nu
         }
     companion object {
         fun from(o: JsonObject) = PlexPart(o.int("id") ?: 0, o.str("key"), o.str("file"), o.long("size"), o.str("container"),
-            o.objects("Stream").map(PlexStream::from))
+            o.objects("Stream").map(PlexStream::from), o.str("indexes"))
     }
 }
 

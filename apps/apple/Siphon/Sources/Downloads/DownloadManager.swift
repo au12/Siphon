@@ -136,11 +136,18 @@ final class DownloadManager {
         guard holds[id] != reason else { return }
         holds[id] = reason
         // Stop what is moving: it starts again from the missing chunks when the condition clears.
-        Task { await transfer.cancel(record: id) }
-        inFlight = inFlight.filter { !$0.hasPrefix(id + "|") }
-        taskBytes = taskBytes.filter { !$0.key.hasPrefix(id + "|") }
-        live[id] = nil
+        stopTransfers(id)
         Log.info("\(record(id)?.displayTitle ?? id): \(TransferGate.message(reason))")
+    }
+
+    /// Stops everything moving for a download, or one part of it. What it has so far stays.
+    @discardableResult
+    private func stopTransfers(_ id: String, part: Int? = nil) -> Task<Void, Never> {
+        let prefix = part.map { "\(id)|\($0)|" } ?? id + "|", now = Date()
+        inFlight = inFlight.filter { !$0.hasPrefix(prefix) }
+        taskBytes = taskBytes.filter { !$0.key.hasPrefix(prefix) }
+        live[id] = nil
+        return Task { await transfer.cancel(record: id, part: part, before: now) }
     }
 
     private func release(_ id: String) {
@@ -185,11 +192,9 @@ final class DownloadManager {
     func remove(_ id: String) async {
         guard let r = record(id) else { return }
         records.removeAll { $0.id == id }
-        live[id] = nil
         holds[id] = nil
-        inFlight = inFlight.filter { !$0.hasPrefix(id + "|") }
         dirty.remove(id)
-        await transfer.cancel(record: id)
+        await stopTransfers(id).value
         await store.remove(id)
         await cleanupServer(r)
         WidgetPublisher.schedule(self)
@@ -202,9 +207,7 @@ final class DownloadManager {
     }
 
     func pause(_ id: String) {
-        Task { await transfer.cancel(record: id) }
-        inFlight = inFlight.filter { !$0.hasPrefix(id + "|") }
-        live[id] = nil
+        stopTransfers(id)
         update(id) { $0.state = .paused }
         pump()
     }
@@ -525,9 +528,15 @@ final class DownloadManager {
     private func startPolling() {
         guard pollTask == nil else { return }
         pollTask = Task { [weak self] in
+            var turn = 0
             while !Task.isCancelled {
                 guard let self else { return }
-                if self.appActive { await self.poll() }
+                if self.appActive {
+                    await self.poll()
+                    turn += 1
+                    // A download whose server didn't answer tries again by itself.
+                    if turn % 7 == 0, self.records.contains(where: { $0.state == .queued || $0.state == .downloading }) { self.pump() }
+                }
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
             }
         }
@@ -673,9 +682,10 @@ final class DownloadManager {
             if r.state == .downloading { update(r.id) { $0.state = .converting } }
             scheduleProbe(r, part: tag.part, after: appActive ? max(after, 5) : max(after, 60))
         case .totalChanged(let total):
+            // Each chunk on its way finds out by itself; the first one has already started the part over.
+            guard r.parts.indices.contains(tag.part), r.parts[tag.part].total != total else { return }
             Log.info("\(r.displayTitle): the file on the server changed size; starting that part over")
-            Task { await transfer.cancel(record: r.id, part: tag.part) }
-            inFlight = inFlight.filter { !$0.hasPrefix("\(r.id)|\(tag.part)|") }
+            stopTransfers(r.id, part: tag.part)
             try? FileManager.default.removeItem(at: fileURL(r, part: tag.part))
             update(r.id) { $0.parts[tag.part].reset(total: total) }
             pump()
@@ -733,9 +743,7 @@ final class DownloadManager {
     }
 
     private func fail(_ id: String, _ message: String) {
-        Task { await transfer.cancel(record: id) }
-        inFlight = inFlight.filter { !$0.hasPrefix(id + "|") }
-        live[id] = nil
+        stopTransfers(id)
         let failed = update(id) { $0.state = .failed; $0.error = message }
         Log.error("\(record(id)?.displayTitle ?? id): \(message)")
         if let failed { events?(.failed(failed)) }
@@ -857,6 +865,32 @@ final class DownloadManager {
             let sub = LocalSubtitle(streamId: s.id, fileName: file, codec: s.codec, language: s.language, title: s.title, forced: s.forced)
             update(r.id) { rec in if !rec.subtitles.contains(where: { $0.streamId == s.id }) { rec.subtitles.append(sub) } }
         }
+        await savePreviews(r, item: item, client: client)
+    }
+
+    static let previewsFile = "previews.bif"
+    private var savingPreviews = Set<String>()
+
+    /// The pictures shown while dragging the timeline, when the server has made them: a few MB, so only when this
+    /// download may move bytes now. Nice to have, so a miss is no fault; playing the title tries again.
+    private func savePreviews(_ r: DownloadRecord, item: PlexMetadata, client: PlexServerClient) async {
+        let file = store.directory(r.id).appendingPathComponent(Self.previewsFile)
+        guard record(r.id) != nil, gate(r) == nil, !savingPreviews.contains(r.id), !FileManager.default.fileExists(atPath: file.path),
+              item.media.indices.contains(r.mediaIndex), item.media[r.mediaIndex].parts.count == 1,
+              let part = item.media[r.mediaIndex].parts.first, part.hasPreviews else { return }
+        savingPreviews.insert(r.id)
+        defer { savingPreviews.remove(r.id) }
+        guard let (data, _) = try? await client.http.send("GET", client.previewsURL(partId: part.id), token: client.token, timeout: 120),
+              Bif(data) != nil, record(r.id) != nil else { return }
+        try? data.write(to: file, options: .atomic)
+        Log.info("\(r.displayTitle): saved preview pictures (\(Format.bytes(Int64(data.count))))")
+    }
+
+    /// Fetches the preview pictures of a download made before they were saved, as it starts to play.
+    func savePreviews(_ r: DownloadRecord) async {
+        guard gate(r) == nil, !FileManager.default.fileExists(atPath: directory(r).appendingPathComponent(Self.previewsFile).path),
+              let client = await session.client(for: r.serverId), let item = try? await client.metadata(r.ratingKey) else { return }
+        await savePreviews(r, item: item, client: client)
     }
 
     /// A subtitle file found by subtitle search while watching a download: saved with it, so it works offline too.

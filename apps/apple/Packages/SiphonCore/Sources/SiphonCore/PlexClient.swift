@@ -735,8 +735,8 @@ public struct PlexServerClient: Sendable {
     }
 
     /// Asks the server what it will do with this stream (and whether it's allowed), before playing it.
-    public func streamDecision(_ sp: StreamPlan, ratingKey: String, mediaIndex: Int, network: String, session: String, offsetMs: Int64) async throws -> PlexStreamDecision {
-        let q = transcodeQuery(Streaming.query(sp, ratingKey: ratingKey, mediaIndex: mediaIndex, network: network), session: session,
+    public func streamDecision(_ sp: StreamPlan, ratingKey: String, mediaIndex: Int, network: String, session: String, offsetMs: Int64, burn: Bool = false) async throws -> PlexStreamDecision {
+        let q = transcodeQuery(Streaming.query(sp, ratingKey: ratingKey, mediaIndex: mediaIndex, network: network, burn: burn), session: session,
                                offsetMs: offsetMs, profile: Streaming.profileExtra(sp))
         let decision: PlexStreamDecision
         do {
@@ -754,11 +754,32 @@ public struct PlexServerClient: Sendable {
     }
 
     /// The HLS playlist of a transcoded stream, starting at `offsetMs`.
-    public func streamURL(_ sp: StreamPlan, ratingKey: String, mediaIndex: Int, network: String, session: String, offsetMs: Int64) -> URL {
+    public func streamURL(_ sp: StreamPlan, ratingKey: String, mediaIndex: Int, network: String, session: String, offsetMs: Int64, burn: Bool = false) -> URL {
         url("/video/:/transcode/universal/start.m3u8",
-            transcodeQuery(Streaming.query(sp, ratingKey: ratingKey, mediaIndex: mediaIndex, network: network), session: session,
+            transcodeQuery(Streaming.query(sp, ratingKey: ratingKey, mediaIndex: mediaIndex, network: network, burn: burn), session: session,
                            offsetMs: offsetMs, profile: Streaming.profileExtra(sp)))
     }
+
+    /// Tells the server a conversion is still being watched: it ends one that nobody has asked for in a few minutes, which a
+    /// long pause would otherwise do.
+    public func pingStream(session: String) async {
+        _ = try? await http.send("GET", url("/video/:/transcode/universal/ping", [("session", session)]), token: token, timeout: 8, accept: [400, 404])
+    }
+
+    /// Picks the audio or subtitle track of a file on the server (0 turns subtitles off), as Plex's own apps do: a
+    /// conversion uses the tracks picked there.
+    public func selectStreams(partId: Int, audio: Int? = nil, subtitle: Int? = nil) async throws {
+        var q: [(String, String)] = [("allParts", "1")]
+        if let audio { q.append(("audioStreamID", String(audio))) }
+        if let subtitle { q.append(("subtitleStreamID", String(subtitle))) }
+        guard q.count > 1 else { return }
+        try await http.send("PUT", url("/library/parts/\(partId)", q), token: token, timeout: 10)
+    }
+
+    /// The preview picture nearest `ms` (Plex's video preview thumbnails, when the server has made them).
+    public func previewURL(partId: Int, ms: Int64) -> URL { url("/library/parts/\(partId)/indexes/sd/\(ms)") }
+    /// Every preview picture of a file in one (`Bif`), saved with a download.
+    public func previewsURL(partId: Int) -> URL { url("/library/parts/\(partId)/indexes/sd") }
 
     /// Ends a transcode session so the server stops converting.
     public func stopStream(session: String) async {

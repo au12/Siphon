@@ -418,7 +418,17 @@ class MockServerTest {
         assertEquals("2000", last.str("maxVideoBitrate"))
         assertEquals("1280x720", last.str("videoResolution"))
         assertEquals(Streaming.profileExtra(sp), last.str("profileExtra") ?: last.str("X-Plex-Client-Profile-Extra"))
+        server.pingStream("test-session-2")
         server.stopStream("test-session-2")
+
+        // What the player shows on its timeline: chapters and preview pictures; and picking a track for a conversion.
+        assertEquals(4, after.sourceMedia(0)?.chapters?.size)
+        val part = after.media[0].parts[0]
+        assertTrue(part.hasPreviews)
+        val packed = http.send("GET", server.previewsUrl(part.id), "mock-token").first
+        val single = http.send("GET", server.previewUrl(part.id, 4_500), "mock-token").first
+        assertTrue(assertNotNull(Bif.open(java.nio.ByteBuffer.wrap(packed))).picture(4_500).contentEquals(single))
+        server.selectStreams(part.id, audio = 2, subtitle = 0)
         assertTrue("X-Plex-Token=mock-token" in server.directPlayUrl(assertNotNull(after.media[0].parts[0].key)))
 
         server.rate(movie.ratingKey, 8.0)

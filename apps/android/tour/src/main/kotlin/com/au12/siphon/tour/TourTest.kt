@@ -119,6 +119,14 @@ class TourTest {
 
     private fun back() { shell("input keyevent 4"); Thread.sleep(700) }
 
+    /** Empties a field and types into it. */
+    private fun retype(label: String, text: String) {
+        tap(label)
+        shell("input keyevent 123" + " 67".repeat(20))
+        shell("input text $text")
+        Thread.sleep(500)
+    }
+
     private fun hideKeyboard() { if ("mInputShown=true" in shell("dumpsys input_method")) back() }
 
     /** Opens one of the app's places: a tab on a phone, a sidebar row on a tablet. */
@@ -318,17 +326,101 @@ class TourTest {
             tap("Sign in", exact = true)
             see("That email, username or password isn't right.")
             shot("51-sign-in-wrong")
-            tap("Password")
-            shell("input keyevent 123"); repeat(20) { shell("input keyevent 67") }
-            shell("input text siphon-demo")
+            // With the password showing, so a key the emulator dropped can be told from a wrong answer.
+            tap("Show", exact = true)
+            for (attempt in 1..4) {
+                retype("Password", "siphon-demo")
+                if (find("siphon-demo", exact = true) != null) break
+            }
+            see("siphon-demo", 1000, exact = true)
             hideKeyboard()
             tap("Sign in", exact = true)
-            tap("6-digit code")
-            shell("input text 123456")
-            shot("52-sign-in-code")
-            // The sixth digit signs in by itself.
-            see("Paper Comets", 60_000)
+            see("6-digit code")
+            for (attempt in 1..3) {
+                retype("6-digit code", "123456")
+                if (attempt == 1) shot("52-sign-in-code")
+                // The sixth digit signs in by itself.
+                val until = System.currentTimeMillis() + 60_000
+                while (find("Paper Comets") == null && find("That code isn't right") == null && System.currentTimeMillis() < until) wait(1)
+                if (find("Paper Comets") != null) break
+            }
+            see("Paper Comets", 1000)
             shot("53-signed-in")
         } finally { mock("latency?seconds=0") }
+    }
+
+    /** Shows the player's controls if they have faded, and pauses so that they stay. */
+    private fun pausePlayer() {
+        val until = System.currentTimeMillis() + 30_000
+        while (find("Play", exact = true) == null || find("Timeline") == null) {
+            if (System.currentTimeMillis() > until) { shot("missing-player"); throw AssertionError("The player doesn't pause") }
+            find("Pause", exact = true)?.let { tap(it) } ?: run {
+                if (find("Play", exact = true) == null) shell("input tap ${metrics.widthPixels / 2} ${metrics.heightPixels / 3}")
+                Thread.sleep(700)
+            }
+        }
+    }
+
+    /** Play on a title's page, which says Resume once it has been started. */
+    private fun startPlaying() {
+        see("Queue")
+        tap(highest(if (find("Resume") != null) "Resume" else "Play"))
+    }
+
+    /** Whether a window holds the screen on, as the power manager sees it. */
+    private fun screenHeld() = "WindowManager" in shell("dumpsys power").lines().filter { "SCREEN_BRIGHT_WAKE_LOCK" in it }.joinToString()
+
+    private fun count(what: String) = Regex("$what:\\s+(\\d+)").find(shell("dumpsys meminfo com.au12.siphon"))?.groupValues?.get(1)?.toInt() ?: -1
+
+    /** The player: every menu, the chapters, the lock, the screen staying on, and nothing left behind after closing it. */
+    @Test fun t7_player() {
+        launch()
+        see("Paper Comets", 60_000)
+        go("Movies")
+        see("Brass Garden")
+        scrollTo("Northbound")
+        tap("Northbound") // An mkv; whichever player suits it.
+        see("Queue"); wait(1)
+        startPlaying()
+        wait(4)
+        assertTrue("the screen may sleep while a video plays", screenHeld())
+        pausePlayer()
+        shot("60-player")
+        wait(12)
+        assertTrue("the screen is still held on long after a pause", !screenHeld())
+        tap("Chapters", exact = true)
+        tap("The Letter"); wait(2)
+        shot("61-player-chapter")
+        tap("Audio, subtitles"); wait(1)
+        shot("62-player-tracks")
+        back()
+        tap("More", exact = true); wait(1)
+        shot("63-player-more")
+        tap("Playback info"); wait(2)
+        shot("64-player-info")
+        tap("Close playback info")
+        tap("More", exact = true)
+        tap("Lock the controls")
+        tap("Unlock the controls")
+        pausePlayer()
+        tap("More", exact = true)
+        // It takes over paused, with the picture where it was. (The emulator has no decoder for this file, so the
+        // built-in player hands it straight back to mpv: two changes of player.)
+        tap("Switch to"); wait(10)
+        pausePlayer()
+        shot("65-player-other-engine")
+        tap("Close", exact = true)
+        see("Queue"); wait(1)
+        // Opened and closed again and again: the closed players must be gone.
+        repeat(8) {
+            startPlaying(); wait(if (it % 2 == 0) 0 else 3)
+            back(); wait(1)
+        }
+        see("Queue")
+        shell("am send-trim-memory com.au12.siphon RUNNING_CRITICAL"); wait(8)
+        val activities = count("Activities")
+        println("PLAYER-TEST: after closing ten players: $activities activities, ${count("Views")} views")
+        assertTrue("$activities activities are alive after closing the player", activities in 1..3)
+        assertTrue("the screen is held on after the player closed", !screenHeld())
     }
 }

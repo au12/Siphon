@@ -91,7 +91,7 @@ final class WatchTogether {
 
     private func hello() -> Together.Message {
         Together.Message(t: "hello", name: Self.deviceName, title: title, serverId: serverId, ratingKey: ratingKey,
-                         playing: !(player?.paused ?? true), pos: player?.position)
+                         playing: !(player?.paused ?? true), pos: player?.now)
     }
 
     // MARK: Hosting
@@ -176,7 +176,7 @@ final class WatchTogether {
 
     func broadcastState() {
         guard role == .hosting, let p = player else { return }
-        let m = Together.Message.state(playing: !p.paused, pos: p.position)
+        let m = Together.Message.state(playing: !p.paused, pos: p.now)
         for g in guests.values { send(g.conn, m) }
     }
 
@@ -265,7 +265,14 @@ final class WatchTogether {
     /// Brings the guest's player to the host's position and play state.
     private func follow(playing: Bool, pos: Double) {
         guard let p = player else { return }
-        let action = Together.adjust(localPosition: p.position, localPlaying: !p.paused, remotePosition: pos, remotePlaying: playing, age: halfTrip)
+        // A seek on its way counts as done, and a stream still filling its buffer is left to it: correcting either would
+        // only start it over. A seek in a conversion starts a new one on the server, so that takes a bigger gap.
+        if p.isSettling || p.buffering {
+            if playing == p.paused { applyingRemote = true; playing ? p.play() : p.pause(); applyingRemote = false }
+            return
+        }
+        let action = Together.adjust(localPosition: p.now, localPlaying: !p.paused, remotePosition: pos, remotePlaying: playing, age: halfTrip,
+                                     tolerance: p.isTranscode ? 6 : 1)
         applyingRemote = true
         switch action {
         case .none: break
@@ -308,6 +315,7 @@ final class WatchTogether {
                 switch self.role {
                 case .hosting: self.broadcastState()
                 case .joined:
+                    self.pingSent = self.pingSent.filter { $0.key > n - 5 }
                     if let h = self.host { self.pingSent[n] = Date(); self.send(h, Together.Message(t: "ping", id: n)) }
                 case .off: return
                 }
@@ -317,6 +325,12 @@ final class WatchTogether {
 
     private nonisolated func send(_ conn: NWConnection, _ m: Together.Message) {
         conn.send(content: Together.encode(m), completion: .contentProcessed { _ in })
+    }
+
+    /// The goodbye goes out before the connection closes; closing at once could cut it off.
+    private nonisolated func sayBye(_ conn: NWConnection) {
+        conn.send(content: Together.encode(Together.Message(t: "bye")), completion: .contentProcessed { _ in conn.cancel() })
+        DispatchQueue.global().asyncAfter(deadline: .now() + 2) { conn.cancel() }
     }
 
     private func receive(_ conn: NWConnection, _ handle: @escaping @MainActor (Together.Message) -> Void) {
@@ -337,9 +351,10 @@ final class WatchTogether {
     func stop(keepStatus: Bool = false) {
         heartbeat?.cancel()
         heartbeat = nil
-        for g in guests.values { send(g.conn, Together.Message(t: "bye")); g.conn.cancel() }
+        for g in guests.values { sayBye(g.conn) }
         guests = [:]
-        if let h = host { send(h, Together.Message(t: "bye")); h.cancel() }
+        if let h = host { h.stateUpdateHandler = nil; sayBye(h) }
+        pingSent = [:]
         host = nil
         listener?.cancel()
         listener = nil

@@ -102,14 +102,14 @@ extension AppModel {
     @discardableResult
     func play(_ item: QueueItem) -> Bool {
         if let r = downloads.record(serverId: item.serverId, ratingKey: item.ratingKey), r.state == .ready {
-            switchPlayer { $0.playing = r }
+            open(r)
             return true
         }
         guard canPlay(item) else {
             show(item.displayTitle + " isn't downloaded, and the server is out of reach.")
             return false
         }
-        switchPlayer { $0.streaming = StreamRequest(serverId: item.serverId, ratingKey: item.ratingKey, title: item.displayTitle) }
+        open(StreamRequest(serverId: item.serverId, ratingKey: item.ratingKey, title: item.displayTitle))
         return true
     }
 
@@ -121,6 +121,10 @@ extension AppModel {
         }
         play(next)
     }
+
+    /// Opens the player for a download or a stream, whatever is playing now.
+    func open(_ r: DownloadRecord) { switchPlayer { $0.playing = r } }
+    func open(_ s: StreamRequest) { switchPlayer { $0.streaming = s } }
 
     /// iOS can't present one full-screen player while dismissing the other, so a change of player waits a moment.
     private func switchPlayer(_ set: @escaping (AppModel) -> Void) {

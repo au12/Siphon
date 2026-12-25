@@ -615,6 +615,88 @@
       }
     },
     {
+      "name": "stream: a conversion can draw the file's own subtitles into the picture",
+      "kind": "stream",
+      "media": "uhd-hdr10-mkv",
+      "device": "iphone-16-pro",
+      "quality": "auto",
+      "network": "remote",
+      "hlsEngine": "native",
+      "burn": true,
+      "expect": {
+        "plan": {
+          "kind": "transcode",
+          "engine": "native",
+          "kbps": 12000,
+          "width": 1920,
+          "height": 1080,
+          "reasons": [
+            "auto-remote",
+            "over-bitrate"
+          ]
+        },
+        "query": [
+          [
+            "path",
+            "/library/metadata/1234"
+          ],
+          [
+            "mediaIndex",
+            "0"
+          ],
+          [
+            "partIndex",
+            "0"
+          ],
+          [
+            "protocol",
+            "hls"
+          ],
+          [
+            "fastSeek",
+            "1"
+          ],
+          [
+            "directPlay",
+            "0"
+          ],
+          [
+            "directStream",
+            "1"
+          ],
+          [
+            "directStreamAudio",
+            "1"
+          ],
+          [
+            "videoQuality",
+            "100"
+          ],
+          [
+            "maxVideoBitrate",
+            "12000"
+          ],
+          [
+            "videoResolution",
+            "1920x1080"
+          ],
+          [
+            "subtitles",
+            "burn"
+          ],
+          [
+            "location",
+            "wan"
+          ],
+          [
+            "autoAdjustQuality",
+            "0"
+          ]
+        ],
+        "profileExtra": "add-transcode-target(type=videoProfile&context=streaming&protocol=hls&container=mpegts&videoCodec=h264&audioCodec=aac,ac3,eac3&replace=true)"
+      }
+    },
+    {
       "name": "lang: two letters, three letters, regions and old spellings",
       "kind": "lang",
       "codes": [

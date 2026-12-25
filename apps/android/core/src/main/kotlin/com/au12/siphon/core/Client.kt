@@ -52,11 +52,14 @@ object Streaming {
         return StreamPlan(StreamPlan.Kind.TRANSCODE, hlsEngine, pk, tw, th, reasons)
     }
 
-    /** The transcoder request, less the per-session parts (offset, session) the player adds. */
-    fun query(sp: StreamPlan, ratingKey: String, mediaIndex: Int, network: String): List<Pair<String, String>> = listOf(
+    /**
+     * The transcoder request, less the per-session parts (offset, session) the player adds. [burn] draws the subtitle
+     * track picked on the server into the picture: the only way to see subtitles inside the file in a conversion.
+     */
+    fun query(sp: StreamPlan, ratingKey: String, mediaIndex: Int, network: String, burn: Boolean = false): List<Pair<String, String>> = listOf(
         "path" to "/library/metadata/$ratingKey", "mediaIndex" to "$mediaIndex", "partIndex" to "0", "protocol" to "hls",
         "fastSeek" to "1", "directPlay" to "0", "directStream" to "1", "directStreamAudio" to "1", "videoQuality" to "100",
-        "maxVideoBitrate" to "${sp.kbps}", "videoResolution" to "${sp.width}x${sp.height}", "subtitles" to "none",
+        "maxVideoBitrate" to "${sp.kbps}", "videoResolution" to "${sp.width}x${sp.height}", "subtitles" to if (burn) "burn" else "none",
         "location" to if (network == "lan") "lan" else "wan", "autoAdjustQuality" to "0")
 
     /** HLS in MPEG-TS: H.264 for the built-in player, H.264 or HEVC for mpv. */

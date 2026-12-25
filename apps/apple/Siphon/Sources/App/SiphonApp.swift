@@ -20,6 +20,9 @@ final class AppModel {
     let library: LibraryModel
     private let reporter: ProgressReporter
     var playing: DownloadRecord?
+    /// The download in the player now. It moves on with the queue and the next episode, which `playing` doesn't, and
+    /// nothing may remove its file.
+    var playingId: String?
     /// A title playing straight from the server.
     var streaming: StreamRequest?
     var toast: String?
@@ -60,7 +63,7 @@ final class AppModel {
         session.onConnect = { [weak self] in self?.connected() }
         conditions.start()
         downloads.events = { [weak self] event in self?.handle(event) }
-        rules.playingId = { [weak self] in self?.playing?.id }
+        rules.playingId = { [weak self] in self?.playingId ?? self?.playing?.id }
         // Downloads first: they're what works everywhere. Neither waits for a server.
         await downloads.start()
         await session.start()
@@ -88,6 +91,7 @@ final class AppModel {
 
     /// A server answered: bring what's saved up to date, most useful first.
     private func connected() {
+        downloads.pump()
         Task {
             await library.loadHome()
             await library.open(maxAge: 300)

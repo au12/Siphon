@@ -139,7 +139,7 @@ struct QualitySheet: View {
     }
 
     private func storagePlan(_ option: Option) -> StoragePlan {
-        downloads.storagePlan(option.plans.map { StorageAdd(id: $0.0.ratingKey, bytes: $0.3.bytes, ignoreLimit: pastLimit) }, playing: app.playing?.id)
+        downloads.storagePlan(option.plans.map { StorageAdd(id: $0.0.ratingKey, bytes: $0.3.bytes, ignoreLimit: pastLimit) }, playing: app.playingId ?? app.playing?.id)
     }
 
     @ViewBuilder private func spaceNote(_ option: Option) -> some View {

@@ -20,6 +20,7 @@ import com.au12.siphon.core.LyricsParser
 import com.au12.siphon.core.PlexMetadata
 import com.au12.siphon.core.PlexServerClient
 import com.au12.siphon.player.MpvFonts
+import com.au12.siphon.player.SoundFocus
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import dev.jdtech.mpv.MPVLib
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.concurrent.Executors
 
 /** One track in the music queue: the downloaded file when there is one, otherwise the file on the server. */
 data class MusicTrack(
@@ -79,7 +81,12 @@ object LyricsCache {
  */
 class MpvAudioPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainLooper()) {
     private val main = Handler(Looper.getMainLooper())
+    /** Every mpv call runs here, so the main thread never waits for it. */
+    private val mpvQueue = Executors.newSingleThreadExecutor { Thread(it, "siphon-music-mpv") }
+    /** Touched only on [mpvQueue]. */
     private var mpv: MPVLib? = null
+    private var ready = false
+    private val sound = SoundFocus(context, movie = false, pause = { if (!paused.value) pauseNow() }, resume = { resumeNow() })
     private var queue: List<MusicTrack> = emptyList()
     private var index = 0
     private var wantPlay = false
@@ -98,7 +105,8 @@ class MpvAudioPlayer(private val context: Context) : SimpleBasePlayer(Looper.get
         override fun eventProperty(property: String, value: Double) {
             main.post {
                 when (property) {
-                    "time-pos" -> { position = value; positionSeconds.value = value }
+                    // Often enough for the bar and the lyrics, without redrawing them for every packet of sound.
+                    "time-pos" -> { position = value; if (kotlin.math.abs(value - positionSeconds.value) >= 0.2) positionSeconds.value = value }
                     "duration" -> if (value > 0) durationSeconds.value = value
                 }
             }
@@ -109,6 +117,7 @@ class MpvAudioPlayer(private val context: Context) : SimpleBasePlayer(Looper.get
                     index = value.toInt()
                     current.value = index
                     position = 0.0
+                    positionSeconds.value = 0.0
                     loadLyrics()
                     invalidateState()
                 }
@@ -125,59 +134,85 @@ class MpvAudioPlayer(private val context: Context) : SimpleBasePlayer(Looper.get
         override fun eventProperty(property: String) {}
         override fun eventProperty(property: String, value: String) {}
         override fun event(eventId: Int) {
-            if (eventId == MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED) main.post { playback = Player.STATE_READY; error.value = null; invalidateState() }
+            if (eventId == MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED) main.post { if (queue.isNotEmpty()) { playback = Player.STATE_READY; error.value = null; invalidateState() } }
         }
     }
 
-    private fun ensureMpv(): MPVLib? {
-        mpv?.let { return it }
-        val m = runCatching { MPVLib.create(context) }.getOrNull() ?: run { error.value = "The music player couldn't start."; return null }
-        for ((k, v) in listOf("vo" to "null", "vid" to "no", "ao" to "audiotrack,opensles", "gapless-audio" to "yes", "prefetch-playlist" to "yes",
-            "replaygain" to "album", "idle" to "yes", "keep-open" to "no", "config" to "yes", "config-dir" to MpvFonts.configDir(context).path,
-            "terminal" to "no", "load-scripts" to "no", "audio-display" to "no", "cache" to "yes", "network-timeout" to "20")) {
-            m.setOptionString(k, v)
+    private fun onMpv(work: (MPVLib) -> Unit) { mpvQueue.execute { mpv?.let(work) } }
+
+    private fun ensureMpv() {
+        if (ready) return
+        ready = true
+        mpvQueue.execute {
+            val m = runCatching { MPVLib.create(context) }.getOrNull() ?: run {
+                main.post { ready = false; error.value = "The music player couldn't start." }
+                return@execute
+            }
+            for ((k, v) in listOf("vo" to "null", "vid" to "no", "ao" to "audiotrack,opensles", "gapless-audio" to "yes", "prefetch-playlist" to "yes",
+                "replaygain" to "album", "idle" to "yes", "keep-open" to "no", "config" to "yes", "config-dir" to MpvFonts.configDir(context).path,
+                "terminal" to "no", "load-scripts" to "no", "audio-display" to "no", "cache" to "yes", "demuxer-max-bytes" to "32MiB", "network-timeout" to "20")) {
+                m.setOptionString(k, v)
+            }
+            m.init()
+            m.addObserver(observer)
+            for ((name, format) in listOf("time-pos" to MPVLib.MpvFormat.MPV_FORMAT_DOUBLE, "duration" to MPVLib.MpvFormat.MPV_FORMAT_DOUBLE,
+                "pause" to MPVLib.MpvFormat.MPV_FORMAT_FLAG, "idle-active" to MPVLib.MpvFormat.MPV_FORMAT_FLAG, "playlist-pos" to MPVLib.MpvFormat.MPV_FORMAT_INT64)) {
+                m.observeProperty(name, format)
+            }
+            mpv = m
         }
-        m.init()
-        m.addObserver(observer)
-        for (p in listOf("time-pos" to MPVLib.MpvFormat.MPV_FORMAT_DOUBLE, "duration" to MPVLib.MpvFormat.MPV_FORMAT_DOUBLE,
-            "pause" to MPVLib.MpvFormat.MPV_FORMAT_FLAG, "idle-active" to MPVLib.MpvFormat.MPV_FORMAT_FLAG, "playlist-pos" to MPVLib.MpvFormat.MPV_FORMAT_INT64)) {
-            m.observeProperty(p.first, p.second)
-        }
-        mpv = m
-        return m
     }
 
     /** Plays [list] from [start]. Replaces whatever was playing. */
     fun play(list: List<MusicTrack>, start: Int = 0, shuffle: Boolean = false) {
         if (list.isEmpty()) return
-        val m = ensureMpv() ?: return
+        ensureMpv()
+        // A call is on: it's queued and waits for Play.
+        val may = sound.take()
         val order = if (shuffle) list.shuffled() else list
         queue = order
         index = if (shuffle) 0 else start.coerceIn(0, order.lastIndex)
         tracks.value = order
         current.value = index
         playback = Player.STATE_BUFFERING
-        wantPlay = true
-        m.command(arrayOf("playlist-clear"))
-        order.forEachIndexed { i, t -> m.command(arrayOf("loadfile", t.source, if (i == 0) "replace" else "append")) }
-        m.setPropertyString("playlist-pos", "$index")
-        m.setPropertyBoolean("pause", false)
+        wantPlay = may
+        val first = index
+        onMpv { m ->
+            m.command(arrayOf("playlist-clear"))
+            order.forEachIndexed { i, t -> m.command(arrayOf("loadfile", t.source, if (i == 0) "replace" else "append")) }
+            m.setPropertyString("playlist-pos", "$first")
+            m.setPropertyBoolean("pause", !may)
+        }
         AppLog.info("Music: playing ${order.size} track(s)")
         loadLyrics()
         invalidateState()
         MusicService.start(context)
     }
 
-    fun togglePause() { mpv?.setPropertyBoolean("pause", !paused.value) }
-    fun next() { if (index + 1 < queue.size) mpv?.command(arrayOf("playlist-next")) }
-    fun previous() { if (position > 3 || index == 0) seekTo(0.0) else mpv?.command(arrayOf("playlist-prev")) }
-    fun jump(i: Int) { if (i in queue.indices) mpv?.setPropertyString("playlist-pos", "$i") }
+    fun togglePause() { if (paused.value) resumeNow() else { sound.forgetInterruption(); pauseNow() } }
+
+    private fun resumeNow() {
+        // The queue has played to its end: from the top again.
+        if (playback == Player.STATE_ENDED && queue.isNotEmpty()) { play(queue, 0); return }
+        if (queue.isEmpty() || !sound.take()) return
+        wantPlay = true
+        onMpv { it.setPropertyBoolean("pause", false) }
+    }
+
+    private fun pauseNow() {
+        wantPlay = false
+        onMpv { it.setPropertyBoolean("pause", true) }
+    }
+
+    fun next() { if (index + 1 < queue.size) onMpv { it.command(arrayOf("playlist-next")) } }
+    fun previous() { if (position > 3 || index == 0) seekTo(0.0) else onMpv { it.command(arrayOf("playlist-prev")) } }
+    fun jump(i: Int) { if (i in queue.indices) onMpv { it.setPropertyString("playlist-pos", "$i") } }
 
     /** Reorders Up next (a drag): the list here and mpv's playlist move together, and what's playing keeps playing. */
     fun move(from: Int, to: Int) {
         if (from !in queue.indices || to !in queue.indices || from == to) return
         // mpv puts the entry where `to` was, counting before the move: one further along when moving down.
-        mpv?.command(arrayOf("playlist-move", "$from", "${if (to > from) to + 1 else to}"))
+        onMpv { it.command(arrayOf("playlist-move", "$from", "${if (to > from) to + 1 else to}")) }
         val list = queue.toMutableList()
         list.add(to, list.removeAt(from))
         val playing = queue[index]
@@ -193,7 +228,10 @@ class MpvAudioPlayer(private val context: Context) : SimpleBasePlayer(Looper.get
         invalidateState()
         if (queue[index] !== playing) AppLog.error("Music: lost track of what's playing after a move")
     }
-    fun seekTo(seconds: Double) { mpv?.command(arrayOf("seek", "%.2f".format(java.util.Locale.US, seconds), "absolute")) }
+    fun seekTo(seconds: Double) {
+        positionSeconds.value = seconds
+        onMpv { it.command(arrayOf("seek", "%.2f".format(java.util.Locale.US, seconds), "absolute")) }
+    }
 
     private fun loadLyrics() {
         val t = queue.getOrNull(index) ?: return
@@ -228,9 +266,7 @@ class MpvAudioPlayer(private val context: Context) : SimpleBasePlayer(Looper.get
     }
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
-        if (playback == Player.STATE_ENDED && playWhenReady && queue.isNotEmpty()) { play(queue, 0); return Futures.immediateVoidFuture() }
-        mpv?.setPropertyBoolean("pause", !playWhenReady)
-        wantPlay = playWhenReady
+        if (playWhenReady) resumeNow() else { sound.forgetInterruption(); pauseNow() }
         return Futures.immediateVoidFuture()
     }
 
@@ -243,7 +279,8 @@ class MpvAudioPlayer(private val context: Context) : SimpleBasePlayer(Looper.get
     }
 
     override fun handleStop(): ListenableFuture<*> {
-        mpv?.command(arrayOf("stop"))
+        onMpv { it.command(arrayOf("stop")) }
+        sound.release()
         queue = emptyList()
         tracks.value = emptyList()
         paused.value = true
@@ -253,8 +290,12 @@ class MpvAudioPlayer(private val context: Context) : SimpleBasePlayer(Looper.get
     }
 
     override fun handleRelease(): ListenableFuture<*> {
-        mpv?.let { m -> runCatching { m.removeObserver(observer) }; runCatching { m.destroy() } }
-        mpv = null
+        sound.release()
+        mpvQueue.execute {
+            mpv?.let { m -> runCatching { m.removeObserver(observer) }; runCatching { m.destroy() } }
+            mpv = null
+        }
+        mpvQueue.shutdown()
         return Futures.immediateVoidFuture()
     }
 }

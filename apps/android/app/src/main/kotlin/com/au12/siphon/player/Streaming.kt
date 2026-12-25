@@ -12,6 +12,9 @@ import com.au12.siphon.core.SourceMedia
 import com.au12.siphon.core.StreamPlan
 import com.au12.siphon.core.Streaming
 import com.au12.siphon.core.TrackMemory
+import com.au12.siphon.core.TrackOptionInfo
+import com.au12.siphon.core.TrackPicker
+import com.au12.siphon.downloads.DownloadEngine
 import com.au12.siphon.DeviceInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -41,21 +44,29 @@ data class PlaybackItem(
     val offsetMs: Long = 0,
     val record: DownloadRecord? = null,
     val stream: StreamContext? = null,
+    /** Saved with a download: the poster for headsets and watches, and the pictures shown while dragging the timeline. */
+    val artwork: File? = null,
+    val previews: File? = null,
 ) {
     val isEpisode: Boolean get() = type == "episode"
     val displayTitle: String get() = if (isEpisode) listOfNotNull(showTitle, episodeLabel).joinToString(" · ") else title
 
     companion object {
-        fun of(r: DownloadRecord, files: List<File>, subtitles: List<Pair<LocalSubtitle, File>>) = PlaybackItem(
+        fun of(r: DownloadRecord, files: List<File>, subtitles: List<Pair<LocalSubtitle, File>>, dir: File) = PlaybackItem(
             key = r.id, serverId = r.serverId, ratingKey = r.ratingKey, showKey = r.showRatingKey ?: r.ratingKey, type = r.type,
             title = r.title, showTitle = r.showTitle, episodeLabel = r.episodeLabel, source = r.source, files = files,
-            subtitles = subtitles, offsetMs = r.viewOffsetMs, record = r)
+            subtitles = subtitles, offsetMs = r.viewOffsetMs, record = r,
+            artwork = r.posterFile?.let { File(dir, it) }, previews = File(dir, DownloadEngine.PREVIEWS))
     }
 }
 
 /** A stream in progress: how it plays, and where its timeline starts (a conversion starts at the resume point). */
 class StreamContext(val client: PlexServerClient, val ratingKey: String, val mediaIndex: Int, val plan: StreamPlan, val network: String,
-                    val quality: String, val session: String?, val timeBaseMs: Long) {
+                    val quality: String, val session: String?, val timeBaseMs: Long,
+                    /** The file on the server, for its preview pictures and for picking tracks. */
+                    val partId: Int? = null, val hasPreviews: Boolean = false,
+                    /** The tracks a conversion was asked for. */
+                    val tracks: ServerTracks = ServerTracks()) {
     val isTranscode: Boolean get() = plan.kind == StreamPlan.Kind.TRANSCODE
 }
 
@@ -80,7 +91,7 @@ object StreamPreparer {
 
     class Prepared(val item: PlaybackItem, val engine: String, val meta: PlexMetadata)
 
-    suspend fun prepare(request: StreamRequest, quality: String?, offsetMs: Long?, stage: (String) -> Unit): Prepared {
+    suspend fun prepare(request: StreamRequest, quality: String?, offsetMs: Long?, asked: ServerTracks? = null, stage: (String) -> Unit): Prepared {
         val app = SiphonApp.instance
         val prefs = app.prefs
         val server = app.session.state.value.servers.firstOrNull { it.id == request.serverId } ?: throw PlexException.NotFound
@@ -97,7 +108,9 @@ object StreamPreparer {
         val url: String
         var engine: String
         var session: String? = null
+        val part = meta.media.getOrNull(mediaIndex)?.parts?.firstOrNull()
         val parts = meta.media.getOrNull(mediaIndex)?.parts?.mapNotNull { it.key } ?: emptyList()
+        var tracks = ServerTracks()
         if (plan.kind == StreamPlan.Kind.DIRECT) {
             if (parts.isEmpty()) throw PlexException.BadResponse
             url = client.directPlayUrl(parts[0])
@@ -106,20 +119,46 @@ object StreamPreparer {
         } else {
             stage("Asking ${server.name} to convert it…")
             val id = UUID.randomUUID().toString().lowercase()
-            client.streamDecision(plan, meta.ratingKey, mediaIndex, network, id, offset)
-            url = client.streamUrl(plan, meta.ratingKey, mediaIndex, network, id, offset)
+            // A conversion carries the tracks picked on the server: what was asked for now, else this show's remembered languages.
+            tracks = asked ?: remembered(meta, source, request.serverId)
+            if (part != null && tracks != ServerTracks()) {
+                try {
+                    client.selectStreams(part.id, tracks.audio, tracks.burn)
+                } catch (e: PlexException) {
+                    AppLog.error("Streaming: the server didn't take the chosen tracks: ${e.message}")
+                    tracks = ServerTracks()
+                }
+            }
+            val burn = tracks.burn != null
+            client.streamDecision(plan, meta.ratingKey, mediaIndex, network, id, offset, burn)
+            url = client.streamUrl(plan, meta.ratingKey, mediaIndex, network, id, offset, burn)
             engine = plan.engine
             session = id
         }
         stage("Starting…")
         val subtitles = fetchSubtitles(source, meta.ratingKey, client)
         val context = StreamContext(client, meta.ratingKey, mediaIndex, plan, network, chosen, session,
-            if (plan.kind == StreamPlan.Kind.TRANSCODE) offset else 0)
+            if (plan.kind == StreamPlan.Kind.TRANSCODE) offset else 0, part?.id, part?.hasPreviews == true, tracks)
         val item = PlaybackItem(key = "stream-${request.serverId}-${meta.ratingKey}", serverId = request.serverId, ratingKey = meta.ratingKey,
             showKey = meta.grandparentRatingKey ?: meta.ratingKey, type = meta.type, title = meta.title, showTitle = meta.grandparentTitle,
             episodeLabel = meta.episodeLabel, source = source, url = url, subtitles = subtitles, offsetMs = offset, stream = context)
         AppLog.info("Streaming ${item.displayTitle}: ${plan.kind.name.lowercase()} at $chosen on $network, $engine")
         return Prepared(item, engine, meta)
+    }
+
+    /**
+     * The tracks to ask a conversion for from the languages remembered for this show; nothing when they're what the server
+     * would use anyway. Subtitle files aren't asked for: the player draws those itself.
+     */
+    private fun remembered(meta: PlexMetadata, source: SourceMedia, serverId: String): ServerTracks {
+        if (!SiphonApp.instance.prefs.rememberTracks.value) return ServerTracks()
+        val memory = TrackMemoryStore.memory(serverId, meta.grandparentRatingKey ?: meta.ratingKey) ?: return ServerTracks()
+        val audio = source.audio.map { TrackOptionInfo(it.id, it.language, it.channels, default = it.isDefault, selected = it.isDefault) }
+        val subs = source.subtitles.map { TrackOptionInfo(it.id, it.language, forced = it.forced, text = it.isText && it.external) }
+        val (a, s) = TrackPicker.pick(audio, subs, memory)
+        return ServerTracks(
+            audio = a?.takeIf { id -> source.audio.firstOrNull { it.id == id }?.isDefault != true },
+            burn = s?.takeIf { id -> memory.subtitleMode == "language" && source.subtitles.firstOrNull { it.id == id }?.external == false })
     }
 
     /** Text subtitle files the server keeps next to the title, saved so both players can load them. */
@@ -152,6 +191,7 @@ class StreamReporter(private val context: StreamContext) {
     @Volatile private var stopped = false
     private var lastSent = 0L
     private var lastPaused: Boolean? = null
+    private var lastPing = System.currentTimeMillis()
 
     fun progress(ms: Long, durationMs: Long, paused: Boolean) {
         if (stopped) return
@@ -160,7 +200,10 @@ class StreamReporter(private val context: StreamContext) {
         lastSent = now
         lastPaused = paused
         val c = context
+        // The server ends a conversion nobody has asked for in a few minutes; this keeps it through a pause.
+        val ping = c.session?.takeIf { now - lastPing > 30_000 }?.also { lastPing = now }
         SiphonApp.instance.scope.launch {
+            ping?.let { c.client.pingStream(it) }
             runCatching { c.client.timeline(c.ratingKey, if (paused) "paused" else "playing", ms, durationMs, c.session) }
         }
     }
