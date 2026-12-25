@@ -319,6 +319,8 @@ final class TourTests: XCTestCase {
         tap(button("The Letter"), "the second chapter")
         sleep(2)
         shot("61-player-chapter")
+        XCTAssertEqual(app.staticTexts["player-elapsed"].label, "0:07", "The chapter list doesn't move the picture")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "The on-screen keyboard is over the player")
         tap(app.buttons["Audio and subtitles"].firstMatch, "the audio and subtitles menu")
         sleep(1)
         shot("62-player-tracks")
@@ -336,7 +338,13 @@ final class TourTests: XCTestCase {
         see(button("Unlock the controls"), "the unlock button")
         shot("65-player-locked")
         tap(button("Unlock the controls"), "the unlock button")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "The on-screen keyboard is over the player after its menus")
+        // A connected keyboard: K plays and pauses.
         pausePlayer()
+        app.typeKey("k", modifierFlags: [])
+        XCTAssertTrue(playerPause.waitForExistence(timeout: 10), "K doesn't play")
+        app.typeKey("k", modifierFlags: [])
+        XCTAssertTrue(playerPlay.waitForExistence(timeout: 10), "K doesn't pause")
         closePlayer()
         see(startButton, "the movie's page after the player")
     }

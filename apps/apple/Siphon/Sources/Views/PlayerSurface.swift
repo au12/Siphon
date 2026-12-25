@@ -28,7 +28,12 @@ struct PlayerSurface: View {
     @State private var mouse = CGPoint.zero
     @State private var heldUntil = Date.distantPast
     @GestureState private var holding = false
+    #if os(iOS)
+    /// Counts up when a tap should give the keyboard's keys back to the player.
+    @State private var keyboardTurns = 0
+    #else
     @FocusState private var focused: Bool
+    #endif
 
     /// The play queue always moves on; otherwise Settings decides whether the next episode plays by itself.
     private var autoNext: Bool { prefs.autoplayNext || !PlayQueue.shared.isEmpty }
@@ -76,12 +81,18 @@ struct PlayerSurface: View {
             model.holdFast(on)
             if !on { heldUntil = Date() }
         }
+        #if os(iOS)
+        .background { KeyboardCommands(attention: keyboardTurns, action: key) }
+        #else
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
         .onAppear { focused = true }
-        .onKeyPress(phases: [.down, .repeat], action: key)
-        #if os(macOS)
+        .onKeyPress(phases: [.down, .repeat]) { press in
+            // Shortcuts with Command belong to the system and the menus.
+            guard press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
+            return key(press.characters.lowercased(), press.key, press.modifiers.contains(.shift), press.phase == .repeat) ? .handled : .ignored
+        }
         .onContinuousHover { hover in
             guard case .active(let at) = hover, abs(at.x - mouse.x) + abs(at.y - mouse.y) > 2 else { return }
             mouse = at
@@ -449,7 +460,11 @@ struct PlayerSurface: View {
     private func toggleControls() {
         // The tap that ends holding for double speed isn't one for the controls.
         guard Date().timeIntervalSince(heldUntil) > 0.35 else { return }
+        #if os(iOS)
+        keyboardTurns += 1
+        #else
         focused = true
+        #endif
         controls.toggle()
         if controls { lastInteraction = Date() }
     }
@@ -478,12 +493,11 @@ struct PlayerSurface: View {
         Task { try? await Task.sleep(nanoseconds: 600_000_000); if flash == symbol { flash = nil } }
     }
 
-    /// Keyboards on the Mac and iPad. Listed in docs/playback.md.
-    private func key(_ press: KeyPress) -> KeyPress.Result {
-        guard !locked, model.error == nil else { return .ignored }
-        let far = press.modifiers.contains(.shift)
-        switch press.key {
-        case .space: model.togglePause()
+    /// Keyboards on the Mac and iPad. Listed in docs/playback.md. Says whether the key did something.
+    private func key(_ character: String, _ key: KeyEquivalent, _ far: Bool, _ held: Bool) -> Bool {
+        guard !locked, model.error == nil else { return false }
+        switch key {
+        case .space: if !held { model.togglePause() }
         case .leftArrow: model.skip(far ? -60 : -10)
         case .rightArrow: model.skip(far ? 60 : 10)
         #if os(macOS)
@@ -492,38 +506,94 @@ struct PlayerSurface: View {
         #endif
         case .escape:
             #if os(macOS)
-            if let w = NSApp.keyWindow, w.styleMask.contains(.fullScreen) { w.toggleFullScreen(nil); return .handled }
+            if let w = NSApp.keyWindow, w.styleMask.contains(.fullScreen) { w.toggleFullScreen(nil); return true }
             #endif
-            onClose()
-            return .handled
+            if !held { onClose() }
+            return true
         default:
-            // Shortcuts with Command belong to the system and the menus.
-            guard press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
-            switch press.characters.lowercased() {
-            case "k": model.togglePause()
+            switch character {
+            case "k": if !held { model.togglePause() }
             case "j": model.skip(-10)
             case "l": model.skip(10)
-            case "c": model.cycleSubtitles()
+            case "c": if !held { model.cycleSubtitles() }
             case "[": model.previousChapter()
             case "]": model.nextChapter()
-            case "n": if next != nil, press.phase == .down { onNext() }
-            case "i": showInfo.toggle()
+            case "n": if next != nil, !held { onNext() }
+            case "i": if !held { showInfo.toggle() }
             #if os(macOS)
-            case "m": model.toggleMute()
-            case "f": toggleFullScreen()
+            case "m": if !held { model.toggleMute() }
+            case "f": if !held { toggleFullScreen() }
             #endif
             case let d where d.count == 1 && d.first!.isASCII && d.first!.isNumber: model.seek(to: model.duration * Double(d)! / 10)
-            default: return .ignored
+            default: return false
             }
         }
         poke()
-        return .handled
+        return true
     }
 
     #if os(macOS)
     private func toggleFullScreen() { NSApp.keyWindow?.toggleFullScreen(nil) }
     #endif
 }
+
+#if os(iOS)
+/// The keys of a keyboard connected to an iPad or iPhone. SwiftUI's own way (a focusable view with onKeyPress) counts as
+/// a place to type there, so the on-screen keyboard came up over the picture once a menu closed.
+private struct KeyboardCommands: UIViewRepresentable {
+    var attention: Int
+    var action: (_ character: String, _ key: KeyEquivalent, _ shift: Bool, _ held: Bool) -> Bool
+
+    func makeUIView(context: Context) -> Catcher { Catcher() }
+    func updateUIView(_ view: Catcher, context: Context) {
+        view.action = action
+        if view.attention != attention {
+            view.attention = attention
+            view.becomeFirstResponder()
+        }
+    }
+
+    final class Catcher: UIView {
+        var action: ((String, KeyEquivalent, Bool, Bool) -> Bool)?
+        var attention = 0
+        private var last = ""
+        private var lastAt = Date.distantPast
+
+        private static let special: [(String, KeyEquivalent)] = [
+            (" ", .space), (UIKeyCommand.inputLeftArrow, .leftArrow), (UIKeyCommand.inputRightArrow, .rightArrow), (UIKeyCommand.inputEscape, .escape),
+        ]
+
+        private lazy var commands: [UIKeyCommand] = {
+            let far = [UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow].map {
+                UIKeyCommand(input: $0, modifierFlags: .shift, action: #selector(pressed))
+            }
+            let plain = (Self.special.map(\.0) + "kjlc[]ni0123456789".map(String.init)).map {
+                UIKeyCommand(input: $0, modifierFlags: [], action: #selector(pressed))
+            }
+            (far + plain).forEach { $0.wantsPriorityOverSystemBehavior = true }
+            return far + plain
+        }()
+
+        override var canBecomeFirstResponder: Bool { true }
+        override var keyCommands: [UIKeyCommand]? { commands }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window != nil { becomeFirstResponder() }
+        }
+
+        /// A key held down sends its command again and again, with nothing in it that says so.
+        @objc private func pressed(_ command: UIKeyCommand) {
+            guard let input = command.input else { return }
+            let held = input == last && Date().timeIntervalSince(lastAt) < 0.2
+            last = input
+            lastAt = Date()
+            let key = Self.special.first { $0.0 == input }?.1 ?? KeyEquivalent(Character(input))
+            _ = action?(input, key, command.modifierFlags.contains(.shift), held)
+        }
+    }
+}
+#endif
 
 extension View {
     /// One of the small buttons under the timeline, big enough to hit.
