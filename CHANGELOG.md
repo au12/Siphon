@@ -1,5 +1,32 @@
 # Changelog
 
+## v1.1.0 — 2026-12-25
+
+The screen stays on while a video plays, and the player has the features you'd expect from a Plex app.
+
+### Added
+- **Chapters**, as marks on the timeline and in a list, from Plex or from the file itself.
+- **Preview pictures** while you drag along the timeline, when your server has made them. They're saved with new downloads, and with older ones the next time you play them, so they work offline.
+- **A sleep timer**: 15 to 90 minutes, or when this title ends.
+- **Skipping intros and credits by itself**, if you turn it on in Settings › Player. Going back into one plays it.
+- **Playback info**, **Switch player** (the same title in the other player, from where you are) and **Lock the controls**, all in the player's More menu.
+- **Hold a finger on the picture for double speed.** Pinch to fill the screen or fit the picture on Android too.
+- **Sound timing** in mpv, for when the sound and the picture don't match.
+- **More keyboard shortcuts**: chapters, subtitles, next title, jump to any tenth, playback info.
+- **Android**: slide up or down for brightness and volume, headset and Bluetooth buttons, and buttons in the picture-in-picture window.
+
+### Fixed
+- **The screen no longer goes to sleep during a video.** On iPhone, iPad and Mac it did whenever mpv was playing. On Android it stayed on even while paused, which it no longer does.
+- **Freezes and crashes in the player.** mpv has its own thread, and nothing keeps running after you close a video.
+- **Lost places.** Closing a video early no longer loses where you were, and changing quality or player keeps your speed, tracks and timing.
+- **When a video can't play**, the player says so and offers to try again or use the other player. A lost connection no longer counts as finishing a title.
+- **Sound.** A call, another app or unplugged headphones pause the video, and music and video never play over each other.
+- **A video opened right after closing another** keeps its sound on iPhone and iPad.
+- **The controls stay up** while VoiceOver or Switch Control is on.
+- **Signing in on iPhone and iPad**: typing works again after you show the password.
+- **Watch Together on Android** keeps following the host when the controls fade.
+- **Downloads** no longer get stuck after a quick pause and resume, and one that was waiting for your server carries on by itself once it's back.
+
 ## v1.0.0 — 2026-12-22
 
 Siphon is rebuilt. Your whole library lives on the device, so it opens at once and looks the same with or without a connection. The queue has a place of its own, signing in works, and every screen is new. Downloads and playback, which worked, are the parts that stayed.
